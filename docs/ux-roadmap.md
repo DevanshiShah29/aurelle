@@ -1,0 +1,107 @@
+# Aurelle — UX Enhancement Roadmap
+
+> Status: **Agreed direction, not yet implemented.**
+> Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
+
+---
+
+## 1. Guiding principle
+
+> Improve the existing experience without turning Aurelle into an unnecessarily complicated wardrobe management system. Its editorial, personal-planner feel is part of its appeal.
+
+In practice, that principle becomes these guardrails:
+
+1. **Three top-level destinations, no more.** Trip, Wardrobe, Outfits. New capabilities live inside these, not beside them.
+2. **Progressive disclosure over new screens.** Bulk tools, filters and advanced controls appear on demand (a "manage" state, a sheet, a disclosure), never on the default surface.
+3. **Merge, don't delete.** Where the app repeats itself, consolidate into one canonical representation and demote the rest to a secondary view — don't remove content that gives the app its character.
+4. **Editorial surfaces stay calm.** No persistent toolbars, counters or multi-select chrome on browse screens. The wardrobe should still read like a lookbook.
+5. **Every addition must remove a scroll, a tap or a guess.** If it adds friction to the core loop (wardrobe → trip → day → two looks → calendar), it waits.
+6. **Local-first and private by default.** No accounts, sync, cloud storage or generative AI service.
+
+---
+
+## 2. Agreed priority order
+
+| Step | Theme | Why it is in this position |
+| --- | --- | --- |
+| 1 | **Navigation & information architecture** | A dependency for almost everything else. Picker filters, bulk wardrobe tools, packing lists and export all need a home. Doing this first avoids a second reshuffle. |
+| 2 | **Day planner improvements** | The highest-frequency screen. Picker search, filters, favourites and per-slot reroll directly reduce the biggest in-flow friction. |
+| 3 | **Wardrobe management** | Batch upload and bulk edit remove the largest onboarding bottleneck, but are only worth building once navigation and picker structure are settled. |
+| 4 | **Trip utilities** | Packing list, rewear tracking, copy-day and export turn the planner into something useful *during* the trip. |
+| 5 | **Polish & resilience** | Mobile typography, demo-data onboarding, offline/error handling. Cross-cutting, lower structural risk, best done once the layout stops moving. |
+
+### Phase sketches
+
+**Step 1 — Navigation & information architecture.** Split the trip page into a sticky sub-navigation so the nine days are not rendered three times. Make the style profile globally reachable. Give mobile a single "more" surface for trip switching, style profile and new trip. Clarify the "calendar" so it stops competing with the itinerary. Detailed scope: `docs/step-1-navigation-ia.md`.
+
+**Step 2 — Day planner.** Local search/filter/sort inside the picker, favourites and "recently used", and a per-slot "show me another" reroll in the stylist. Keep the manual picker as the default; filters are a disclosure above the grid, not a permanent toolbar.
+
+**Step 3 — Wardrobe.** Batch upload with a queue and per-item progress; multi-select behind an explicit "Manage" mode; bulk category/season/warmth edits. The default grid stays single-purpose and uncluttered.
+
+**Step 4 — Trip utilities.** A packing list generated from the trip's selections, worn/packed checkboxes, repeat-wear awareness, copy-day, and print/export. Surface these as trip-level views, not as new top-level tabs.
+
+**Step 5 — Polish & resilience.** Raise minimum metadata type on mobile, add a real sample-data badge/reset path, an error boundary, an offline indicator and image fallbacks.
+
+### Candidate pull-forwards
+
+These sit in Step 5 but are small, self-contained and improve trust immediately. They are **not committed** to Step 1; they are the first candidates to pull forward if capacity allows:
+
+- Sample-data badge + "start clean" reset (the seeded 91 pieces currently look like the user's own).
+- Global error boundary and an offline indicator.
+- Image fallbacks for the externally hosted sightseeing photos.
+
+---
+
+## 3. Delivery process
+
+Every step follows the same gate:
+
+1. Write or update the scoping document.
+2. Define the change and its target structure.
+3. Identify affected components, dependencies and regression risks.
+4. **Review and approve the plan.**
+5. Implement in small, independently testable changes.
+
+**No implementation begins until the scope for that step is reviewed and approved.** Step 1 is currently at stage 4.
+
+---
+
+## 4. Decision log
+
+| Date | Decision | Notes |
+| --- | --- | --- |
+| 2026-11-30 | `docs/app-ux-audit.md` is frozen as a current-state reference. | Planned work lives here instead, so the audit stays trustworthy. |
+| 2026-11-30 | Navigation & IA is sequenced first. | It is a structural dependency for later steps. |
+| 2026-11-30 | "Reduce repetition" means merge and demote, not delete. | Route legs and the sightseeing gallery keep their content, moved into secondary views. |
+| 2026-11-30 | Bulk wardrobe tools belong behind a "Manage" mode. | Protects the editorial default surface. |
+| 2026-11-30 | No code changes until the Step 1 scope is approved. | Enforced as the gate above. |
+
+---
+
+## 5. Explicit non-goals
+
+- No account, backend, sync or multi-user support.
+- No generative-AI styling service; the stylist stays deterministic and on-device.
+- No expansion into inventory management (purchase tracking, price, care schedules, barcode scanning) unless a later, separately approved scope argues for it.
+- No fourth top-level tab. New surfaces must fit the existing three.
+- No dark mode in this roadmap. It can be proposed separately if the visual language can support it.
+- No live weather integration in this roadmap.
+
+---
+
+## 6. Success signals
+
+We will judge the roadmap by whether the core loop gets shorter and clearer, not by feature count:
+
+- Fewer taps from landing to styling a specific day.
+- No day rendered more than once on a single screen.
+- Style profile reachable in two taps or fewer from any screen.
+- Trip switching possible on mobile without the sidebar.
+- The wardrobe still feels like a curated lookbook at rest.
+- No increase in first-paint complexity or in the number of top-level destinations.
+
+---
+
+## 7. Next action
+
+Review and approve `docs/step-1-navigation-ia.md`. Implementation of Step 1 does not start until that review is complete.

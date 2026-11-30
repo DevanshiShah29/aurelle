@@ -1,0 +1,194 @@
+import { useEffect, useState } from 'react'
+import {
+  CalendarDays,
+  Check,
+  CloudOff,
+  Map,
+  Plus,
+  Route,
+  Shirt,
+  Sparkles,
+} from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useWardrobe } from '../context/WardrobeContext'
+import { cn, formatDateRange } from '../lib/utils'
+import { TripFormModal } from './TripFormModal'
+
+const navItems = [
+  { to: '/trip', label: 'Trip plan', icon: Map, match: (path: string) => path.startsWith('/trip') },
+  { to: '/wardrobe', label: 'Wardrobe', icon: Shirt, match: (path: string) => path.startsWith('/wardrobe') },
+  {
+    to: '/calendar',
+    label: 'Outfit calendar',
+    icon: CalendarDays,
+    match: (path: string) => path.startsWith('/calendar'),
+  },
+]
+
+export function AppShell() {
+  const { state, activeTrip, setActiveTrip, saveStatus } = useWardrobe()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [newTripOpen, setNewTripOpen] = useState(false)
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' })
+  }, [location.pathname])
+
+  const saveLabel =
+    saveStatus === 'saving'
+      ? 'Saving…'
+      : saveStatus === 'error'
+        ? 'Save failed'
+        : 'Saved on this device'
+
+  return (
+    <div className="app-shell">
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(event) => {
+          // HashRouter owns the URL hash, so move focus directly instead.
+          event.preventDefault()
+          document.getElementById('main-content')?.focus()
+        }}
+      >
+        Skip to content
+      </a>
+
+      <aside className="sidebar">
+        <Link to="/trip" className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            <span>A</span>
+          </span>
+          <span className="brand-copy">
+            <strong>Aurelle</strong>
+            <span>Personal wardrobe</span>
+          </span>
+        </Link>
+
+        <nav className="main-nav" aria-label="Main navigation">
+          <p className="nav-label">Your space</p>
+          {navItems.map((item) => {
+            const Icon = item.icon
+            const isActive = item.match(location.pathname)
+            return (
+              <NavLink key={item.to} to={item.to} className={cn('nav-item', isActive && 'is-active')}>
+                <Icon size={18} strokeWidth={1.7} />
+                <span>{item.label}</span>
+                {item.to === '/wardrobe' && state.wardrobe.length > 0 && (
+                  <span className="nav-count">{state.wardrobe.length}</span>
+                )}
+              </NavLink>
+            )
+          })}
+        </nav>
+
+        <div className="sidebar-rule" />
+
+        <div className="sidebar-trip">
+          <div className="sidebar-trip-head">
+            <p className="nav-label">Current journey</p>
+            <Route size={15} />
+          </div>
+          {activeTrip ? (
+            <>
+              <p className="sidebar-trip-name">{activeTrip.name}</p>
+              <p className="sidebar-trip-dates">
+                {formatDateRange(activeTrip.startDate, activeTrip.endDate)}
+              </p>
+              {state.trips.length > 1 && (
+                <label className="sidebar-trip-switch">
+                  <span className="visually-hidden">Switch trip</span>
+                  <select
+                    value={activeTrip.id}
+                    onChange={(event) => {
+                      setActiveTrip(event.target.value)
+                      navigate('/trip')
+                    }}
+                  >
+                    {state.trips.map((trip) => (
+                      <option key={trip.id} value={trip.id}>
+                        {trip.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <Link to="/trip" className="sidebar-trip-link">
+                View itinerary
+                <span>↗</span>
+              </Link>
+            </>
+          ) : (
+            <p className="sidebar-trip-empty">A fresh canvas for your next adventure.</p>
+          )}
+          <button type="button" className="sidebar-add-trip" onClick={() => setNewTripOpen(true)}>
+            <Plus size={15} />
+            Plan a new trip
+          </button>
+        </div>
+
+        <div className="sidebar-footer">
+          <div className={cn('save-indicator', saveStatus === 'error' && 'is-error')}>
+            {saveStatus === 'error' ? <CloudOff size={14} /> : saveStatus === 'saving' ? <span className="save-pulse" /> : <Check size={14} />}
+            {saveLabel}
+          </div>
+          <p>
+            Made for your real wardrobe.
+            <Sparkles size={12} />
+          </p>
+        </div>
+      </aside>
+
+      <div className="mobile-topbar">
+        <Link to="/trip" className="brand brand-mobile">
+          <span className="brand-mark" aria-hidden="true">
+            <span>A</span>
+          </span>
+          <span className="brand-copy">
+            <strong>Aurelle</strong>
+            <span>Personal wardrobe</span>
+          </span>
+        </Link>
+        <div className="mobile-topbar-actions">
+          <span className={cn('mobile-save', saveStatus === 'error' && 'is-error')}>
+            {saveStatus === 'error' ? <CloudOff size={14} /> : <span className="save-dot" />}
+            {saveStatus === 'saving' ? 'Saving' : saveStatus === 'error' ? 'Not saved' : 'Saved'}
+          </span>
+          <button
+            type="button"
+            className="mobile-new-trip"
+            onClick={() => setNewTripOpen(true)}
+            aria-label="Plan a new trip"
+          >
+            <Plus size={18} strokeWidth={1.9} />
+          </button>
+        </div>
+      </div>
+
+      <main className="app-content" id="main-content" tabIndex={-1}>
+        <Outlet />
+      </main>
+
+      <nav className="mobile-nav" aria-label="Mobile navigation">
+        {navItems.map((item) => {
+          const Icon = item.icon
+          const isActive = item.match(location.pathname)
+          return (
+            <NavLink key={item.to} to={item.to} className={cn('mobile-nav-item', isActive && 'is-active')}>
+              <Icon size={20} strokeWidth={1.7} />
+              <span>{item.label === 'Outfit calendar' ? 'Calendar' : item.label.replace(' plan', '')}</span>
+            </NavLink>
+          )
+        })}
+      </nav>
+
+      <TripFormModal
+        open={newTripOpen}
+        onClose={() => setNewTripOpen(false)}
+        onSaved={() => navigate('/trip')}
+      />
+    </div>
+  )
+}

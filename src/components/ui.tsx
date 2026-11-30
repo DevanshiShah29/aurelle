@@ -1,0 +1,335 @@
+import { AlertCircle, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { useWardrobe } from '../context/WardrobeContext'
+import { cn } from '../lib/utils'
+
+// Body scroll is locked while any modal is open. Dialogs can stack (e.g. a
+// confirm dialog on top of the item editor), so each lock is counted and the
+// original overflow is only restored once the last dialog has closed.
+let scrollLockCount = 0
+let scrollLockOverflow = ''
+
+function lockBodyScroll() {
+  if (scrollLockCount === 0) {
+    scrollLockOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+  }
+  scrollLockCount += 1
+
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    scrollLockCount = Math.max(0, scrollLockCount - 1)
+    if (scrollLockCount === 0) {
+      document.body.style.overflow = scrollLockOverflow
+    }
+  }
+}
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  kicker,
+  children,
+  footer,
+  size = 'medium',
+}: {
+  open: boolean
+  onClose: () => void
+  title: string
+  kicker?: string
+  children: ReactNode
+  footer?: ReactNode
+  size?: 'small' | 'medium' | 'large'
+}) {
+  const titleId = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  useEffect(() => {
+    if (!open) return
+    const panel = panelRef.current
+    const previouslyFocused = document.activeElement as HTMLElement | null
+
+    const getFocusable = () =>
+      panel
+        ? Array.from(
+            panel.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((element) => element.offsetParent !== null || element === document.activeElement)
+        : []
+
+    // Let React's autoFocus land first, otherwise move focus to the dialog.
+    const focusFrame = window.requestAnimationFrame(() => {
+      if (panel && !panel.contains(document.activeElement)) {
+        panel.focus({ preventScroll: true })
+      }
+    })
+
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onCloseRef.current()
+        return
+      }
+      if (event.key !== 'Tab' || !panel) return
+      const focusable = getFocusable()
+      if (focusable.length === 0) {
+        event.preventDefault()
+        panel.focus({ preventScroll: true })
+        return
+      }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (document.activeElement === panel) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus()
+        return
+      }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleKey)
+    const releaseScrollLock = lockBodyScroll()
+    return () => {
+      window.cancelAnimationFrame(focusFrame)
+      document.removeEventListener('keydown', handleKey)
+      releaseScrollLock()
+      previouslyFocused?.focus?.({ preventScroll: true })
+    }
+  }, [open])
+
+  if (!open) return null
+
+  return createPortal(
+    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+      <div
+        ref={panelRef}
+        className={cn('modal-panel', `modal-${size}`)}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div>
+            {kicker && <p className="eyebrow">{kicker}</p>}
+            <h2 id={titleId}>{title}</h2>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Close dialog">
+            <X size={19} />
+          </button>
+        </div>
+        <div className="modal-body">{children}</div>
+        {footer && <div className="modal-footer">{footer}</div>}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+export function ConfirmDialog({
+  open,
+  title,
+  message,
+  details,
+  confirmLabel = 'Delete',
+  cancelLabel = 'Keep it',
+  onConfirm,
+  onClose,
+  tone = 'danger',
+}: {
+  open: boolean
+  title: string
+  message: string
+  details?: ReactNode
+  confirmLabel?: string
+  cancelLabel?: string
+  onConfirm: () => void
+  onClose: () => void
+  tone?: 'danger' | 'neutral'
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={title}
+      kicker="Just checking"
+      size="small"
+      footer={
+        <>
+          <button type="button" className="button button-quiet" onClick={onClose}>
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            className={cn('button', tone === 'danger' ? 'button-danger' : 'button-primary')}
+            onClick={() => {
+              onConfirm()
+              onClose()
+            }}
+          >
+            {confirmLabel}
+          </button>
+        </>
+      }
+    >
+      <p className="body-copy">{message}</p>
+      {details}
+    </Modal>
+  )
+}
+
+export function Toast() {
+  const { toast, dismissToast } = useWardrobe()
+  return (
+    <>
+      <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+        {toast ?? ''}
+      </span>
+      {toast && (
+        <button type="button" className="toast" onClick={dismissToast}>
+          <span className="toast-dot" />
+          {toast}
+        </button>
+      )}
+    </>
+  )
+}
+
+export function EmptyState({
+  icon,
+  eyebrow,
+  title,
+  copy,
+  action,
+}: {
+  icon: ReactNode
+  eyebrow?: string
+  title: string
+  copy: string
+  action?: ReactNode
+}) {
+  return (
+    <div className="empty-state">
+      <div className="empty-illustration">
+        <span className="empty-orbit empty-orbit-one" />
+        <span className="empty-orbit empty-orbit-two" />
+        <div className="empty-icon">{icon}</div>
+      </div>
+      {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+      <h3>{title}</h3>
+      <p>{copy}</p>
+      {action && <div className="empty-action">{action}</div>}
+    </div>
+  )
+}
+
+export function Photo({
+  src,
+  alt,
+  className,
+  fallback,
+}: {
+  src: string
+  alt: string
+  className?: string
+  fallback?: ReactNode
+}) {
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    setFailed(false)
+  }, [src])
+
+  if (!src || failed) {
+    return <div className={cn('photo-fallback', className)}>{fallback ?? <span>No photo</span>}</div>
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
+export type StatusTone = 'complete' | 'partial' | 'empty'
+
+export function StatusDot({ status }: { status: StatusTone }) {
+  return <span className={cn('status-dot', `status-${status}`)} />
+}
+
+export function FormError({ children }: { children: ReactNode }) {
+  return (
+    <p className="form-error" role="alert">
+      <AlertCircle size={14} aria-hidden="true" />
+      <span>{children}</span>
+    </p>
+  )
+}
+
+export function StatusLabel({
+  tone,
+  children,
+  className,
+}: {
+  tone: StatusTone
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <span className={cn('status-label', `status-label-${tone}`, className)}>
+      <StatusDot status={tone} />
+      {children}
+    </span>
+  )
+}
+
+export function FilterChip({
+  active,
+  count,
+  leading,
+  onClick,
+  children,
+  className,
+}: {
+  active?: boolean
+  count?: number
+  leading?: ReactNode
+  onClick: () => void
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      className={cn('filter-chip', active && 'is-active', className)}
+      aria-pressed={active}
+      onClick={onClick}
+    >
+      {leading}
+      {children}
+      {count != null && <span>{count}</span>}
+    </button>
+  )
+}

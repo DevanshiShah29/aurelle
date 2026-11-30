@@ -1,0 +1,463 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { createInitialState } from '../data/initialTrip'
+import { WARDROBE_TO_SELECTION } from '../data/categories'
+import { loadState, saveState } from '../lib/storage'
+import { createId, createItemId, getInclusiveDates } from '../lib/utils'
+import type {
+  AppState,
+  DaySelections,
+  ItemDraft,
+  SelectionCategory,
+  SelectionRole,
+  Trip,
+  TripDay,
+  WardrobeItem,
+} from '../types'
+
+type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+
+interface NewTripInput {
+  name: string
+  startDate: string
+  endDate: string
+  destination: string
+  description: string
+}
+
+interface StoreValue {
+  state: AppState
+  isLoaded: boolean
+  saveStatus: SaveStatus
+  toast: string | null
+  notify: (message: string) => void
+  dismissToast: () => void
+  addItem: (draft: ItemDraft) => WardrobeItem
+  updateItem: (item: WardrobeItem) => void
+  deleteItem: (itemId: string) => void
+  setSelection: (dayId: string, category: SelectionCategory, role: SelectionRole, itemId: string) => void
+  applyLook: (
+    dayId: string,
+    role: SelectionRole,
+    picks: Partial<Record<SelectionCategory, string>>,
+  ) => void
+  clearSelection: (dayId: string, category: SelectionCategory, role?: SelectionRole) => void
+  setActiveTrip: (tripId: string) => void
+  createTrip: (input: NewTripInput) => string
+  updateTrip: (tripId: string, input: NewTripInput) => void
+  deleteTrip: (tripId: string) => void
+  updateDay: (tripId: string, dayId: string, patch: Partial<TripDay>) => void
+  setPreferences: (preferences: string[]) => void
+  activeTrip: Trip | null
+}
+
+const WardrobeContext = createContext<StoreValue | null>(null)
+
+function emptyDay(tripId: string, dayNumber: number, date: string): TripDay {
+  return {
+    id: `${tripId}-day-${dayNumber}-${Math.random().toString(36).slice(2, 7)}`,
+    dayNumber,
+    date,
+    title: `Day ${dayNumber}`,
+    destination: '',
+    places: [],
+    activities: [],
+    weather: { low: null, high: null, condition: '', note: '' },
+    note: '',
+  }
+}
+
+export function WardrobeProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AppState>(createInitialState)
+  const [isLoaded, setIsLoaded] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  const [toast, setToast] = useState<string | null>(null)
+  const saveTimer = useRef<number | null>(null)
+  const toastTimer = useRef<number | null>(null)
+  const latestState = useRef(state)
+
+  useEffect(() => {
+    latestState.current = state
+  }, [state])
+
+  useEffect(() => {
+    let cancelled = false
+    loadState().then((loaded) => {
+      if (cancelled) return
+      setState(loaded)
+      latestState.current = loaded
+      setIsLoaded(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isLoaded) return
+    setSaveStatus('saving')
+    if (saveTimer.current) window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => {
+      saveState(state)
+        .then(() => setSaveStatus('saved'))
+        .catch(() => setSaveStatus('error'))
+    }, 380)
+
+    return () => {
+      if (saveTimer.current) window.clearTimeout(saveTimer.current)
+    }
+  }, [state, isLoaded])
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden' && isLoaded) {
+        void saveState(latestState.current)
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => document.removeEventListener('visibilitychange', handleVisibility)
+  }, [isLoaded])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    }
+  }, [])
+
+  const notify = useCallback((message: string) => {
+    setToast(message)
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200)
+  }, [])
+
+  const dismissToast = useCallback(() => {
+    setToast(null)
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+  }, [])
+
+  const addItem = useCallback((draft: ItemDraft) => {
+    const timestamp = new Date().toISOString()
+    const item: WardrobeItem = {
+      ...draft,
+      id: createItemId(draft.category, latestState.current.wardrobe),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    }
+    setState((current) => ({
+      ...current,
+      wardrobe: [item, ...current.wardrobe],
+    }))
+    return item
+  }, [])
+
+  const updateItem = useCallback((item: WardrobeItem) => {
+    setState((current) => {
+      const previous = current.wardrobe.find((existing) => existing.id === item.id)
+      let selections = current.selections
+
+      if (previous && previous.category !== item.category) {
+        const from = WARDROBE_TO_SELECTION[previous.category]
+        const to = WARDROBE_TO_SELECTION[item.category]
+        if (from !== to) {
+          selections = { ...current.selections }
+          for (const [dayId, daySelections] of Object.entries(current.selections)) {
+            const source = daySelections[from]
+            if (!source || (source.primary !== item.id && source.secondary !== item.id)) continue
+
+            const nextDay = { ...daySelections }
+            const sourceCopy = { ...source }
+            const destination = { ...(daySelections[to] ?? {}) }
+
+            if (sourceCopy.primary === item.id) {
+              if (!destination.primary) destination.primary = item.id
+              delete sourceCopy.primary
+            }
+            if (sourceCopy.secondary === item.id) {
+              if (!destination.secondary) destination.secondary = item.id
+              delete sourceCopy.secondary
+            }
+
+            if (sourceCopy.primary || sourceCopy.secondary) nextDay[from] = sourceCopy
+            else delete nextDay[from]
+            if (destination.primary || destination.secondary) nextDay[to] = destination
+
+            selections[dayId] = nextDay
+          }
+        }
+      }
+
+      return {
+        ...current,
+        wardrobe: current.wardrobe.map((existing) =>
+          existing.id === item.id ? { ...item, updatedAt: new Date().toISOString() } : existing,
+        ),
+        selections,
+      }
+    })
+  }, [])
+
+  const deleteItem = useCallback((itemId: string) => {
+    setState((current) => {
+      const selections: Record<string, DaySelections> = {}
+      for (const [dayId, daySelections] of Object.entries(current.selections)) {
+        const cleaned: DaySelections = {}
+        for (const [category, selection] of Object.entries(daySelections) as Array<
+          [SelectionCategory, NonNullable<DaySelections[SelectionCategory]>]
+        >) {
+          const next = { ...selection }
+          if (next.primary === itemId) delete next.primary
+          if (next.secondary === itemId) delete next.secondary
+          if (next.primary || next.secondary) cleaned[category] = next
+        }
+        if (Object.keys(cleaned).length > 0) selections[dayId] = cleaned
+      }
+      return {
+        ...current,
+        wardrobe: current.wardrobe.filter((item) => item.id !== itemId),
+        selections,
+      }
+    })
+  }, [])
+
+  const setSelection = useCallback(
+    (dayId: string, category: SelectionCategory, role: SelectionRole, itemId: string) => {
+      setState((current) => {
+        const daySelections = current.selections[dayId] ?? {}
+        const categorySelection = daySelections[category] ?? {}
+        const updatedCategory = { ...categorySelection }
+
+        if (updatedCategory[role] === itemId) {
+          delete updatedCategory[role]
+        } else {
+          updatedCategory[role] = itemId
+        }
+
+        return {
+          ...current,
+          selections: {
+            ...current.selections,
+            [dayId]: {
+              ...daySelections,
+              [category]: updatedCategory,
+            },
+          },
+        }
+      })
+    },
+    [],
+  )
+
+  const applyLook = useCallback(
+    (
+      dayId: string,
+      role: SelectionRole,
+      picks: Partial<Record<SelectionCategory, string>>,
+    ) => {
+      setState((current) => {
+        const daySelections = current.selections[dayId] ?? {}
+        const nextDay: DaySelections = {}
+
+        for (const [category, selection] of Object.entries(daySelections) as Array<
+          [SelectionCategory, NonNullable<DaySelections[SelectionCategory]>]
+        >) {
+          const next = { ...selection }
+          delete next[role]
+          if (next.primary || next.secondary) nextDay[category] = next
+        }
+
+        for (const [category, itemId] of Object.entries(picks) as Array<
+          [SelectionCategory, string]
+        >) {
+          nextDay[category] = { ...(nextDay[category] ?? {}), [role]: itemId }
+        }
+
+        return {
+          ...current,
+          selections: { ...current.selections, [dayId]: nextDay },
+        }
+      })
+    },
+    [],
+  )
+
+  const clearSelection = useCallback(
+    (dayId: string, category: SelectionCategory, role?: SelectionRole) => {
+      setState((current) => {
+        const daySelections = current.selections[dayId]
+        if (!daySelections) return current
+        const categorySelection = daySelections[category]
+        if (!categorySelection) return current
+
+        if (!role) {
+          const nextDay = { ...daySelections }
+          delete nextDay[category]
+          return { ...current, selections: { ...current.selections, [dayId]: nextDay } }
+        }
+
+        const nextCategory = { ...categorySelection }
+        delete nextCategory[role]
+        return {
+          ...current,
+          selections: {
+            ...current.selections,
+            [dayId]: {
+              ...daySelections,
+              [category]: nextCategory,
+            },
+          },
+        }
+      })
+    },
+    [],
+  )
+
+  const setActiveTrip = useCallback((tripId: string) => {
+    setState((current) => ({ ...current, activeTripId: tripId }))
+  }, [])
+
+  const createTrip = useCallback((input: NewTripInput) => {
+    const id = createId('trip')
+    const dates = getInclusiveDates(input.startDate, input.endDate)
+    const trip: Trip = {
+      id,
+      name: input.name.trim(),
+      startDate: input.startDate,
+      endDate: input.endDate,
+      destination: input.destination.trim(),
+      description: input.description.trim(),
+      days: dates.map((date, index) => emptyDay(id, index + 1, date)),
+      createdAt: new Date().toISOString(),
+    }
+    setState((current) => ({
+      ...current,
+      trips: [...current.trips, trip],
+      activeTripId: id,
+    }))
+    return id
+  }, [])
+
+  const updateTrip = useCallback((tripId: string, input: NewTripInput) => {
+    setState((current) => ({
+      ...current,
+      trips: current.trips.map((trip) => {
+        if (trip.id !== tripId) return trip
+        const dates = getInclusiveDates(input.startDate, input.endDate)
+        const byDate = new Map(trip.days.map((day) => [day.date, day]))
+        const days = dates.map((date, index) => {
+          const existing = byDate.get(date)
+          return existing
+            ? { ...existing, dayNumber: index + 1 }
+            : emptyDay(trip.id, index + 1, date)
+        })
+        return {
+          ...trip,
+          name: input.name.trim(),
+          startDate: input.startDate,
+          endDate: input.endDate,
+          destination: input.destination.trim(),
+          description: input.description.trim(),
+          days,
+        }
+      }),
+    }))
+  }, [])
+
+  const deleteTrip = useCallback((tripId: string) => {
+    setState((current) => {
+      const trip = current.trips.find((entry) => entry.id === tripId)
+      const trips = current.trips.filter((entry) => entry.id !== tripId)
+      const selections = { ...current.selections }
+      trip?.days.forEach((day) => delete selections[day.id])
+      return {
+        ...current,
+        trips,
+        selections,
+        activeTripId: current.activeTripId === tripId ? (trips[0]?.id ?? null) : current.activeTripId,
+      }
+    })
+  }, [])
+
+  const updateDay = useCallback((tripId: string, dayId: string, patch: Partial<TripDay>) => {
+    setState((current) => ({
+      ...current,
+      trips: current.trips.map((trip) =>
+        trip.id === tripId
+          ? {
+              ...trip,
+              days: trip.days.map((day) => (day.id === dayId ? { ...day, ...patch } : day)),
+            }
+          : trip,
+      ),
+    }))
+  }, [])
+
+  const setPreferences = useCallback((preferences: string[]) => {
+    setState((current) => ({ ...current, preferences }))
+  }, [])
+
+  const activeTrip = useMemo(
+    () => state.trips.find((trip) => trip.id === state.activeTripId) ?? null,
+    [state.trips, state.activeTripId],
+  )
+
+  const value = useMemo<StoreValue>(
+    () => ({
+      state,
+      isLoaded,
+      saveStatus,
+      toast,
+      notify,
+      dismissToast,
+      addItem,
+      updateItem,
+      deleteItem,
+      setSelection,
+      applyLook,
+      clearSelection,
+      setActiveTrip,
+      createTrip,
+      updateTrip,
+      deleteTrip,
+      updateDay,
+      setPreferences,
+      activeTrip,
+    }),
+    [
+      state,
+      isLoaded,
+      saveStatus,
+      toast,
+      notify,
+      dismissToast,
+      addItem,
+      updateItem,
+      deleteItem,
+      setSelection,
+      applyLook,
+      clearSelection,
+      setActiveTrip,
+      createTrip,
+      updateTrip,
+      deleteTrip,
+      updateDay,
+      setPreferences,
+      activeTrip,
+    ],
+  )
+
+  return <WardrobeContext.Provider value={value}>{children}</WardrobeContext.Provider>
+}
+
+export function useWardrobe() {
+  const context = useContext(WardrobeContext)
+  if (!context) throw new Error('useWardrobe must be used inside WardrobeProvider')
+  return context
+}

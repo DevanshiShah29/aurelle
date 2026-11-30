@@ -1,0 +1,40 @@
+# Aurelle — Personal Wardrobe & Trip Outfit Planner
+
+A feminine, minimal digital wardrobe for styling real clothes across a trip. Built with React, TypeScript and Vite.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:4173`. The dev server is fixed to that port so your saved wardrobe stays available. To make a production build:
+
+```bash
+npm run build
+npm run preview
+```
+
+## What is included
+
+- **Digital wardrobe** — add pieces from a photo *or* by pasting a direct image link, organise them into eight categories, and edit, replace or delete them at any time. The item name is pre-filled from the file name or image URL when possible, and only when you have not typed one yourself. Backgrounds are removed automatically on-device so every piece becomes a clean cut-out. Every piece gets a unique ID (`T1`, `SK2`, `SH1`, and so on).
+- **Trip planner** — an editable 9-day Uttarakhand Road Trip is preloaded for 5–13 December 2026, with the exact route, day-by-day destinations, places, scenes, activities, notes and seasonal weather estimates.
+- **Route map** — a stylised map of the whole loop (Delhi → Almora → Kausani → Bhimtal → Jim Corbett → Rishikesh → Mussoorie → Delhi) with overnight stops, day trips, drive times and a day-focused "Today on the map" view on each day.
+- **Scenes bank** — every day’s places are tagged as temples, lakes, forests, waterfalls, bridges, markets, viewpoints and cafés, each with a short scene note and a styling cue.
+- **AI stylist with reasons** — recommends a primary and a backup outfit from your own wardrobe using the day’s forecast, scenes, walking load, temple modesty and your style profile. Every pick and every summary explains *why*, and one tap applies the look to the day.
+- **Independent primary + backup styling** — each wardrobe category supports a primary choice and a backup choice independently. The same piece can be both, and changing one never changes the other.
+- **Live outfit previews** — primary and backup outfits are assembled from the actual uploaded photos, with ratings for colour, weather, comfort, walking, activity and style, plus wardrobe-aware styling suggestions.
+- **Outfit calendar** — a visual day-by-day calendar with both looks, completion status and quick links back into each day.
+- **Local persistence** — wardrobe items, images, trips and outfit selections are stored in IndexedDB on this device. The 75 wardrobe pieces you supplied are bundled as the seed wardrobe, with transparent background-removed cut-outs, so they also appear in a fresh browser.
+- **Mobile-first responsive layout** — a bottom navigation bar, full-width hero cards and two-column outfit selection on phones.
+
+## Notes
+
+- Uploaded photos are compressed to WebP (max 1500 px) before being stored, keeping the wardrobe fast while preserving good image quality.
+- Background removal runs entirely on-device via `@imgly/background-removal`. The AI model is downloaded once from img.ly's CDN and cached by the browser; your photos are never uploaded. Paste a **direct** image link (a `.jpg`, `.png` or `.webp` URL) — product-page links such as a Zara PDP are not images and will be rejected.
+- Background removal is on by default for both uploads and pasted links; use the "Remove background automatically" toggle on an item to keep the original image instead.
+- The preloaded weather values are clearly labelled **seasonal estimates** and can be edited on each day.
+- The route is drawn from approximate coordinates for each stop; distances and drive times come from the supplied itinerary, not live traffic.
+- The AI stylist runs on-device from a transparent scoring model (weather, scene type, walking, modesty, palette and your saved style profile). No wardrobe photos leave your device.
+- The style profile starts with the requested preferences (cute skirts and dresses, feminine Pinterest-inspired looks, modest temple outfits, cold-weather layering and practical sightseeing) and can be personalised.

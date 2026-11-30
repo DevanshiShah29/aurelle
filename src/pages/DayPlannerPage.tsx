@@ -1,0 +1,685 @@
+import { useMemo, useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  ChevronDown,
+  CloudSun,
+  Flower2,
+  Footprints,
+  Gem,
+  Layers2,
+  MapPin,
+  Navigation,
+  Pencil,
+  Plus,
+  Shirt,
+  Sparkles,
+  Wind,
+} from 'lucide-react'
+import { Link, useParams } from 'react-router-dom'
+import { DailyStylist } from '../components/DailyStylist'
+import { DayEditModal } from '../components/DayEditModal'
+import { ItemFormModal } from '../components/ItemFormModal'
+import { buildBothLooks, OutfitLookCard, WeatherIcon } from '../components/OutfitBits'
+import { RouteMap } from '../components/RouteMap'
+import { EmptyState, Photo } from '../components/ui'
+import { useWardrobe } from '../context/WardrobeContext'
+import { CATEGORY_META, SELECTION_SECTIONS, WARDROBE_CATEGORIES } from '../data/categories'
+import { ROUTE_TRIP_ID } from '../data/route'
+import { selectionCount } from '../lib/outfit'
+import { useScrollFade } from '../lib/useScrollFade'
+import {
+  averageTemperature,
+  cn,
+  formatDate,
+  getColourHex,
+  scrollToId,
+  weatherLabel,
+} from '../lib/utils'
+import type {
+  SelectionCategory,
+  SelectionSectionMeta,
+  TripDay,
+  WardrobeItem,
+} from '../types'
+
+const ADD_LABEL: Record<WardrobeItem['category'], string> = {
+  Tops: 'top',
+  'Sweaters & knitwear': 'sweater',
+  Bottoms: 'bottom piece',
+  Skirts: 'skirt',
+  Dresses: 'dress',
+  Outerwear: 'layer',
+  Shoes: 'pair of shoes',
+  Accessories: 'accessory',
+}
+
+const SECTION_ICONS: Record<SelectionCategory, typeof Shirt> = {
+  tops: Shirt,
+  knitwear: Layers2,
+  bottoms: Layers2,
+  skirts: Flower2,
+  dresses: Flower2,
+  outerwear: Wind,
+  shoes: Footprints,
+  accessories: Gem,
+}
+
+function isTempleDay(day: TripDay) {
+  return /temple|aarti|ashram|spiritual|shrine/i.test(
+    `${day.title} ${day.activities.join(' ')} ${day.note}`,
+  )
+}
+
+function isWalkingDay(day: TripDay) {
+  return /sightseeing|walk|market|garden|falls|tour|trek|hike|street/i.test(
+    `${day.activities.join(' ')} ${day.note}`,
+  )
+}
+
+function buildHints(day: TripDay, wardrobe: WardrobeItem[]) {
+  const hints: string[] = []
+  const temp = averageTemperature(day.weather)
+  const temple = isTempleDay(day)
+  const walking = isWalkingDay(day)
+  const travel = /drive|road trip|check-out|check out|train|flight/i.test(
+    `${day.title} ${day.activities.join(' ')}`,
+  )
+
+  if (temple) hints.push('Temple day: choose a modest silhouette, easy layers and comfortable shoes.')
+  if (temp != null && temp < 12) hints.push('Cold outside — a knit and a warm outer layer will earn their place.')
+  if (walking) hints.push('Lots of time on your feet — cushioning comes before a heel today.')
+  if (travel) hints.push('A travel day calls for soft pieces that feel good through a long drive.')
+  if (/rain|drizzle|shower/i.test(day.weather.condition)) hints.push('Keep a compact umbrella close and favour shoes that handle a little rain.')
+  if (!temple && wardrobe.some((item) => item.category === 'Skirts' || item.category === 'Dresses')) {
+    hints.push('A pretty skirt or dress would photograph beautifully here.')
+  }
+
+  return hints.slice(0, 3)
+}
+
+function hintStyle(hint: string): { icon: typeof Sparkles; tone: 'weather' | 'walking' | 'scene' | 'travel' } {
+  if (/feet|walking|walk/i.test(hint)) return { icon: Footprints, tone: 'walking' }
+  if (/temple|modest/i.test(hint)) return { icon: Flower2, tone: 'scene' }
+  if (/cold|rain|umbrella|knit|warm/i.test(hint)) return { icon: CloudSun, tone: 'weather' }
+  if (/travel|drive/i.test(hint)) return { icon: Navigation, tone: 'travel' }
+  return { icon: Sparkles, tone: 'scene' }
+}
+
+function suggestionReason(item: WardrobeItem, day: TripDay) {
+  const temp = averageTemperature(day.weather)
+  const temple = isTempleDay(day)
+  const text = `${item.name} ${item.style} ${item.notes}`.toLowerCase()
+  const modest = /modest|long|midi|maxi|full[- ]?sleeve|covered|kurta|jeans|trouser|palazzo|shawl|wrap/.test(text)
+
+  if (temple && modest) return 'Temple-friendly'
+  if (temp != null && temp < 12 && ['Sweaters & knitwear', 'Outerwear'].includes(item.category) && item.warmth >= 4) {
+    return 'Cold-weather layer'
+  }
+  if (isWalkingDay(day) && item.category === 'Shoes' && item.walking >= 4) return 'Walk-friendly'
+  if (item.category === 'Dresses' || item.category === 'Skirts') {
+    return temple ? null : 'Lovely for today'
+  }
+  if (temp != null && temp >= 22 && item.category === 'Tops' && item.warmth <= 2) return 'Light & breezy'
+  if (/drive|road trip|check-out/i.test(`${day.title} ${day.activities.join(' ')}`) && item.comfort >= 4) {
+    return 'Travel comfort'
+  }
+  if (/feminine|romantic|boho|elegant|chic|pretty/i.test(item.style)) return 'Fits your style'
+  return null
+}
+
+function isSectionRelevant(section: SelectionSectionMeta, day: TripDay) {
+  const temp = averageTemperature(day.weather)
+  if (section.key === 'outerwear') return temp == null || temp < 18
+  if (section.key === 'skirts' || section.key === 'dresses') return !isTempleDay(day)
+  if (section.key === 'accessories') return true
+  return true
+}
+
+function ItemSelectionCard({
+  item,
+  day,
+  primary,
+  secondary,
+  onSelect,
+}: {
+  item: WardrobeItem
+  day: TripDay
+  primary: boolean
+  secondary: boolean
+  onSelect: (role: 'primary' | 'secondary') => void
+}) {
+  const meta = CATEGORY_META[item.category]
+  const reason = suggestionReason(item, day)
+
+  return (
+    <article
+      className={cn('selection-item-card', primary && 'is-primary', secondary && 'is-secondary', primary && secondary && 'is-both')}
+    >
+      <div className="selection-item-photo">
+        <Photo
+          src={item.image}
+          alt={item.name}
+          className="selection-photo-img"
+          fallback={<Shirt size={30} />}
+        />
+        <span className="item-id-badge" style={{ color: meta.textColor, background: meta.softColor }}>
+          {item.id}
+        </span>
+        <div className="selection-flag-stack">
+          {primary && <span className="selection-flag flag-primary">P · Primary</span>}
+          {secondary && <span className="selection-flag flag-secondary">B · Backup</span>}
+        </div>
+        {reason && <span className="suggestion-ribbon">{reason}</span>}
+      </div>
+      <div className="selection-item-body">
+        <div className="selection-item-title">
+          <h3>{item.name}</h3>
+          <span className="selection-item-meta">
+            <i style={{ background: getColourHex(item.color, meta.color) }} />
+            {item.color || 'Colour not set'} · {item.style || 'Personal'}
+          </span>
+        </div>
+        <div className="selection-roles">
+          <button
+            type="button"
+            className={cn('role-button role-primary', primary && 'is-on')}
+            aria-pressed={primary}
+            onClick={() => onSelect('primary')}
+            title={primary ? 'Remove from primary look' : 'Add to primary look'}
+          >
+            <span className="role-letter">P</span>
+            <span>Primary</span>
+          </button>
+          <button
+            type="button"
+            className={cn('role-button role-secondary', secondary && 'is-on')}
+            aria-pressed={secondary}
+            onClick={() => onSelect('secondary')}
+            title={secondary ? 'Remove from backup look' : 'Add to backup look'}
+          >
+            <span className="role-letter">B</span>
+            <span>Backup</span>
+          </button>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+export function DayPlannerPage() {
+  const { dayId } = useParams()
+  const { state, activeTrip, setSelection, clearSelection, notify } = useWardrobe()
+  const [editDayOpen, setEditDayOpen] = useState(false)
+  const [addItemOpen, setAddItemOpen] = useState(false)
+  const [addCategory, setAddCategory] = useState<WardrobeItem['category']>('Tops')
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
+  const categoryJump = useScrollFade<HTMLDivElement>()
+
+  const day = activeTrip?.days.find((entry) => entry.id === dayId) ?? null
+  const daySelections = day ? state.selections[day.id] : undefined
+
+  const looks = useMemo(() => {
+    if (!day) return null
+    return buildBothLooks(day, daySelections, state.wardrobe, state.preferences)
+  }, [day, daySelections, state.wardrobe, state.preferences])
+
+  const primaryCount = selectionCount(daySelections, 'primary')
+  const secondaryCount = selectionCount(daySelections, 'secondary')
+
+  if (!activeTrip || !day || !looks) {
+    return (
+      <div className="page">
+        <EmptyState
+          icon={<CalendarDays size={34} strokeWidth={1.2} />}
+          eyebrow="Day not found"
+          title="This day has wandered off"
+          copy="Head back to the itinerary and choose a day to style."
+          action={
+            <Link to="/trip" className="button button-primary">
+              Back to the trip
+            </Link>
+          }
+        />
+      </div>
+    )
+  }
+
+  const visibleSections = SELECTION_SECTIONS.map((section) => {
+    const visibleBlocks = section.blocks
+      .map((block) => ({
+        block,
+        items: state.wardrobe
+          .filter((item) => item.category === block.category)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      }))
+      .filter((entry) => entry.items.length > 0)
+
+    const selectedPrimary = section.blocks.reduce(
+      (count, block) => count + (daySelections?.[block.key]?.primary ? 1 : 0),
+      0,
+    )
+    const selectedSecondary = section.blocks.reduce(
+      (count, block) => count + (daySelections?.[block.key]?.secondary ? 1 : 0),
+      0,
+    )
+
+    return { section, visibleBlocks, selectedPrimary, selectedSecondary }
+  }).filter((entry) => entry.visibleBlocks.length > 0)
+
+  const missingCategories = WARDROBE_CATEGORIES.filter(
+    (category) => !state.wardrobe.some((item) => item.category === category),
+  )
+  const hints = buildHints(day, state.wardrobe)
+  const tempAverage = averageTemperature(day.weather)
+
+  const scrollToSelections = () => scrollToId('choose-pieces')
+
+  const toggleSection = (key: string) => {
+    setCollapsedSections((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  const jumpToSection = (key: string) => {
+    if (collapsedSections.has(key)) {
+      setCollapsedSections((prev) => {
+        const next = new Set(prev)
+        next.delete(key)
+        return next
+      })
+      // Let the section re-render before scrolling to it.
+      window.setTimeout(() => scrollToId(`pick-${key}`), 0)
+      return
+    }
+    scrollToId(`pick-${key}`)
+  }
+
+  const openAdd = (category: WardrobeItem['category'] = 'Tops') => {
+    setAddCategory(category)
+    setAddItemOpen(true)
+  }
+
+  const clearRole = (role: 'primary' | 'secondary') => {
+    SELECTION_SECTIONS.forEach((section) => {
+      section.blocks.forEach((block) => clearSelection(day.id, block.key, role))
+    })
+    notify(`Cleared the ${role === 'primary' ? 'primary' : 'backup'} look`)
+  }
+
+  return (
+    <div className="page day-planner-page">
+      <div className="day-breadcrumb">
+        <Link to="/trip">
+          <ArrowLeft size={15} />
+          Back to itinerary
+        </Link>
+        <span>Day {day.dayNumber} of {activeTrip.days.length}</span>
+      </div>
+
+      <section className="day-hero">
+        <div className="day-hero-main">
+          <div className="day-hero-topline">
+            <span className="day-number-badge">Day {String(day.dayNumber).padStart(2, '0')}</span>
+            <span className="day-date-label">
+              <CalendarDays size={14} />
+              {formatDate(day.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+            </span>
+          </div>
+          <h1>{day.title}</h1>
+          <p className="day-destination">
+            <MapPin size={16} />
+            {day.destination || 'Destination not added yet'}
+          </p>
+
+          {(day.distanceKm != null || day.travelTime) && (
+            <p className="day-travel-meta">
+              {day.distanceKm != null && (
+                <span>
+                  <Navigation size={13} />
+                  {day.distanceKm} km
+                </span>
+              )}
+              {day.travelTime && <span>{day.travelTime}</span>}
+            </p>
+          )}
+
+          {day.activities.length > 0 && (
+            <div className="day-activity-list">
+              {day.activities.map((activity) => (
+                <span key={activity} className="activity-pill">{activity}</span>
+              ))}
+            </div>
+          )}
+
+          {day.places.length > 0 && (
+            <div className="day-places">
+              <span>On the list</span>
+              <p>{day.places.join(' · ')}</p>
+            </div>
+          )}
+
+          <div className="day-hero-actions">
+            <button type="button" className="button button-quiet button-small" onClick={() => setEditDayOpen(true)}>
+              <Pencil size={14} />
+              Edit day details
+            </button>
+            {state.wardrobe.length > 0 && (
+              <button type="button" className="text-link" onClick={scrollToSelections}>
+                Choose your pieces
+                <ArrowRight size={14} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="day-weather-panel">
+          <div className="day-weather-top">
+            <span className="day-weather-icon">
+              <WeatherIcon condition={day.weather.condition} size={26} />
+            </span>
+            <div>
+              <p className="eyebrow">{day.weather.condition || 'Weather'}</p>
+              <strong>{weatherLabel(day)}</strong>
+            </div>
+          </div>
+          <p className="day-weather-note">
+            {day.weather.note || 'Add a quick forecast to make the styling ratings more useful.'}
+          </p>
+          <div className="day-weather-stats">
+            <span>
+              <Sparkles size={13} />
+              {tempAverage != null
+                ? tempAverage < 10
+                  ? 'Bundle-up weather'
+                  : tempAverage < 16
+                    ? 'Layer-friendly'
+                    : 'Light layers'
+                : 'Forecast pending'}
+            </span>
+            {day.note && <p>{day.note}</p>}
+          </div>
+        </div>
+      </section>
+
+      {hints.length > 0 && (
+        <div className="day-hints">
+          {hints.map((hint) => {
+            const { icon: HintIcon, tone } = hintStyle(hint)
+            return (
+              <span key={hint} className={`is-${tone}`}>
+                <HintIcon size={13} />
+                {hint}
+              </span>
+            )
+          })}
+        </div>
+      )}
+
+      {activeTrip.id === ROUTE_TRIP_ID && (
+      <section className="day-map-section" aria-labelledby="day-map-title">
+        <div className="section-heading day-map-heading">
+          <div>
+            <p className="eyebrow">Places &amp; scenes</p>
+            <h2 id="day-map-title">Today on the map</h2>
+          </div>
+          <p className="section-aside">
+            {day.distanceKm ? `${day.distanceKm} km` : 'Local day'}
+            {day.travelTime ? ` · ${day.travelTime}` : ''} — the numbered scenes match your styling brief below.
+          </p>
+        </div>
+        <RouteMap trip={activeTrip} activeDayId={day.id} mode="day" />
+      </section>
+      )}
+
+      <DailyStylist day={day} tripId={activeTrip.id} />
+
+      <section className="look-board-section" id="look-board">
+        <div className="section-heading look-board-heading">
+          <div>
+            <p className="eyebrow">Two ways to wear it</p>
+            <h2>Today's looks</h2>
+          </div>
+          <div className="look-board-side">
+            <p className="section-aside">
+              Primary and backup are fully independent — choose the same piece in both if you love it.
+            </p>
+            {(primaryCount > 0 || secondaryCount > 0) && (
+              <div className="look-board-actions">
+                {primaryCount > 0 && (
+                  <button type="button" className="text-link" onClick={() => clearRole('primary')}>
+                    Clear primary look
+                  </button>
+                )}
+                {secondaryCount > 0 && (
+                  <button type="button" className="text-link" onClick={() => clearRole('secondary')}>
+                    Clear backup look
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="look-board">
+          <OutfitLookCard look={looks.primary} day={day} onJumpToSelections={scrollToSelections} />
+          <OutfitLookCard look={looks.secondary} day={day} onJumpToSelections={scrollToSelections} />
+        </div>
+      </section>
+
+      <div className="planner-toolbar" id="choose-pieces">
+        <div className="planner-toolbar-inner">
+          <div ref={categoryJump.ref} className={cn('category-jump', categoryJump.className)}>
+            <span className="category-jump-label">Jump to</span>
+            {visibleSections.map(({ section }) => {
+              const Icon = SECTION_ICONS[section.key]
+              return (
+                <button
+                  type="button"
+                  key={section.key}
+                  onClick={() => jumpToSection(section.key)}
+                >
+                  <Icon size={13} />
+                  {section.label}
+                </button>
+              )
+            })}
+          </div>
+          <div className="toolbar-look-counts">
+            <span><i className="dot-primary" />Primary {primaryCount}</span>
+            <span><i className="dot-backup" />Backup {secondaryCount}</span>
+            <button type="button" className="toolbar-add" onClick={() => openAdd()}>
+              <Plus size={14} />
+              Add piece
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <section className="selection-area">
+        <div className="selection-area-intro">
+          <div>
+            <p className="eyebrow">Build your looks</p>
+            <h2>Choose from your wardrobe</h2>
+          </div>
+          <p>
+            Tap <strong>Primary</strong> or <strong>Backup</strong> on each piece. The two choices are independent — selecting one never changes the other.
+          </p>
+        </div>
+
+        {state.wardrobe.length === 0 ? (
+          <EmptyState
+            icon={<Shirt size={36} strokeWidth={1.2} />}
+            eyebrow="First, the clothes"
+            title="Your outfit board is waiting"
+            copy="Add photos of the pieces you own, then this day will fill up with your real wardrobe."
+            action={
+              <button type="button" className="button button-primary" onClick={() => openAdd()}>
+                <Plus size={17} />
+                Add your first piece
+              </button>
+            }
+          />
+        ) : (
+          <div className="selection-sections">
+            {visibleSections.map(({ section, visibleBlocks, selectedPrimary, selectedSecondary }) => {
+              const SectionIcon = SECTION_ICONS[section.key]
+              const totalSelected = selectedPrimary + selectedSecondary
+              const showBlockTitles = visibleBlocks.length > 1
+              const isCollapsed = collapsedSections.has(section.key)
+              return (
+                <section
+                  key={section.key}
+                  id={`pick-${section.key}`}
+                  className={cn('selection-section', isCollapsed && 'is-collapsed')}
+                >
+                  <div className="selection-section-head">
+                    <span
+                      className="selection-section-icon"
+                      style={{ background: section.softColor, color: section.color }}
+                    >
+                      <SectionIcon size={20} strokeWidth={1.6} />
+                    </span>
+                    <div className="selection-section-title">
+                      <div className="selection-section-name-row">
+                        <h2>{section.label}</h2>
+                        {isSectionRelevant(section, day) && section.key !== 'accessories' && (
+                          <span className="section-relevant">Good for today</span>
+                        )}
+                      </div>
+                      <p>{section.description}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className={cn('selection-section-toggle', isCollapsed && 'is-collapsed')}
+                      aria-expanded={!isCollapsed}
+                      onClick={() => toggleSection(section.key)}
+                    >
+                      <ChevronDown size={17} />
+                      <span className="visually-hidden">
+                        {isCollapsed ? `Expand ${section.label}` : `Collapse ${section.label}`}
+                      </span>
+                    </button>
+                    <div className="selection-section-count">
+                      {totalSelected > 0 ? (
+                        <>
+                          <span className="count-primary">{selectedPrimary} primary</span>
+                          <span className="count-secondary">{selectedSecondary} backup</span>
+                        </>
+                      ) : (
+                        <span className="count-empty">Nothing selected</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className={cn('selection-block-list', isCollapsed && 'is-collapsed')}>
+                    {visibleBlocks.map(({ block, items }) => {
+                      const blockSelection = daySelections?.[block.key]
+                      const hasSelection = Boolean(blockSelection?.primary || blockSelection?.secondary)
+                      return (
+                        <div className="selection-block" key={block.key}>
+                          {(showBlockTitles || block.note) && (
+                            <div className="selection-block-head">
+                              <div>
+                                <h3>{block.label}</h3>
+                                {block.note && <p>{block.note}</p>}
+                              </div>
+                              {hasSelection && (
+                                <span className="block-picked">
+                                  {blockSelection?.primary && <span className="flag-inline flag-inline-primary">P</span>}
+                                  {blockSelection?.secondary && <span className="flag-inline flag-inline-secondary">B</span>}
+                                  <span>{Number(Boolean(blockSelection?.primary)) + Number(Boolean(blockSelection?.secondary))} picked</span>
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="selection-items-grid">
+                            {items.map((item) => (
+                              <ItemSelectionCard
+                                key={item.id}
+                                item={item}
+                                day={day}
+                                primary={blockSelection?.primary === item.id}
+                                secondary={blockSelection?.secondary === item.id}
+                                onSelect={(role) => {
+                                  setSelection(day.id, block.key, role, item.id)
+                                }}
+                              />
+                            ))}
+                            {items.length < 4 && (
+                              <button
+                                type="button"
+                                className="selection-add-tile"
+                                onClick={() => openAdd(block.category)}
+                              >
+                                <span className="selection-add-tile-icon">
+                                  <Plus size={18} />
+                                </span>
+                                <strong>Add another {ADD_LABEL[block.category]}</strong>
+                                <span>More choices make mixing and matching easier.</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {missingCategories.length > 0 && state.wardrobe.length > 0 && (
+        <div className="missing-categories">
+          <div>
+            <p className="eyebrow">Room to grow</p>
+            <p>
+              Not in your wardrobe yet: <strong>{missingCategories.join(', ')}</strong>. Add them whenever you like — the planner will show them automatically.
+            </p>
+          </div>
+          <Link to="/wardrobe" className="text-link">
+            Open wardrobe
+            <ArrowRight size={14} />
+          </Link>
+        </div>
+      )}
+
+      <div className="day-bottom-nav">
+        <Link to="/trip" className="button button-quiet">
+          <ArrowLeft size={15} />
+          Itinerary
+        </Link>
+        {day.dayNumber < activeTrip.days.length ? (
+          <Link to={`/trip/day/${activeTrip.days[day.dayNumber].id}`} className="button button-secondary">
+            Next day
+            <ArrowRight size={15} />
+          </Link>
+        ) : (
+          <Link to="/calendar" className="button button-secondary">
+            See the outfit calendar
+            <ArrowRight size={15} />
+          </Link>
+        )}
+      </div>
+
+      <DayEditModal
+        open={editDayOpen}
+        onClose={() => setEditDayOpen(false)}
+        day={day}
+        tripId={activeTrip.id}
+      />
+      <ItemFormModal
+        open={addItemOpen}
+        onClose={() => setAddItemOpen(false)}
+        initialCategory={addCategory}
+      />
+    </div>
+  )
+}
