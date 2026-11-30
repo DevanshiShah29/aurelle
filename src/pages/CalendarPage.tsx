@@ -58,7 +58,7 @@ export function CalendarPage() {
       <header className="page-header calendar-header">
         <div>
           <p className="eyebrow">Every day, considered</p>
-          <h1>The outfit calendar</h1>
+          <h1>Outfit overview</h1>
           <p className="page-lede">
             {activeTrip.name} · {formatDateRange(activeTrip.startDate, activeTrip.endDate)}
           </p>

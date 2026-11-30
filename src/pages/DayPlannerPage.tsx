@@ -663,7 +663,7 @@ export function DayPlannerPage() {
           </Link>
         ) : (
           <Link to="/calendar" className="button button-secondary">
-            See the outfit calendar
+            See the outfit overview
             <ArrowRight size={15} />
           </Link>
         )}

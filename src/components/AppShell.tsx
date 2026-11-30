@@ -22,11 +22,24 @@ export interface AppShellContext {
 }
 
 const navItems = [
-  { to: '/trip', label: 'Trip plan', icon: Map, match: (path: string) => path.startsWith('/trip') },
-  { to: '/wardrobe', label: 'Wardrobe', icon: Shirt, match: (path: string) => path.startsWith('/wardrobe') },
+  {
+    to: '/trip',
+    label: 'Trip plan',
+    shortLabel: 'Trip',
+    icon: Map,
+    match: (path: string) => path.startsWith('/trip'),
+  },
+  {
+    to: '/wardrobe',
+    label: 'Wardrobe',
+    shortLabel: 'Wardrobe',
+    icon: Shirt,
+    match: (path: string) => path.startsWith('/wardrobe'),
+  },
   {
     to: '/calendar',
-    label: 'Outfit calendar',
+    label: 'Outfits',
+    shortLabel: 'Outfits',
     icon: CalendarDays,
     match: (path: string) => path.startsWith('/calendar'),
   },
@@ -195,7 +208,7 @@ export function AppShell() {
           return (
             <NavLink key={item.to} to={item.to} className={cn('mobile-nav-item', isActive && 'is-active')}>
               <Icon size={20} strokeWidth={1.7} />
-              <span>{item.label === 'Outfit calendar' ? 'Calendar' : item.label.replace(' plan', '')}</span>
+              <span>{item.shortLabel}</span>
             </NavLink>
           )
         })}
