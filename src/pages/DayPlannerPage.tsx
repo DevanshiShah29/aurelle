@@ -323,6 +323,14 @@ export function DayPlannerPage() {
     [activeTrip?.id, day?.dayNumber],
   )
 
+  useEffect(() => {
+    if (!rerollTarget) return
+    const look = rerollTarget.role === 'primary' ? looks?.primary : looks?.secondary
+    if (!look?.pieces.some((piece) => piece.category === rerollTarget.category)) {
+      setRerollTarget(null)
+    }
+  }, [looks, rerollTarget])
+
   const primaryCount = selectionCount(daySelections, 'primary')
   const secondaryCount = selectionCount(daySelections, 'secondary')
 

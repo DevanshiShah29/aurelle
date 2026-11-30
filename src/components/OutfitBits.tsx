@@ -414,10 +414,17 @@ function SlotRerollTray({
 
   const [index, setIndex] = useState(0)
   const panelRef = useRef<HTMLDivElement>(null)
+  const selectionsRef = useRef(selections)
 
   useEffect(() => {
     panelRef.current?.focus()
   }, [])
+
+  useEffect(() => {
+    if (selectionsRef.current === selections) return
+    selectionsRef.current = selections
+    onClose()
+  }, [selections, onClose])
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
