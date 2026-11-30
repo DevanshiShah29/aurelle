@@ -1,6 +1,6 @@
 # Step 2 — Day Planner: Picker Search, Filters & Favourites
 
-> Status: **DRAFT — awaiting review. No code has been changed.**
+> Status: **APPROVED 2026-11-30. Phase 1 (search) implemented.** Filters (Phase 2) and favourites (Phase 3) follow.
 > Parent roadmap: `docs/ux-roadmap.md`. Baseline: Step 1 approved (`5c652b3`).
 
 ---
@@ -186,25 +186,51 @@ Each phase is independently testable and committed separately.
 
 ---
 
-## 12. Decisions needed at review
+## 12. Decisions resolved at review
 
-1. **Filter set** — season + warmth + favourites (recommended) vs adding colour families now.
-2. **Favourite placement** — picker title row and wardrobe footer (recommended) vs a second circular button beside the edit pencil.
-3. **Wardrobe Favourites chip** — include now (recommended, one chip) vs picker-only for this slice.
-4. **Auto-expand** — derived while searching (recommended) vs permanently opening matched sections.
-5. **Filter persistence** — reset per day (recommended) vs URL parameter.
-6. **Selected items** — always visible (recommended) vs hidden when they do not match.
+All six decisions were approved on 2026-11-30:
+
+1. **Filter set** — season + warmth + favourites. Colour families deferred.
+2. **Favourite placement** — picker title row and wardrobe footer.
+3. **Wardrobe Favourites chip** — include it now, as one chip.
+4. **Auto-expand** — derived only while a search or filter is active; the manual collapse state is never overwritten.
+5. **Filter persistence** — reset per day.
+6. **Selected items** — always visible, even when they do not match.
+
+**Additional approved detail:** clearing the search restores the previous section expansion state rather than leaving every section expanded. The search row disables the manual collapse toggle while active so that state cannot be rewritten invisibly.
 
 ---
 
 ## 13. Approval checklist
 
-- [ ] Objective and scope in sections 1–3 agreed.
-- [ ] UX rules in section 4 agreed.
-- [ ] Data change in section 5 agreed.
-- [ ] Regression risks in section 8 accepted or mitigated.
-- [ ] Phase order in section 9 agreed.
-- [ ] Decisions in section 12 resolved.
-- [ ] Per-slot reroll confirmed as a separate later slice.
+- [x] Objective and scope in sections 1–3 agreed.
+- [x] UX rules in section 4 agreed.
+- [x] Data change in section 5 agreed.
+- [x] Regression risks in section 8 accepted or mitigated.
+- [x] Phase order in section 9 agreed.
+- [x] Decisions in section 12 resolved.
+- [x] Per-slot reroll confirmed as a separate later slice.
 
-Once signed off, implementation proceeds phase by phase with a build and regression check after each.
+Approved 2026-11-30. Implementation proceeds phase by phase with a build and regression check after each.
+
+---
+
+## 14. Implementation log
+
+### Commits
+
+| Phase | Commit | Change |
+| --- | --- | --- |
+| 1 | `6e61b17` | Picker search, multi-word matcher, selected-item bypass, auto-expand with preserved collapse state, empty state, filtered jump rail |
+
+### Phase 1 regression checks (2026-11-30)
+
+- `npm run build` (`tsc --noEmit` + Vite) passed.
+- No console errors on `/trip/day/:id`.
+- “black midi” returns the two black midi skirts; “SK3” returns the white tiered maxi skirt by ID.
+- A selected top (T22) remains visible and marked Primary while searching for “SK3”; the result count includes it and the jump rail lists both Tops and Skirts.
+- A manually collapsed Skirts section auto-opens for “SK3”, then returns to collapsed when the search clears; the collapse toggle is disabled while searching.
+- “zzzz” shows “No pieces match that search”, hides the jump rail, and the empty-state Clear action restores all 91 pieces.
+- Clearing the field keeps focus in the search input; focus-visible styling shows a rose ring around the field.
+- Moving to Day 2 and back resets the search for each day; the full list returns.
+- Search row is absent on an empty wardrobe and adds nothing to the sticky planner toolbar.
