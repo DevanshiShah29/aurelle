@@ -2,7 +2,7 @@ import {
   SCENE_PALETTE,
   scenesForDay,
 } from '../data/route'
-import { SELECTION_CATEGORY_ORDER } from '../data/categories'
+import { SELECTION_CATEGORY_ORDER, SELECTION_TO_WARDROBE } from '../data/categories'
 import type {
   DayScene,
   DaySelections,
@@ -52,7 +52,7 @@ export interface StylistRecommendation {
   summary: string
 }
 
-const SLOT_LABELS: Record<SelectionCategory, string> = {
+export const SLOT_LABELS: Record<SelectionCategory, string> = {
   tops: 'Top',
   knitwear: 'Knit layer',
   bottoms: 'Bottom',
@@ -297,7 +297,7 @@ function shortPlace(day: TripDay) {
   return day.destination.split(',')[0].replace(' & ', ' & ')
 }
 
-function reasonFor(
+export function reasonFor(
   item: WardrobeItem,
   category: SelectionCategory,
   ctx: StylistContext,
@@ -555,4 +555,154 @@ export function orderedPicks(picks: StylistPick[]) {
   return [...picks].sort(
     (a, b) => (order.get(a.category) ?? 99) - (order.get(b.category) ?? 99),
   )
+}
+
+export interface SlotAlternative {
+  item: WardrobeItem
+  /** Whole-look score with this candidate in the target slot and every other piece unchanged. */
+  score: number
+  reason: string
+}
+
+export interface SlotAlternatives {
+  role: SelectionRole
+  category: SelectionCategory
+  slotLabel: string
+  currentItem: WardrobeItem | null
+  currentScore: number
+  alternatives: SlotAlternative[]
+}
+
+/**
+ * Rank alternative pieces for one slot without changing anything.
+ *
+ * Every candidate is evaluated inside the rest of the current look, so the
+ * score and reason reflect the pieces the user is keeping. The current piece
+ * is never suggested; a backup also excludes the primary's piece in the same
+ * category so the backup stays a distinct option. Only items still present in
+ * the wardrobe are considered — there is no archive state today, and deleted
+ * pieces are already absent.
+ *
+ * The preview is read-only. Accepting a candidate is the caller's job, via
+ * `setSelection` for that one category and role.
+ */
+export function recommendSlotAlternative({
+  day,
+  wardrobe,
+  preferences = [],
+  role,
+  category,
+  selections,
+  scenes = scenesForDay(day.dayNumber),
+}: {
+  day: TripDay
+  wardrobe: WardrobeItem[]
+  preferences?: string[]
+  role: SelectionRole
+  category: SelectionCategory
+  selections: DaySelections
+  scenes?: DayScene[]
+}): SlotAlternatives | null {
+  if (wardrobe.length === 0) return null
+
+  const ctx = buildContext(day, scenes)
+  const currentId = selections[category]?.[role]
+  const currentItem = currentId ? (wardrobe.find((item) => item.id === currentId) ?? null) : null
+  const currentScore = evaluateOutfit(day, selections, role, wardrobe, preferences).evaluation.score
+
+  const excludedIds = new Set<string>()
+  if (currentId) excludedIds.add(currentId)
+  if (role === 'secondary') {
+    const primaryId = selections[category]?.primary
+    if (primaryId) excludedIds.add(primaryId)
+  }
+
+  const wardrobeCategory = SELECTION_TO_WARDROBE[category][0]
+  const seen = new Set<string>()
+  const alternatives = wardrobe
+    .filter((item) => item.category === wardrobeCategory)
+    .filter((item) => {
+      if (excludedIds.has(item.id) || seen.has(item.id)) return false
+      seen.add(item.id)
+      return true
+    })
+    .map((item) => {
+      const candidateSelections: DaySelections = {
+        ...selections,
+        [category]: {
+          ...(selections[category] ?? {}),
+          [role]: item.id,
+        },
+      }
+      const evaluation = evaluateOutfit(day, candidateSelections, role, wardrobe, preferences).evaluation
+      return {
+        item,
+        score: evaluation.score,
+        reason: reasonFor(item, category, ctx, day),
+      }
+    })
+    .sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name))
+
+  return {
+    role,
+    category,
+    slotLabel: SLOT_LABELS[category],
+    currentItem,
+    currentScore,
+    alternatives,
+  }
+}
+
+export type SlotSwapValidation =
+  | { ok: true; item: WardrobeItem }
+  | {
+      ok: false
+      reason:
+        | 'candidate-unavailable'
+        | 'slot-changed'
+        | 'no-change'
+        | 'duplicates-primary'
+    }
+
+/**
+ * Re-check a previewed candidate immediately before accepting it.
+ *
+ * This protects against a wardrobe edit or a selection change that happened
+ * while the tray was open, including a primary change that would make a backup
+ * candidate duplicate the primary. A failed check must leave the current
+ * selection untouched; the caller explains why the swap did not apply.
+ */
+export function validateSlotAlternative({
+  wardrobe,
+  category,
+  role,
+  selections,
+  candidateId,
+  expectedCurrentId,
+}: {
+  wardrobe: WardrobeItem[]
+  category: SelectionCategory
+  role: SelectionRole
+  selections: DaySelections
+  candidateId: string
+  expectedCurrentId: string
+}): SlotSwapValidation {
+  const currentId = selections[category]?.[role]
+  if (currentId !== expectedCurrentId) {
+    return { ok: false, reason: 'slot-changed' }
+  }
+  if (candidateId === currentId) {
+    return { ok: false, reason: 'no-change' }
+  }
+  if (role === 'secondary' && selections[category]?.primary === candidateId) {
+    return { ok: false, reason: 'duplicates-primary' }
+  }
+
+  const wardrobeCategory = SELECTION_TO_WARDROBE[category][0]
+  const item = wardrobe.find((entry) => entry.id === candidateId)
+  if (!item || item.category !== wardrobeCategory) {
+    return { ok: false, reason: 'candidate-unavailable' }
+  }
+
+  return { ok: true, item }
 }
