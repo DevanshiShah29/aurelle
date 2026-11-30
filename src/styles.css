@@ -8125,8 +8125,17 @@ input[type='range'] {
     display: none;
   }
 
+  .look-swap-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
   .look-swap-actions .button {
-    flex: 1;
+    width: 100%;
+  }
+
+  .look-swap-actions .button-primary {
+    grid-column: 1 / -1;
   }
 
   .look-swap-undo-button {

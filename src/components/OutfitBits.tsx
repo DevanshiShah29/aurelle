@@ -338,13 +338,26 @@ function SlotReroll({
   const triggerRefs = useRef(new Map<SelectionCategory, HTMLButtonElement>())
   const activeCategory = config.openCategory
 
+  // Wait for the removal or label update to commit before moving focus, so the
+  // trigger is focusable and reports its new piece.
+  const focusSlot = (category: SelectionCategory) => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        triggerRefs.current.get(category)?.focus()
+      })
+    })
+  }
+
   const close = () => {
     const category = activeCategory
     config.onClose()
-    if (!category) return
-    window.requestAnimationFrame(() => {
-      triggerRefs.current.get(category)?.focus()
-    })
+    if (category) focusSlot(category)
+  }
+
+  const undoSwap = () => {
+    const category = config.undo?.category
+    config.undo?.onUndo()
+    if (category) focusSlot(category)
   }
 
   return (
@@ -384,7 +397,7 @@ function SlotReroll({
           <span>
             {SLOT_LABELS[config.undo.category]} swapped to {config.undo.swappedItemName}.
           </span>
-          <button type="button" className="look-swap-undo-button" onClick={config.undo.onUndo}>
+          <button type="button" className="look-swap-undo-button" onClick={undoSwap}>
             Undo {SLOT_LABELS[config.undo.category].toLowerCase()} swap
             <span className="visually-hidden"> — restore {config.undo.previousItemName}</span>
           </button>
