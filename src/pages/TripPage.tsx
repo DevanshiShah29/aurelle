@@ -9,8 +9,8 @@ import {
   Plus,
   Sparkles,
 } from 'lucide-react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { PreferencesModal } from '../components/PreferencesModal'
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
+import type { AppShellContext } from '../components/AppShell'
 import { TripFormModal } from '../components/TripFormModal'
 import { EmptyState } from '../components/ui'
 import { ROUTE_TRIP_ID } from '../data/route'
@@ -29,7 +29,7 @@ export function TripPage() {
   const navigate = useNavigate()
   const [editTripOpen, setEditTripOpen] = useState(false)
   const [newTripOpen, setNewTripOpen] = useState(false)
-  const [preferencesOpen, setPreferencesOpen] = useState(false)
+  const { openStyleProfile } = useOutletContext<AppShellContext>()
 
   const [searchParams] = useSearchParams()
   const requestedView = searchParams.get('view')
@@ -275,7 +275,7 @@ export function TripPage() {
           <TripExtras
             preferences={state.preferences}
             wardrobe={state.wardrobe}
-            onOpenPreferences={() => setPreferencesOpen(true)}
+            onOpenPreferences={openStyleProfile}
           />
         </>
       )}
@@ -290,7 +290,6 @@ export function TripPage() {
       {view === 'inspiration' && showRouteViews && <TripInspirationSection trip={activeTrip} />}
 
       <TripFormModal open={editTripOpen} onClose={() => setEditTripOpen(false)} trip={activeTrip} />
-      <PreferencesModal open={preferencesOpen} onClose={() => setPreferencesOpen(false)} />
     </div>
   )
 }

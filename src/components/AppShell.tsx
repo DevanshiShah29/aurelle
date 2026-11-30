@@ -12,7 +12,12 @@ import {
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useWardrobe } from '../context/WardrobeContext'
 import { cn, formatDateRange } from '../lib/utils'
+import { PreferencesModal } from './PreferencesModal'
 import { TripFormModal } from './TripFormModal'
+
+export interface AppShellContext {
+  openStyleProfile: () => void
+}
 
 const navItems = [
   { to: '/trip', label: 'Trip plan', icon: Map, match: (path: string) => path.startsWith('/trip') },
@@ -30,6 +35,7 @@ export function AppShell() {
   const location = useLocation()
   const navigate = useNavigate()
   const [newTripOpen, setNewTripOpen] = useState(false)
+  const [styleProfileOpen, setStyleProfileOpen] = useState(false)
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' })
@@ -130,6 +136,14 @@ export function AppShell() {
         </div>
 
         <div className="sidebar-footer">
+          <button
+            type="button"
+            className="sidebar-style-profile"
+            onClick={() => setStyleProfileOpen(true)}
+          >
+            <Sparkles size={14} />
+            Style profile
+          </button>
           <div className={cn('save-indicator', saveStatus === 'error' && 'is-error')}>
             {saveStatus === 'error' ? <CloudOff size={14} /> : saveStatus === 'saving' ? <span className="save-pulse" /> : <Check size={14} />}
             {saveLabel}
@@ -168,7 +182,7 @@ export function AppShell() {
       </div>
 
       <main className="app-content" id="main-content" tabIndex={-1}>
-        <Outlet />
+        <Outlet context={{ openStyleProfile: () => setStyleProfileOpen(true) }} />
       </main>
 
       <nav className="mobile-nav" aria-label="Mobile navigation">
@@ -189,6 +203,8 @@ export function AppShell() {
         onClose={() => setNewTripOpen(false)}
         onSaved={() => navigate('/trip')}
       />
+
+      <PreferencesModal open={styleProfileOpen} onClose={() => setStyleProfileOpen(false)} />
     </div>
   )
 }

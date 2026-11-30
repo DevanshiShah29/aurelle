@@ -521,6 +521,32 @@ textarea:focus-visible,
   border-top: 1px solid var(--line);
 }
 
+.sidebar-style-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--touch-target);
+  margin: 0 0 10px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  transition: color 0.18s ease;
+}
+
+.sidebar-style-profile:hover {
+  color: var(--rose-deep);
+}
+
+.sidebar-style-profile svg {
+  flex: 0 0 auto;
+  color: var(--rose);
+}
+
 .save-indicator {
   display: flex;
   align-items: center;
