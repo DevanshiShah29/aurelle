@@ -1,6 +1,6 @@
 # Step 2b — Per-Slot Reroll
 
-> Status: **APPROVED 2026-11-30. Phases 1 (helper), 2 (read-only tray) and 3 (accept + one-level undo) implemented.** Phase 4 remains pending review.
+> Status: **APPROVED 2026-11-30. Phases 1–4 implemented; final Step 2b sign-off pending.** Helper, read-only tray, accept + one-level undo, and the regression/polish pass are complete.
 > Parent roadmap: `docs/ux-roadmap.md`. Baseline: Step 2 approved (`ea21f1f`).
 
 ---
@@ -272,7 +272,7 @@ Each phase is independently testable and committed separately.
 1. **Helper only.** Add `recommendSlotAlternative` and reusable slot reasons, plus `validateSlotAlternative`. Verify with seeded data; no UI change. **Implemented (`0c7c86e`).**
 2. **Read-only tray.** Add the “Swap a piece” row and preview tray, including current/suggested comparison, reasons, score delta, Try another and Keep current. No selection writes. **Implemented (`946d446`).**
 3. **Accept and undo.** Wire Use to `setSelection`, add the toast and the one-level undo with its validity rules. Add keyboard and focus handling. **Implemented (`8ea23c1`).**
-4. **Regression and polish.** Primary/backup isolation, manual-choice preservation, day reset, mobile layout, screenshots, build and bundle check.
+4. **Regression and polish.** Primary/backup isolation, manual-choice preservation, day reset, mobile layout, screenshots, build and bundle check. **Implemented (`b8e1e43`).**
 
 No implementation begins until this scope is approved.
 
@@ -349,7 +349,7 @@ Approval also made five constraints explicit: candidate integrity, no silent mut
 - [x] Constraints in section 4.8 agreed.
 - [x] Confirmed that phases are implemented and reviewed separately, with no schema or persistence change.
 
-Approved 2026-11-30. Phases 1–3 are implemented; phase 4 remains pending review.
+Approved 2026-11-30. Phases 1–4 are implemented; final Step 2b sign-off remains.
 
 ---
 
@@ -363,6 +363,7 @@ Approved 2026-11-30. Phases 1–3 are implemented; phase 4 remains pending revie
 | 2 | `946d446` | “Swap a piece” row, read-only preview tray, Try another, Keep current, focus/Escape, quiet empty state |
 | 2b | `9fbabf2` | Close the tray if its slot disappears or any selection changes |
 | 3 | `8ea23c1` | Accept via validated `setSelection`, acceptance toast, one-level undo, undo invalidation on slot/day/whole-look changes |
+| 4 | `b8e1e43` | Focus returns to the slot after undo; mobile action row stacks Use full-width above Try another / Keep current; final regression pass |
 
 ### Phase 1 verification (2026-11-30)
 
@@ -402,3 +403,14 @@ Approved gates: target-only mutation, acceptance-time validation, one-level undo
 - **Score refresh.** After each accept and undo the score ring, summary and metric grid came from the rebuilt look; no preview score or tray content was left on screen. The accepted browser score matched `evaluateOutfit` for the same selections in the helper pass.
 - **Persistence.** The swap paths call `setSelection` only; `applyLook` is untouched for slot swaps. No schema, storage, seed, wardrobe or preference change was made.
 - The one-level rule is exercised by replacing the single undo record on a later accept. Phase 4 still owns the cross-page regression sweep, keyboard-only run, mobile/tablet screenshots and final bundle check.
+
+### Phase 4 verification (2026-11-30)
+
+- `npm run build` passed. Final bundle is 515.78 kB (gzip 153.69 kB), unchanged by the focus/mobile polish within rounding. B-03 remains tracked and unscheduled.
+- **Cross-page regression.** Trip (9 days), Wardrobe (91 pieces, search and favourites), Outfits (style summary) and Day 1 all loaded cleanly. The style-profile dialog opened from the mobile More sheet and closed with Escape. No console errors.
+- **Keyboard-only.** From the Top trigger: Enter opened the tray; Tab reached Use this piece and Try another; Enter advanced to Option 2; Tab reached Keep current; Enter closed it. Escape also closed and returned focus to the trigger. Shift+Tab from the open tray focused the Accessory slot; Enter switched trays. After changing focus to the undo link and pressing Enter, focus returned to the swapped slot with its updated piece name.
+- **State consistency.** Accepting a primary top, leaving Day 1 for Trip and returning kept T2. A later swap to T13 followed by undo restored T2; leaving for Outfits and returning still showed T2, with no stale undo.
+- **Empty states.** A one-top wardrobe showed “This is the only top in your wardrobe” with only Keep current. A two-top wardrobe split across primary and backup showed “Every other top is already in your primary look” and no Use button.
+- **Stale and rapid interactions.** Selecting a different piece in the target slot while its tray was open closed the tray immediately and kept the newer piece. Eight rapid Try another presses changed no selection. Four rapid accept/undo cycles ended on the original selection with no tray, no undo and no console errors.
+- **Responsive.** Measured in the running app at 390 × 844, 768 × 730 and 1440 × 900. No horizontal overflow at any width; the tray stayed clear of the bottom navigation when in view; long names wrapped in the collage and ellipsised in the tray without widening cards. At 390 px, Use this piece now takes a full-width row and Try another / Keep current share the next row.
+- **Scope.** Phase 4 changed only `src/components/OutfitBits.tsx` and `src/styles.css`. No schema, storage, seed, wardrobe, preference or scoring changes. Review captures are local under `docs/review/step-2b/` (`reroll-final-390/768/1440.png`, `reroll-undo-390.png`).
