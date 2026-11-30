@@ -1,7 +1,7 @@
 # Aurelle — Day Planner Experience Review
 
-> Status: **Review only. Not a Step 3 scope and not an implementation plan. No source changes.**
-> Date: 2026-11-30 · Baseline: Step 2b signed off at `eb7319c` · Parent roadmap: `docs/ux-roadmap.md`
+> Status: **APPROVED 2026-11-30 as the basis for Step 3 scoping. Review only; not an implementation plan. No source changes.**
+> Date: 2026-11-30 · Baseline: Step 2b signed off at `eb7319c` · Parent roadmap: `docs/ux-roadmap.md` · Step 3 scope: `docs/step-3-day-planner-workflow.md`
 
 ---
 
