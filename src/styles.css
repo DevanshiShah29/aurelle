@@ -7276,3 +7276,94 @@ input[type='range'] {
     font-size: 11px;
   }
 }
+
+.trip-hero.is-view-hidden {
+  display: none;
+}
+
+.trip-compact-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 18px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.trip-compact-copy {
+  min-width: 0;
+}
+
+.trip-compact-header h1 {
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3.6vw, 44px);
+  line-height: 1.02;
+  letter-spacing: -0.005em;
+}
+
+.trip-compact-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.trip-compact-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.trip-compact-meta svg {
+  flex: 0 0 auto;
+  color: var(--rose);
+}
+
+.trip-compact-progress {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 74px;
+  height: 74px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1px solid rgba(185, 107, 115, 0.28);
+  background:
+    radial-gradient(circle at 38% 30%, #fffaf6 0 18%, transparent 19%),
+    linear-gradient(145deg, #fbf0eb, #eedad8);
+  color: var(--rose-700);
+}
+
+.trip-compact-progress strong {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.trip-compact-progress span {
+  margin-top: 2px;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 560px) {
+  .trip-compact-header {
+    align-items: flex-start;
+    gap: 14px;
+    padding: 10px 0 16px;
+  }
+
+  .trip-compact-progress {
+    width: 60px;
+    height: 60px;
+  }
+
+  .trip-compact-progress strong {
+    font-size: 18px;
+  }
+}

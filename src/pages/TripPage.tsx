@@ -16,7 +16,8 @@ import { EmptyState } from '../components/ui'
 import { ROUTE_TRIP_ID } from '../data/route'
 import { useWardrobe } from '../context/WardrobeContext'
 import { outfitCompletion } from '../lib/outfit'
-import { daysUntil, formatDateRange, tripNightCount } from '../lib/utils'
+import { cn, daysUntil, formatDateRange, tripNightCount } from '../lib/utils'
+import { TripCompactHeader } from './trip/TripCompactHeader'
 import { TripExtras } from './trip/TripExtras'
 import { TripInspirationSection } from './trip/TripInspirationSection'
 import { TripItinerarySection } from './trip/TripItinerarySection'
@@ -128,7 +129,9 @@ export function TripPage() {
 
   return (
     <div className="page trip-page">
-      <section className="trip-hero">
+      {view !== 'itinerary' && <TripCompactHeader trip={activeTrip} percent={percent} />}
+
+      <section className={cn('trip-hero', view !== 'itinerary' && 'is-view-hidden')}>
         <div className="trip-hero-art" aria-hidden="true">
           <span className="hero-arch hero-arch-one" />
           <span className="hero-arch hero-arch-two" />
