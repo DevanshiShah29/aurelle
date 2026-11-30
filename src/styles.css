@@ -6770,7 +6770,8 @@ input[type='range'] {
   gap: 10px;
 }
 
-.mobile-new-trip {
+.mobile-new-trip,
+.mobile-more {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6784,7 +6785,8 @@ input[type='range'] {
   transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
 
-.mobile-new-trip:hover {
+.mobile-new-trip:hover,
+.mobile-more:hover {
   background: var(--surface);
   border-color: var(--rose);
 }
@@ -7305,6 +7307,118 @@ input[type='range'] {
 
 .trip-hero.is-view-hidden {
   display: none;
+}
+
+/* ---------- Step 1: mobile More sheet ---------- */
+
+.more-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.more-sheet-journey {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.more-sheet-journey strong {
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1.15;
+}
+
+.more-sheet-journey span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.more-sheet-empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.more-sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.more-sheet-field > span {
+  color: var(--muted-light);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.more-sheet-field select {
+  min-height: var(--touch-target);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.more-sheet-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.more-sheet-action svg:last-child {
+  margin-left: auto;
+  color: var(--muted-light);
+}
+
+.more-sheet-action:hover {
+  border-color: rgba(185, 107, 115, 0.35);
+  background: var(--surface);
+}
+
+@media (max-width: 560px) {
+  .modal-backdrop.is-sheet {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-panel.modal-sheet {
+    max-width: 100%;
+    max-height: min(86vh, 720px);
+    border-bottom: 0;
+    border-radius: 24px 24px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation: sheet-up 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 
 .trip-compact-header {

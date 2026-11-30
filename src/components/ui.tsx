@@ -36,6 +36,7 @@ export function Modal({
   children,
   footer,
   size = 'medium',
+  variant = 'card',
 }: {
   open: boolean
   onClose: () => void
@@ -44,6 +45,7 @@ export function Modal({
   children: ReactNode
   footer?: ReactNode
   size?: 'small' | 'medium' | 'large'
+  variant?: 'card' | 'sheet'
 }) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -115,10 +117,10 @@ export function Modal({
   if (!open) return null
 
   return createPortal(
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+    <div className={cn('modal-backdrop', variant === 'sheet' && 'is-sheet')} role="presentation" onMouseDown={onClose}>
       <div
         ref={panelRef}
-        className={cn('modal-panel', `modal-${size}`)}
+        className={cn('modal-panel', `modal-${size}`, variant === 'sheet' && 'modal-sheet')}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

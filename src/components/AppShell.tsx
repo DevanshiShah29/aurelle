@@ -3,6 +3,7 @@ import {
   CalendarDays,
   Check,
   CloudOff,
+  Ellipsis,
   Map,
   Plus,
   Route,
@@ -12,6 +13,7 @@ import {
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useWardrobe } from '../context/WardrobeContext'
 import { cn, formatDateRange } from '../lib/utils'
+import { MoreSheet } from './MoreSheet'
 import { PreferencesModal } from './PreferencesModal'
 import { TripFormModal } from './TripFormModal'
 
@@ -36,6 +38,7 @@ export function AppShell() {
   const navigate = useNavigate()
   const [newTripOpen, setNewTripOpen] = useState(false)
   const [styleProfileOpen, setStyleProfileOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' })
@@ -172,11 +175,11 @@ export function AppShell() {
           </span>
           <button
             type="button"
-            className="mobile-new-trip"
-            onClick={() => setNewTripOpen(true)}
-            aria-label="Plan a new trip"
+            className="mobile-more"
+            onClick={() => setMoreOpen(true)}
+            aria-label="More options"
           >
-            <Plus size={18} strokeWidth={1.9} />
+            <Ellipsis size={20} strokeWidth={1.9} />
           </button>
         </div>
       </div>
@@ -197,6 +200,26 @@ export function AppShell() {
           )
         })}
       </nav>
+
+      <MoreSheet
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        activeTrip={activeTrip}
+        trips={state.trips}
+        onSwitchTrip={(tripId) => {
+          setActiveTrip(tripId)
+          setMoreOpen(false)
+          navigate('/trip')
+        }}
+        onPlanTrip={() => {
+          setMoreOpen(false)
+          setNewTripOpen(true)
+        }}
+        onOpenStyleProfile={() => {
+          setMoreOpen(false)
+          setStyleProfileOpen(true)
+        }}
+      />
 
       <TripFormModal
         open={newTripOpen}
