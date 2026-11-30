@@ -25,7 +25,7 @@
 
 ### B-03 — Main JS chunk crosses Vite’s 500 kB advisory
 
-- **Status:** open, tracked, not blocking.
+- **Status:** open, unscheduled, tracked.
 - **Context:** the main app chunk grew from 496.96 kB (gzip 148.41 kB) at `32afc99` before Step 2 to 504.92 kB (gzip 150.52 kB) at `ca62313`. The Step 2 picker, filters and favourites added about 8 kB minified (1.6%).
 - **Impact:** a build advisory, not a failure. The background-removal WASM remains the dominant asset; first paint is unaffected by the few kilobytes.
 - **Options:** split the day planner and wardrobe routes, or raise the warning limit when a deliberate code-splitting pass is scheduled.

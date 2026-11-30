@@ -1,6 +1,6 @@
 # Aurelle — UX Enhancement Roadmap
 
-> Status: **Step 1 approved and refined. Step 2 implemented and final QA passed; awaiting sign-off. Reroll remains Step 2b. Steps 3–5 not started.**
+> Status: **Step 1 approved and refined. Step 2 approved and closed. Step 2b (per-slot reroll) scoping in review. B-01–B-03 unscheduled. Steps 3–5 not started.**
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -34,7 +34,7 @@ In practice, that principle becomes these guardrails:
 
 **Step 1 — Navigation & information architecture.** Split the trip page into a sticky sub-navigation so the nine days are not rendered three times. Make the style profile globally reachable. Give mobile a single "more" surface for trip switching, style profile and new trip. Clarify the "calendar" so it stops competing with the itinerary. Detailed scope: `docs/step-1-navigation-ia.md`.
 
-**Step 2 — Day planner.** Local search and filters inside the picker, plus favourites. Keep the manual picker as the default; filters are a disclosure above the grid, not a permanent toolbar. Per-slot reroll is a later slice. Scope: `docs/step-2-day-planner.md`.
+**Step 2 — Day planner.** Local search and filters inside the picker, plus favourites. Keep the manual picker as the default; filters are a disclosure above the grid, not a permanent toolbar. Per-slot reroll is scoped separately in `docs/step-2b-reroll.md`. Scope: `docs/step-2-day-planner.md`.
 
 **Step 3 — Wardrobe.** Batch upload with a queue and per-item progress; multi-select behind an explicit "Manage" mode; bulk category/season/warmth edits. The default grid stays single-purpose and uncluttered.
 
@@ -62,7 +62,7 @@ Every step follows the same gate:
 4. **Review and approve the plan.**
 5. Implement in small, independently testable changes.
 
-**No implementation begins until the scope for that step is reviewed and approved.** Step 1 is complete. Step 2 is approved and implemented through favourites; its polish pass remains.
+**No implementation begins until the scope for that step is reviewed and approved.** Step 1 and Step 2 are complete. Step 2b is at the scoping stage; no reroll code has been written.
 
 ---
 
@@ -81,6 +81,7 @@ Every step follows the same gate:
 | 2026-11-30 | Step 2 decisions approved; search implemented first. | Season + warmth + favourites, favourite in the picker title row and wardrobe footer, wardrobe Favourites chip, auto-expand only while searching, filters reset per day, selected pieces always visible. Phase 1 search committed as `6e61b17`. Per-slot reroll remains Step 2b. |
 | 2026-11-30 | Step 2 picker, filters and favourites implemented. | Season/warmth disclosure (`cf72051`) and favourites (`e825b5a`) complete the approved slice. Selected pieces bypass every filter; the jump rail follows matches; filters reset per day. Polish and the visual review pass remain; reroll is still Step 2b. |
 | 2026-11-30 | Step 2 final QA passed. | `ca62313` fixed punctuation-safe search, debounced result announcements and two-line mobile titles. Cross-view favourite, edit and reload checks passed; keyboard and live-region checks passed. Main JS grew about 8 kB (+1.6%); tracked as B-03. Ready for sign-off. |
+| 2026-11-30 | Step 2 approved and closed. | Picker search, season/warmth/favourites filters and favourite stars are signed off. B-01–B-03 remain unscheduled. Per-slot reroll is a separate Step 2b scope: change only the chosen slot, preserve every other piece, and never silently discard a manual choice. No reroll code until that scope is approved. |
 
 ---
 
@@ -110,4 +111,4 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Step 2 is ready for sign-off. Once signed off, close this step and keep reroll as Step 2b. B-01–B-03 remain in the backlog. Do not begin Step 3 until Step 2 is signed off.
+Step 2 is closed. Review and approve `docs/step-2b-reroll.md` before any reroll implementation. B-01–B-03 stay unscheduled. Do not begin Step 3 until Step 2b is signed off or explicitly skipped.

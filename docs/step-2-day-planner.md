@@ -1,6 +1,6 @@
 # Step 2 — Day Planner: Picker Search, Filters & Favourites
 
-> Status: **FINAL QA PASSED 2026-11-30 — ready for sign-off.** Search, filters and favourites implemented; per-slot reroll deferred to Step 2b.
+> Status: **APPROVED & CLOSED 2026-11-30.** Search, filters and favourites are implemented and QA-passed. Per-slot reroll is scoped separately in `docs/step-2b-reroll.md`.
 > Parent roadmap: `docs/ux-roadmap.md`. Baseline: Step 1 approved (`5c652b3`).
 
 ---
@@ -176,7 +176,7 @@ Each phase is independently testable and committed separately.
 
 ## 11. Out of scope
 
-- Per-slot stylist reroll and accept/swap (Step 2b).
+- Per-slot stylist reroll and accept/swap — now scoped separately in `docs/step-2b-reroll.md`.
 - Colour-family filters.
 - Sort controls in the picker.
 - Multi-select or saved filter presets.
@@ -278,3 +278,9 @@ Approved 2026-11-30. Implementation proceeds phase by phase with a build and reg
 **Bundle.** The main JS chunk measured 496.96 kB (gzip 148.41 kB) at `32afc99` before Step 2 and 504.92 kB (gzip 150.52 kB) at `ca62313`: about +8 kB minified (+1.6%). The advisory is tracked as B-03 and is not a blocker.
 
 **Visual review pack:** `docs/review/step-2/index.html` (local, gitignored) contains 1440 px, 768 px and 390 px captures of search results, the filter disclosure, the wardrobe favourite treatment and the two-line title context.
+
+---
+
+## 15. Sign-off
+
+**Approved 2026-11-30.** The approved picker, filters and favourites work is closed. B-01, B-02 and B-03 remain unscheduled in `docs/ux-backlog.md`. Per-slot reroll is a separate slice, scoped in `docs/step-2b-reroll.md`; it has not been implemented.

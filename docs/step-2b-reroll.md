@@ -1,0 +1,328 @@
+# Step 2b — Per-Slot Reroll
+
+> Status: **DRAFT — awaiting review. No code has been changed.**
+> Parent roadmap: `docs/ux-roadmap.md`. Baseline: Step 2 approved (`ea21f1f`).
+
+---
+
+## 1. Objective
+
+Let a person change **one piece** of an already-built look without losing the rest of it.
+
+Today the only stylist action is whole-look: “Wear this as primary” replaces every slot in that role. If a user likes a look except the top, they must either rebuild the whole outfit by hand or accept a different look wholesale. Step 2b adds a per-slot reroll that:
+
+1. Targets exactly one role + category (for example, the primary top).
+2. Keeps every other selected piece untouched.
+3. Shows the alternative before committing, so a manual choice is never silently discarded.
+4. Offers a one-level undo after a swap.
+
+**Principle:** the editorial calm still wins. A reroll is a quiet, local refinement, not a “shuffle the outfit” control.
+
+---
+
+## 2. Current behaviour
+
+- `src/components/DailyStylist.tsx` computes a full primary recommendation and a different backup recommendation. “Wear this as primary” / “Save as backup idea” calls `applyLook`.
+- `applyLook` in `WardrobeContext` clears the chosen role across **every** category, then writes the recommendation’s picks. It is intentionally whole-look and must not be reused for a slot swap.
+- `setSelection(dayId, category, role, itemId)` already changes exactly one category + role, and `clearSelection` clears one. These are sufficient for a per-slot swap and its undo.
+- `OutfitLookCard` renders the applied look as a collage of pieces. It has no per-piece action.
+- `evaluateOutfit` / `buildLook` score a complete look from the current selections, so a candidate can be judged against the pieces that will remain.
+- The stylist card keeps its own whole-look undo. There is no per-slot undo.
+- The backup recommendation deliberately avoids the primary’s pieces, but the applied backup is independent and may repeat a piece if the user chose it.
+
+---
+
+## 3. Scope for this slice
+
+| Included | Deferred / excluded |
+| --- | --- |
+| Per-slot reroll for primary and backup looks | Whole-look “shuffle” or regenerate |
+| Filled slots only | Filling an empty slot from the reroll tray |
+| Preview-before-accept with a reason and score delta | Multi-slot or batch reroll |
+| “Try another” within the preview | Saved swap history beyond one undo |
+| One-level inline undo | Manual-vs-stylist provenance badges |
+| Keyboard, focus and live-region behaviour | Changes to the whole-look stylist apply |
+| Desktop/tablet/mobile layout | New scoring model or AI service |
+| No persistence schema change | Search, filters, favourites changes |
+
+---
+
+## 4. UX design
+
+### 4.1 Entry point
+
+Each applied look card gains a quiet **“Swap a piece”** row directly below the collage and above the summary. It lists one small button per **filled** slot:
+
+```
+Swap a piece   Top · Knit · Bottom · Shoes · Accessory
+```
+
+- Each button is a native button labelled with the slot (`Top`, `Bottom`, `Shoes`, …); its accessible name also includes the current piece, e.g. “Swap the top, Navy White-Trim V-Neck Top (T22)”.
+- Reuse the existing slot labels (`Top`, `Knit layer`, `Bottom`, `Skirt`, `Dress`, `Outer layer`, `Shoes`, `Accessory`) so the row and the stylist card use the same language.
+- Only slots that have a selected piece appear. An empty look keeps its current “Browse your wardrobe” state.
+- The row is not added to the sticky planner toolbar. It belongs to the look card.
+- On mobile the row wraps; it never forces a horizontal scroll for a typical 4–6-piece look.
+- The row exists independently in the primary and backup cards. Only **one tray** may be open across the page at a time.
+
+**Why a row, not an overlay icon:** the collage tiles can be small and are already carrying an ID, name and category. A row gives every slot a stable 44 px target and reads clearly on touch and with a keyboard. It also makes “one slot” explicit before anything changes.
+
+### 4.2 Preview tray
+
+Choosing a slot opens an inline tray below the row, inside the same look card:
+
+```
+Swap the top
+[Current]  Navy White-Trim V-Neck Top · T22
+[Suggested] Black V-Neck Tee · T14
+           “A softer base that still layers under the knit.”
+           Look fit  8.4 → 8.7
+
+[ Use this piece ]  [ Try another ]  [ Keep current ]
+```
+
+- The tray is a normal-flow disclosure, **not a modal**. No scroll lock, no backdrop.
+- It shows the current piece and the suggested piece side by side (or stacked on mobile), with a short reason and the whole-look score before/after.
+- Nothing changes until **Use this piece** is pressed.
+- **Try another** advances through the ranked alternatives for that slot, excluding the current piece and anything already shown in this preview. At the end it shows “That’s every option for this slot”, disables further tries, and leaves the last suggestion visible.
+- **Keep current**, Escape, or choosing another slot closes the tray without changing the look.
+- If the category has only one piece, the tray says “No other top to try — this is the only one in your wardrobe” and offers only Keep current. If a backup has candidates in the wardrobe but they are all excluded because the primary already uses them, the copy instead says “No other top that stays different from your primary.”
+- If the suggested score is lower, still allow the swap. The delta is information, not a gate; the copy can add “a different direction” when it is lower.
+- The whole-look score is shown because it reflects the effect on the rest of the outfit. The reason stays slot-scoped.
+
+### 4.3 Accept, announce, undo
+
+On **Use this piece**:
+
+1. Call `setSelection(day.id, category, role, suggestedId)` — never `applyLook`.
+2. Close the tray and return focus to the slot button.
+3. Show a toast: “Primary top swapped to Black V-Neck Tee (T14)”.
+4. Show a small **“Undo top swap”** link in the look card’s swap row.
+
+Undo rules:
+
+- One level only, for the most recent accepted swap.
+- It restores the previous piece with `setSelection`; if the previous piece no longer exists in the wardrobe, hide the undo.
+- It remains visible only while the swapped slot still holds the suggested piece. If the user changes that slot manually, applies a whole stylist look, or changes day, the undo disappears rather than restoring an old piece over a newer choice.
+- The same undo pattern is not extended to whole-look changes; the stylist card keeps its existing Undo.
+
+### 4.4 What must never happen
+
+- Rerolling the primary top must not touch the primary bottom, shoes, accessories or **any** backup slot.
+- Rerolling the backup top must not touch the primary look.
+- A preview must not write to the selections. Closing a preview must be a no-op.
+- A manual choice in another slot must survive a swap.
+- A manual choice in the target slot is only replaced after the explicit **Use this piece** action; the tray must say what is being replaced.
+- A structural conflict already present (for example a dress plus separates) is not auto-corrected by a swap. Reroll only the chosen slot; the existing evaluation can still warn.
+
+### 4.5 Interaction with the stylist card
+
+The stylist card’s recommendation is derived from the wardrobe, not from the applied look. After a slot swap:
+
+- The whole-look recommendation stays as-is.
+- `isApplied` correctly becomes false because the applied look no longer exactly matches the recommendation.
+- Clicking “Wear this as primary” remains an explicit whole-look replacement, as today. It is not silent and its own Undo still applies. The slot undo disappears once the slot changes.
+- The stylist card’s whole-look Undo is only visible while the recommendation is exactly applied; a slot swap makes it unavailable, just as any manual edit does today. The slot undo covers the local change. Extending whole-look undo history is out of scope.
+- No new provenance model is introduced. The explicit preview + Use + Undo is the safety net for manual choices.
+
+### 4.6 Pressure test: is the extra tap justified?
+
+The guardrail is that a reroll must never silently discard a manual choice. Three models were considered:
+
+| Model | Taps to change one slot | Safety | Verdict |
+| --- | --- | --- | --- |
+| Immediate swap with undo | 1 | The old piece is gone before the user sees the alternative; undo is the only recovery | Rejected — too easy to overwrite a deliberate choice |
+| Preview, then Use | 2 | The current and proposed pieces are visible together; nothing is written until Use | **Recommended** |
+| Top-three picker | 2+ | More choice, but more chrome and a heavier decision on every slot | Deferred |
+
+The preview also makes “Try another” free: the user can explore without committing. The cost is one extra tap on a deliberate, infrequent action. That is the right trade for protecting manual styling decisions.
+
+### 4.7 Accessibility
+
+- The slot buttons are native buttons with a visible label and an accessible name that includes the current piece.
+- On opening, focus moves to the tray heading or panel (`tabIndex={-1}`) so the context is announced; the user tabs to the actions.
+- Escape closes the tray and restores focus to the slot button.
+- The tray is labelled by its heading (`aria-labelledby`), not by colour or icon.
+- The score delta is written as text (“8.4 to 8.7”), not only as an arrow colour.
+- The accepted swap is announced through the existing toast live region.
+- Targets meet the app’s 44 px touch target at mobile widths.
+- The preview is not a live region that updates on every “Try another”; focus and the visible heading carry the change. If an announcement is needed, announce only “Alternative 2 of 5” after the user requests another.
+
+---
+
+## 5. Data and state
+
+No persisted schema change is expected.
+
+- Selections remain `Record<dayId, Partial<Record<SelectionCategory, { primary?, secondary? }>>>`.
+- Accept and undo use the existing `setSelection` / `clearSelection` actions.
+- `applyLook` is explicitly out of bounds for this feature.
+- Local page/component state only:
+  ```ts
+  interface RerollTarget {
+    role: SelectionRole
+    category: SelectionCategory
+  }
+
+  interface RerollPreview {
+    role: SelectionRole
+    category: SelectionCategory
+    currentItemId: string
+    alternatives: string[] // ranked item IDs, current excluded
+    index: number
+    currentScore: number
+    candidateScore: number
+    reason: string
+  }
+
+  interface RerollUndo {
+    role: SelectionRole
+    category: SelectionCategory
+    swappedItemId: string
+    previousItemId: string
+  }
+  ```
+- `RerollPreview` is cleared on day change, on any selection change outside the preview, on applying a stylist look, and on closing the tray.
+- `RerollUndo` is validated against the current slot before rendering; a mismatch hides it.
+- No change to `WardrobeItem`, `AppState`, storage or seeding.
+
+### 5.1 Candidate ranking
+
+Add a pure helper, likely in `src/lib/stylist.ts`:
+
+```ts
+recommendSlotAlternative({
+  day,
+  wardrobe,
+  preferences,
+  role,
+  category,
+  selections,
+  scenes,
+}): {
+  currentItem: WardrobeItem | null
+  alternatives: Array<{
+    item: WardrobeItem
+    score: number
+    reason: string
+  }>
+  currentScore: number
+} | null
+```
+
+- Candidate pool: every wardrobe item in the target category, excluding the current item.
+- For a **backup** reroll, also exclude the primary’s piece in the same category, so the backup remains a genuinely different option. If that leaves no candidate, return an empty list rather than duplicating the primary.
+- For each candidate, build the full selections for the target role with **the rest of the current look unchanged**, then call `evaluateOutfit`. This is what makes the suggestion respect the pieces the user is keeping.
+- Rank by whole-look score, descending; break ties deterministically by name.
+- Reuse the stylist’s existing per-category reason copy (export/refactor `reasonFor`) so the tray explains the slot, not the whole outfit.
+- Return the current score so the UI can show a delta.
+- No mutation. The helper is pure and cheap at this wardrobe size (at most 26 candidates in a category).
+
+---
+
+## 6. Files affected
+
+| File | Change |
+| --- | --- |
+| `src/lib/stylist.ts` | Export a slot-level recommendation helper and reusable slot reason copy; no change to `recommendLook` output |
+| `src/components/OutfitBits.tsx` | “Swap a piece” row, preview tray, undo link in `OutfitLookCard` |
+| `src/pages/DayPlannerPage.tsx` | Own the one open tray and last-swap undo state; clear on day change; pass callbacks |
+| `src/styles.css` | Additive styles for the slot row, tray, candidate comparison and mobile stacking |
+| `src/context/WardrobeContext.tsx` | No change expected — `setSelection` / `clearSelection` are sufficient |
+| `src/types.ts` | No persisted type change; local UI types live with the component |
+| `src/components/DailyStylist.tsx` | No behaviour change expected; verify the applied badge and whole-look undo after a swap |
+
+No new dependencies. No route or storage change.
+
+---
+
+## 7. Regression risks
+
+| # | Risk | Impact | Mitigation |
+| --- | --- | --- | --- |
+| 1 | Reroll uses `applyLook` and wipes every slot in the role | High | Use `setSelection` only; add a regression check for both roles |
+| 2 | The other role’s look changes | High | Target is `{ role, category }`; never pass the other role |
+| 3 | A manual pick in another slot disappears | High | Build the candidate against the current selections; only the target slot is written |
+| 4 | Preview writes before confirmation | High | Preview is read-only; Use is the only write |
+| 5 | Preview goes stale after a manual selection or apply | Medium | Close/recompute on any selection change; clear undo when the slot no longer holds the swapped piece |
+| 6 | Backup reroll duplicates the primary’s same slot | Medium | Exclude the primary category ID for backup candidates |
+| 7 | No alternative exists | Medium | Explicit “No other top to try” state, Keep current only |
+| 8 | Dress + separates conflict is “cleaned up” silently | Medium | Change only the target category; let the existing evaluation warn |
+| 9 | Undo restores an old piece over a newer choice | Medium | One-level undo, validated against the current slot; hide on mismatch |
+| 10 | Mobile tray crowds the look card or the bottom nav | Medium | In-flow disclosure, stacked layout, 390/768/1440 check |
+| 11 | Keyboard focus is lost when the tray closes | Medium | Focus the tray on open; restore the trigger on close and Escape |
+| 12 | Score delta encourages endless optimisation | Low | Show it as secondary information; allow lower scores; copy stays calm |
+| 13 | Candidate scoring is slow on a large wardrobe | Low | Evaluate on demand and memoise by target + selection signature |
+
+---
+
+## 8. Implementation phases
+
+Each phase is independently testable and committed separately.
+
+1. **Helper only.** Add `recommendSlotAlternative` and reusable slot reasons. Verify by temporarily logging the top alternatives for a known day; no UI change.
+2. **Read-only tray.** Add the “Swap a piece” row and preview tray, including current/suggested comparison, reasons, score delta, Try another and Keep current. No selection writes.
+3. **Accept and undo.** Wire Use to `setSelection`, add the toast and the one-level undo with its validity rules. Add keyboard and focus handling.
+4. **Regression and polish.** Primary/backup isolation, manual-choice preservation, day reset, mobile layout, screenshots, build and bundle check.
+
+No implementation begins until this scope is approved.
+
+---
+
+## 9. Acceptance criteria
+
+- Rerolling the primary top changes only the primary top; every other primary slot and the entire backup look keep their exact IDs.
+- Rerolling the backup top changes only the backup top; the primary look is unchanged.
+- The preview changes nothing until Use this piece.
+- Keep current, Escape or choosing another slot closes the tray with no selection change.
+- The suggested piece is never the current piece. A backup suggestion is not the primary’s piece in that category unless no alternative exists (in which case no suggestion is offered).
+- Try another advances through distinct alternatives, disables at the end and reports that all options have been seen.
+- A manual choice in another slot survives the swap.
+- A manual choice in the target slot is replaced only after Use this piece.
+- Undo restores the previous piece once; it disappears if the slot changes, the day changes or a whole-look stylist apply occurs.
+- The score delta reflects the whole look with the rest of the pieces unchanged.
+- No other stored selection, trip, wardrobe item or preference changes.
+- Keyboard-only operation works for opening, Try another, Use, Keep and Escape; focus returns to the trigger.
+- The layout is clean at 390, 768 and 1440 px; the tray never sits under the bottom navigation.
+- Build passes and there are no console errors.
+
+---
+
+## 10. Out of scope
+
+- Whole-look shuffle, “surprise me”, or regenerating both roles.
+- Filling an empty slot from the reroll tray.
+- Multi-slot selection or batch swaps.
+- A “manual vs stylist” provenance field or badges.
+- Persisted reroll history beyond the single inline undo.
+- Changing the whole-look stylist apply, its undo, or its recommendation output.
+- Changes to search, filters, favourites or the picker.
+- New scoring dimensions, live data, or an AI service.
+- Packing lists and other Step 4 utilities.
+
+---
+
+## 11. Decisions needed at review
+
+1. **Trigger placement** — a compact “Swap a piece” slot row below the collage (recommended) vs a small overlay action on each collage tile.
+2. **Preview model** — one suggestion with Try another (recommended) vs showing the top three alternatives at once.
+3. **Commit model** — preview + Use this piece (recommended) vs immediate swap with undo.
+4. **Backup candidates** — exclude the primary’s same-category piece (recommended) vs allow duplication.
+5. **Undo** — one-level inline undo, valid only while the slot is unchanged (recommended) vs no undo, relying on the preview.
+6. **Score delta** — show the whole-look before/after and allow a lower-scoring choice (recommended) vs hide scores and keep the tray purely descriptive.
+7. **Manual provenance** — no new field; explicit accept + undo is the safeguard (recommended) vs tracking which slots were manual.
+
+---
+
+## 12. Approval checklist
+
+- [ ] Objective and scope in sections 1–3 agreed.
+- [ ] Entry point and preview interaction in section 4 agreed.
+- [ ] “Never discard other choices” rules in section 4.4 agreed.
+- [ ] Candidate ranking and backup exclusion in section 5.1 agreed.
+- [ ] File-level changes in section 6 agreed.
+- [ ] Regression risks in section 7 accepted or mitigated.
+- [ ] Phase order in section 8 agreed.
+- [ ] Decisions in section 11 resolved.
+- [ ] Confirmed that no implementation begins before sign-off.
+
+Once signed off, implementation proceeds phase by phase with a build and regression check after each.
