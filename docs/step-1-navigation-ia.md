@@ -1,7 +1,7 @@
 # Step 1 — Navigation & Information Architecture
 
-> Status: **APPROVED 2026-11-30. Implementation in progress, phase by phase.**
-> Git baseline: commit `542d04a` (clean build) before any source change.
+> Status: **IMPLEMENTED 2026-11-30. Awaiting final review.**
+> Git baseline: commit `542d04a` (clean build) before any source change. Phase commits are listed in §13.
 > Scope for the first roadmap step. Approved direction lives in `docs/ux-roadmap.md`; the current state lives in `docs/app-ux-audit.md`.
 
 ---
@@ -309,3 +309,36 @@ This amendment is folded into Phase 2; it does not add a phase.
 - [x] Version-control / rollback approach confirmed — baseline commit `542d04a`.
 
 **Approved 2026-11-30.** Implementation proceeds phase by phase, with a build and regression check after each independently testable phase.
+
+---
+
+## 13. Implementation log
+
+### Commits
+
+| Phase | Commit | Change |
+| --- | --- | --- |
+| 0 | `542d04a` | Baseline snapshot; build passing before any source change |
+| 1 | `11866f7` | Extract trip sections into components (no behaviour change) |
+| 2 | `a8dd0d3` | Sub-navigation, query-param views, scroll memory, itinerary context |
+| 3 | `21f0e7e` | Compact header on Route and Inspiration |
+| 4 | `25616e4` | One global style-profile modal, sidebar entry |
+| 5 | `ca0cf77` | Mobile More sheet |
+| 6 | `fd5c2c6` | Outfits rename, explicit short labels |
+| 7 | `7773ed6` | Sheet anchors on tablets; final polish |
+
+### Regression checks (2026-11-30)
+
+- `npm run build` (`tsc --noEmit` + Vite) passed after every phase.
+- `/trip`, `/trip?view=route`, `/trip?view=inspiration`, `/trip?view=bogus`, `/trip/day/:id`, `/wardrobe` and `/calendar` render with no console errors.
+- An unrecognised `view` value falls back to Itinerary.
+- Browser back/forward moves between views and restores the matching content.
+- Scroll memory verified: Itinerary at 1200 px → Route (first visit 0) → Itinerary (1200) → Route (300) → Inspiration (0). Query-only changes do not trigger the pathname scroll reset.
+- Itinerary cards carry distance/duration/day-trip and up to two scene chips; chips stay on one row and truncate rather than pushing status or mini looks.
+- A user-created trip renders without a sub-nav and with no empty tabs; the test trip was deleted afterwards.
+- Last-day CTA reads “See the outfit overview”.
+- Style profile opens from the trip summary card, the sidebar footer and the More sheet; one modal instance, with focus trap, Escape and scroll lock working.
+- The More sheet is a flat list (journey, plan a trip, style profile) and is bottom-anchored at ≤820 px.
+- Reduced motion is covered by the existing global `prefers-reduced-motion` rule.
+
+**Caveat for final review:** the automated browser viewport was 656 px, so the >1024 px desktop composition was verified by DOM inspection and CSS review, not visually. A desktop pass is the first item for the review.

@@ -1,6 +1,6 @@
 # Aurelle — UX Enhancement Roadmap
 
-> Status: **Agreed direction. Step 1 approved and in implementation; Steps 2–5 not started.**
+> Status: **Agreed direction. Step 1 implemented, awaiting final review; Steps 2–5 not started.**
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -76,6 +76,7 @@ Every step follows the same gate:
 | 2026-11-30 | Bulk wardrobe tools belong behind a "Manage" mode. | Protects the editorial default surface. |
 | 2026-11-30 | No code changes until the Step 1 scope is approved. | Enforced as the gate above. |
 | 2026-11-30 | Step 1 direction approved. | Enriched itinerary is the day-level source of truth; Route and Inspiration add depth only. View switches must preserve scroll sensibly. Baseline commit `542d04a` made before source changes. |
+| 2026-11-30 | Step 1 implemented in seven phases. | See `docs/step-1-navigation-ia.md` §13 for commits and regression checks. Awaiting a final, especially desktop, review. |
 
 ---
 
@@ -105,4 +106,4 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Step 1 is approved. Implement in the phases defined in `docs/step-1-navigation-ia.md`, committing and running a build/regression check after each phase. Do not begin Step 2 until Step 1 is complete and reviewed.
+Step 1 is implemented and awaiting final review. Review it in the browser — starting with the >1024 px desktop composition, which the automated pass could not cover — then scope Step 2 (day planner). Do not begin Step 2 until Step 1 is signed off.
