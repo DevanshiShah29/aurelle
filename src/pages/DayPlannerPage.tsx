@@ -689,7 +689,7 @@ export function DayPlannerPage() {
                   </p>
                 )}
                 {activeFilterCount > 0 && (
-                  <p className="selection-filter-summary">
+                  <p className="selection-filter-summary" role="status" aria-live="polite">
                     {filterLabels.join(' · ')}
                     <button type="button" className="selection-search-clear" onClick={clearFilters}>
                       Clear
