@@ -1,7 +1,8 @@
-import { ArrowUpRight, MapPin } from 'lucide-react'
+import { ArrowUpRight, MapPin, Navigation } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { MiniLookPhotos, WeatherIcon } from '../../components/OutfitBits'
 import { StatusLabel } from '../../components/ui'
+import { SCENE_META, legForDay, scenesForDay } from '../../data/route'
 import { formatDate } from '../../lib/utils'
 import type { DaySelections, TripDay, WardrobeItem } from '../../types'
 
@@ -36,6 +37,8 @@ export function TripItinerarySection({
         {entries.map(({ day, selections, completion, hasAny }) => {
           const bothComplete = completion.primary && completion.secondary
           const status = bothComplete ? 'Ready' : hasAny ? 'In progress' : 'Not planned'
+          const leg = legForDay(day.dayNumber)
+          const scenes = scenesForDay(day.dayNumber)
           return (
             <Link to={`/trip/day/${day.id}`} key={day.id} className="journey-day-card">
               <div className="journey-date-column">
@@ -50,12 +53,37 @@ export function TripItinerarySection({
                   <MapPin size={13} />
                   {day.destination || 'Destination not added'}
                 </p>
+                {leg && (
+                  <p className="journey-route-meta">
+                    <Navigation size={12} />
+                    <span>
+                      {leg.mode === 'local' ? 'Local day' : `${leg.distanceKm ?? 0} km`}
+                      {leg.travelTime ? ` · ${leg.travelTime}` : ''}
+                      {leg.mode === 'daytrip' ? ' · day trip' : ''}
+                    </span>
+                  </p>
+                )}
                 <div className="journey-activity-row">
                   {day.activities.slice(0, 3).map((activity) => (
                     <span key={activity} className="activity-pill">{activity}</span>
                   ))}
                   {day.activities.length > 3 && <span className="activity-more">+{day.activities.length - 3}</span>}
                 </div>
+                {scenes.length > 0 && (
+                  <div className="journey-scene-row">
+                    {scenes.slice(0, 2).map((scene) => (
+                      <span
+                        key={scene.name}
+                        className="journey-scene-chip"
+                        title={`${SCENE_META[scene.kind].label} — ${scene.style}`}
+                      >
+                        <i style={{ background: SCENE_META[scene.kind].color }} aria-hidden="true" />
+                        <span>{scene.name}</span>
+                      </span>
+                    ))}
+                    {scenes.length > 2 && <span className="journey-scene-more">+{scenes.length - 2}</span>}
+                  </div>
+                )}
                 {day.note && <p className="journey-note">{day.note}</p>}
               </div>
 

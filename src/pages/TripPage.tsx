@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   CalendarDays,
@@ -9,7 +9,7 @@ import {
   Plus,
   Sparkles,
 } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PreferencesModal } from '../components/PreferencesModal'
 import { TripFormModal } from '../components/TripFormModal'
 import { EmptyState } from '../components/ui'
@@ -21,6 +21,7 @@ import { TripExtras } from './trip/TripExtras'
 import { TripInspirationSection } from './trip/TripInspirationSection'
 import { TripItinerarySection } from './trip/TripItinerarySection'
 import { TripRouteSection } from './trip/TripRouteSection'
+import { TripSubNav, type TripView } from './trip/TripSubNav'
 
 export function TripPage() {
   const { state, activeTrip, setActiveTrip } = useWardrobe()
@@ -28,6 +29,46 @@ export function TripPage() {
   const [editTripOpen, setEditTripOpen] = useState(false)
   const [newTripOpen, setNewTripOpen] = useState(false)
   const [preferencesOpen, setPreferencesOpen] = useState(false)
+
+  const [searchParams] = useSearchParams()
+  const requestedView = searchParams.get('view')
+  const showRouteViews = activeTrip?.id === ROUTE_TRIP_ID
+  const view: TripView =
+    showRouteViews && (requestedView === 'route' || requestedView === 'inspiration')
+      ? requestedView
+      : 'itinerary'
+
+  // Each trip view remembers its own scroll offset, so switching tabs does not
+  // throw the reader back to the top of the page.
+  const scrollPositions = useRef<Partial<Record<TripView, number>>>({})
+  const previousView = useRef<TripView>(view)
+  const currentView = useRef<TripView>(view)
+
+  useEffect(() => {
+    const record = () => {
+      scrollPositions.current[currentView.current] = window.scrollY
+    }
+    window.addEventListener('scroll', record, { passive: true })
+    return () => window.removeEventListener('scroll', record)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (previousView.current !== view) {
+      const target = scrollPositions.current[view] ?? 0
+      // The stylesheet sets `scroll-behavior: smooth`; `instant` restores the
+      // saved offset immediately instead of animating the reader down the page.
+      window.scrollTo({ top: target, left: 0, behavior: 'instant' })
+      previousView.current = view
+      currentView.current = view
+      // Chromium can nudge the offset once more as the new view lays out.
+      // Settle on the intended position a frame later.
+      const frame = window.requestAnimationFrame(() => {
+        window.scrollTo({ top: target, left: 0, behavior: 'instant' })
+      })
+      return () => window.cancelAnimationFrame(frame)
+    }
+    currentView.current = view
+  }, [view])
 
   const dayData = useMemo(() => {
     if (!activeTrip) return []
@@ -108,7 +149,13 @@ export function TripPage() {
             {state.trips.length > 1 && (
               <label className="hero-trip-switch">
                 <span className="visually-hidden">Switch journey</span>
-                <select value={activeTrip.id} onChange={(event) => setActiveTrip(event.target.value)}>
+                <select
+                  value={activeTrip.id}
+                  onChange={(event) => {
+                    setActiveTrip(event.target.value)
+                    navigate('/trip')
+                  }}
+                >
                   {state.trips.map((trip) => (
                     <option key={trip.id} value={trip.id}>
                       {trip.name}
@@ -217,22 +264,27 @@ export function TripPage() {
         </aside>
       </section>
 
-      {activeTrip.id === ROUTE_TRIP_ID && (
+      {showRouteViews && <TripSubNav view={view} />}
+
+      {view === 'itinerary' && (
+        <>
+          <TripItinerarySection entries={dayData} wardrobe={state.wardrobe} />
+          <TripExtras
+            preferences={state.preferences}
+            wardrobe={state.wardrobe}
+            onOpenPreferences={() => setPreferencesOpen(true)}
+          />
+        </>
+      )}
+
+      {view === 'route' && showRouteViews && (
         <TripRouteSection
           trip={activeTrip}
           onSelectDay={(dayId) => navigate(`/trip/day/${dayId}`)}
         />
       )}
 
-      {activeTrip.id === ROUTE_TRIP_ID && <TripInspirationSection trip={activeTrip} />}
-
-      <TripItinerarySection entries={dayData} wardrobe={state.wardrobe} />
-
-      <TripExtras
-        preferences={state.preferences}
-        wardrobe={state.wardrobe}
-        onOpenPreferences={() => setPreferencesOpen(true)}
-      />
+      {view === 'inspiration' && showRouteViews && <TripInspirationSection trip={activeTrip} />}
 
       <TripFormModal open={editTripOpen} onClose={() => setEditTripOpen(false)} trip={activeTrip} />
       <PreferencesModal open={preferencesOpen} onClose={() => setPreferencesOpen(false)} />
