@@ -7174,10 +7174,9 @@ input[type='range'] {
   top: 0;
   margin: 26px -4px 0;
   padding: 10px 4px;
-  background: rgba(250, 248, 244, 0.98);
+  background: var(--cream-100);
   border-bottom: 1px solid rgba(215, 204, 191, 0.8);
-  box-shadow: 0 10px 24px rgba(73, 55, 42, 0.04);
-  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 24px rgba(73, 55, 42, 0.06);
 }
 
 .trip-subnav-inner {
