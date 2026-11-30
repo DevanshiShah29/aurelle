@@ -1,6 +1,6 @@
 # Aurelle — UX Enhancement Roadmap
 
-> Status: **Step 1 approved and refined. Step 2 approved and closed. Step 2b approved; Phase 1 (helper) implemented, phases 2–4 pending. B-01–B-03 unscheduled. Steps 3–5 not started.**
+> Status: **Step 1 approved and refined. Step 2 approved and closed. Step 2b approved; Phases 1–2 implemented, Phases 3–4 pending. B-01–B-03 unscheduled. Steps 3–5 not started.**
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -62,7 +62,7 @@ Every step follows the same gate:
 4. **Review and approve the plan.**
 5. Implement in small, independently testable changes.
 
-**No implementation begins until the scope for that step is reviewed and approved.** Step 1 and Step 2 are complete. Step 2b is approved; its helper phase is committed, and the tray, accept/undo and regression phases remain.
+**No implementation begins until the scope for that step is reviewed and approved.** Step 1 and Step 2 are complete. Step 2b is approved; the helper and read-only tray are committed, and the accept/undo and regression phases remain.
 
 ---
 
@@ -83,6 +83,7 @@ Every step follows the same gate:
 | 2026-11-30 | Step 2 final QA passed. | `ca62313` fixed punctuation-safe search, debounced result announcements and two-line mobile titles. Cross-view favourite, edit and reload checks passed; keyboard and live-region checks passed. Main JS grew about 8 kB (+1.6%); tracked as B-03. Ready for sign-off. |
 | 2026-11-30 | Step 2 approved and closed. | Picker search, season/warmth/favourites filters and favourite stars are signed off. B-01–B-03 remain unscheduled. Per-slot reroll is a separate Step 2b scope: change only the chosen slot, preserve every other piece, and never silently discard a manual choice. No reroll code until that scope is approved. |
 | 2026-11-30 | Step 2b approved; helper phase implemented. | All seven recommendations approved, with explicit candidate-integrity, read-only-preview, safe-undo, score-transparency and failure-handling constraints. `0c7c86e` adds the pure ranking and validation helpers; phases 2–4 remain. |
+| 2026-11-30 | Step 2b read-only tray implemented. | `946d446` adds the “Swap a piece” row and preview tray. Opening and Try another are read-only; Escape, Keep current and day changes dismiss without writing; no-alternative slots show a quiet empty state. `9fbabf2` closes it if the slot or selections change. `setSelection` remains absent until Phase 3. |
 
 ---
 
@@ -112,4 +113,4 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Step 2b Phase 1 is committed. Review the helper, then proceed to Phase 2 (read-only “Swap a piece” tray) when approved. B-01–B-03 stay unscheduled. Do not begin Step 3 until Step 2b is signed off or explicitly skipped.
+Step 2b Phase 2 is committed. Review the read-only tray, then proceed to Phase 3 (accept + one-level undo) when approved. B-01–B-03 stay unscheduled. Do not begin Step 3 until Step 2b is signed off or explicitly skipped.

@@ -1,6 +1,6 @@
 # Step 2b — Per-Slot Reroll
 
-> Status: **APPROVED 2026-11-30. Phase 1 (helper) implemented.** Phases 2–4 remain pending review.
+> Status: **APPROVED 2026-11-30. Phases 1 (helper) and 2 (read-only tray) implemented.** Phases 3–4 remain pending review.
 > Parent roadmap: `docs/ux-roadmap.md`. Baseline: Step 2 approved (`ea21f1f`).
 
 ---
@@ -270,7 +270,7 @@ No new dependencies. No route or storage change.
 Each phase is independently testable and committed separately.
 
 1. **Helper only.** Add `recommendSlotAlternative` and reusable slot reasons, plus `validateSlotAlternative`. Verify with seeded data; no UI change. **Implemented (`0c7c86e`).**
-2. **Read-only tray.** Add the “Swap a piece” row and preview tray, including current/suggested comparison, reasons, score delta, Try another and Keep current. No selection writes.
+2. **Read-only tray.** Add the “Swap a piece” row and preview tray, including current/suggested comparison, reasons, score delta, Try another and Keep current. No selection writes. **Implemented (`946d446`).**
 3. **Accept and undo.** Wire Use to `setSelection`, add the toast and the one-level undo with its validity rules. Add keyboard and focus handling.
 4. **Regression and polish.** Primary/backup isolation, manual-choice preservation, day reset, mobile layout, screenshots, build and bundle check.
 
@@ -279,6 +279,15 @@ No implementation begins until this scope is approved.
 ---
 
 ## 9. Acceptance criteria
+
+**Phase 2 review criteria (approved 2026-11-30):**
+
+- **Preview isolation** — opening the tray and clicking Try another must never change the selected outfit or its score.
+- **Clear context** — the current piece, proposed replacement, slot-specific reason and whole-look score delta must be visible together.
+- **Safe dismissal** — Escape, Keep current and switching days close the tray without writing anything.
+- **No alternatives** — show a quiet empty state with only Keep current, never an enabled swap/accept action.
+
+**Full-slice criteria (Phase 3 completes the write path):**
 
 - Rerolling the primary top changes only the primary top; every other primary slot and the entire backup look keep their exact IDs.
 - Rerolling the backup top changes only the backup top; the primary look is unchanged.
@@ -340,7 +349,7 @@ Approval also made five constraints explicit: candidate integrity, no silent mut
 - [x] Constraints in section 4.8 agreed.
 - [x] Confirmed that phases are implemented and reviewed separately, with no schema or persistence change.
 
-Approved 2026-11-30. Phase 1 is implemented; phases 2–4 remain pending review.
+Approved 2026-11-30. Phases 1 and 2 are implemented; phases 3–4 remain pending review.
 
 ---
 
@@ -351,6 +360,8 @@ Approved 2026-11-30. Phase 1 is implemented; phases 2–4 remain pending review.
 | Phase | Commit | Change |
 | --- | --- | --- |
 | 1 | `0c7c86e` | `recommendSlotAlternative`, `validateSlotAlternative`, exported slot labels and slot reasons |
+| 2 | `946d446` | “Swap a piece” row, read-only preview tray, Try another, Keep current, focus/Escape, quiet empty state |
+| 2b | `9fbabf2` | Close the tray if its slot disappears or any selection changes |
 
 ### Phase 1 verification (2026-11-30)
 
@@ -363,4 +374,15 @@ Approved 2026-11-30. Phase 1 is implemented; phases 2–4 remain pending review.
 - The selections object was JSON-identical before and after every recommendation call.
 - No console errors.
 
-The Phase 2 read-only tray is not implemented yet.
+### Phase 2 verification (2026-11-30)
+
+- `npm run build` (`tsc --noEmit` + Vite) passed; no console errors. No `setSelection`, accept or undo code is present.
+- **Preview isolation.** With a six-piece primary look (T7/K1/P8/O6/SH4/A1, score 8.6) and six-piece backup look (T1/K2/P11/O4/SH1/A12), opening the primary top tray and clicking Try another four times left the look pieces, both role selections and the 8.6 score unchanged.
+- **Clear context.** The tray showed the current piece (name, ID, slot), the proposed piece, the slot reason and “Look fit 8.6 → 9.1 +0.5 higher” together. No Use button was rendered.
+- **Safe dismissal.** Escape and Keep current closed the tray and returned focus to the Top slot button. Switching to Day 2 and back closed the tray and left all selections unchanged.
+- **One tray.** Opening a different slot replaced the tray and reset the count to Option 1; opening a backup slot closed the primary tray. Only one tray existed across both cards.
+- **No alternatives.** A temporary one-top wardrobe showed “No other top”, “This is the only top in your wardrobe”, and only Keep current. With two tops split across primary and backup, the backup tray showed “Every other top is already in your primary look” and only Keep current.
+- **Stale close.** Clearing the primary look or selecting a different top while the tray was open closed it immediately; the target did not linger and reopen.
+- **Responsive.** 1440 px shows the comparison side by side; 390 px stacks it. The row and tray stay above the bottom navigation.
+- Main JS moved from 504.92 kB (gzip 150.52 kB) to 511.81 kB (gzip 152.41 kB), about +6.9 kB for this phase. B-03 remains unscheduled.
+- The actual swap-isolation acceptance test remains a Phase 3 gate because Phase 2 has no write path.
