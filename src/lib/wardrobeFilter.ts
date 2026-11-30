@@ -28,3 +28,52 @@ export function matchesWardrobeQuery(item: WardrobeItem, query: string) {
   const terms = normalized.split(/\s+/).filter(Boolean)
   return terms.every((term) => haystack.includes(term))
 }
+
+/** Seasons offered as picker filters. "All seasons" pieces match every one. */
+export const SEASON_FILTERS = ['Winter', 'Spring', 'Summer', 'Monsoon', 'Autumn'] as const
+
+export type SeasonFilter = (typeof SEASON_FILTERS)[number]
+
+/** Warmth is grouped so the picker stays a small, calm set of choices. */
+export type WarmthBand = 'light' | 'medium' | 'warm'
+
+export const WARMTH_BAND_LABELS: Record<WarmthBand, string> = {
+  light: 'Light',
+  medium: 'Medium',
+  warm: 'Warm',
+}
+
+const WARMTH_RANGES: Record<WarmthBand, { min: number; max: number }> = {
+  light: { min: 1, max: 2 },
+  medium: { min: 3, max: 3 },
+  warm: { min: 4, max: 5 },
+}
+
+export interface WardrobeFilters {
+  query?: string
+  season?: SeasonFilter | null
+  warmth?: WarmthBand | null
+}
+
+export function matchesSeason(item: WardrobeItem, season?: SeasonFilter | null) {
+  if (!season) return true
+  return item.season === 'All seasons' || item.season === season
+}
+
+export function matchesWarmth(item: WardrobeItem, warmth?: WarmthBand | null) {
+  if (!warmth) return true
+  const range = WARMTH_RANGES[warmth]
+  return item.warmth >= range.min && item.warmth <= range.max
+}
+
+/**
+ * A piece matches when every active group agrees. Groups combine with AND;
+ * inside a group only one value can be active at a time.
+ */
+export function matchesWardrobeFilters(item: WardrobeItem, filters: WardrobeFilters) {
+  return (
+    matchesSeason(item, filters.season) &&
+    matchesWarmth(item, filters.warmth) &&
+    matchesWardrobeQuery(item, filters.query ?? '')
+  )
+}

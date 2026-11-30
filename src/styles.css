@@ -7525,17 +7525,21 @@ input[type='range'] {
   }
 }
 
-/* ---------- Step 2: day picker search ---------- */
+/* ---------- Step 2: day picker search & filters ---------- */
 
-.selection-search-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+.selection-filter-bar {
   margin-bottom: 18px;
 }
 
+.selection-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .selection-search {
-  flex: 1 1 260px;
+  flex: 1 1 240px;
   max-width: 560px;
 }
 
@@ -7548,11 +7552,57 @@ input[type='range'] {
   font-size: 12.5px;
 }
 
-.selection-search-summary {
+.selection-filter-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  flex: 0 0 auto;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.selection-filter-button:hover,
+.selection-filter-button.is-open {
+  border-color: var(--rose);
+  background: var(--surface);
+  color: var(--rose-deep);
+}
+
+.selection-filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--rose-soft);
+  color: var(--rose-deep);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.selection-filter-summaries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 9px;
+}
+
+.selection-search-summary,
+.selection-filter-summary {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  margin: 0;
   color: var(--muted-light);
   font-size: 11.5px;
   white-space: nowrap;
@@ -7573,9 +7623,50 @@ input[type='range'] {
   color: var(--rose-700);
 }
 
-/* While a search is active every matched section is shown open. The manual
-   collapse choice is preserved and returns as soon as the search clears, so
-   the toggle is paused rather than silently rewriting that state. */
+.selection-filter-panel {
+  margin-top: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.selection-filter-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px 34px;
+}
+
+.selection-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.selection-filter-label {
+  color: var(--muted-light);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.selection-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.selection-filter-clear {
+  margin-top: 12px;
+  margin-left: auto;
+}
+
+/* While a search or filter is active every matched section is shown open.
+   The manual collapse choice is preserved and returns as soon as the filters
+   clear, so the toggle is paused rather than silently rewriting that state. */
 .selection-section-toggle:disabled {
   opacity: 0.42;
   cursor: default;
@@ -7588,16 +7679,29 @@ input[type='range'] {
 
 @media (max-width: 560px) {
   .selection-search-row {
-    flex-wrap: wrap;
     gap: 8px;
   }
 
   .selection-search {
-    flex: 1 1 100%;
+    flex: 1 1 210px;
     max-width: none;
   }
 
-  .selection-search-summary {
+  .selection-filter-panel {
+    padding: 14px;
+  }
+
+  .selection-filter-groups {
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .selection-filter-clear {
+    margin-left: 0;
+  }
+
+  .selection-search-summary,
+  .selection-filter-summary {
     width: 100%;
     white-space: normal;
   }

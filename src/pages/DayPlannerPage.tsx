@@ -15,6 +15,7 @@ import {
   Plus,
   Search,
   Shirt,
+  SlidersHorizontal,
   Sparkles,
   Wind,
   X,
@@ -25,13 +26,19 @@ import { DayEditModal } from '../components/DayEditModal'
 import { ItemFormModal } from '../components/ItemFormModal'
 import { buildBothLooks, OutfitLookCard, WeatherIcon } from '../components/OutfitBits'
 import { RouteMap } from '../components/RouteMap'
-import { EmptyState, Photo } from '../components/ui'
+import { EmptyState, FilterChip, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
 import { CATEGORY_META, SELECTION_SECTIONS, WARDROBE_CATEGORIES } from '../data/categories'
 import { ROUTE_TRIP_ID } from '../data/route'
 import { selectionCount } from '../lib/outfit'
 import { useScrollFade } from '../lib/useScrollFade'
-import { matchesWardrobeQuery } from '../lib/wardrobeFilter'
+import {
+  matchesWardrobeFilters,
+  SEASON_FILTERS,
+  WARMTH_BAND_LABELS,
+  type SeasonFilter,
+  type WarmthBand,
+} from '../lib/wardrobeFilter'
 import {
   averageTemperature,
   cn,
@@ -56,6 +63,20 @@ const ADD_LABEL: Record<WardrobeItem['category'], string> = {
   Outerwear: 'layer',
   Shoes: 'pair of shoes',
   Accessories: 'accessory',
+}
+
+interface PickerState {
+  search: string
+  season: SeasonFilter | null
+  warmth: WarmthBand | null
+  filtersOpen: boolean
+}
+
+const EMPTY_PICKER: PickerState = {
+  search: '',
+  season: null,
+  warmth: null,
+  filtersOpen: false,
 }
 
 const SECTION_ICONS: Record<SelectionCategory, typeof Shirt> = {
@@ -218,20 +239,32 @@ export function DayPlannerPage() {
   const [addItemOpen, setAddItemOpen] = useState(false)
   const [addCategory, setAddCategory] = useState<WardrobeItem['category']>('Tops')
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
-  const [search, setSearch] = useState('')
-  const [searchDayId, setSearchDayId] = useState(dayId)
+  const [pickerDayId, setPickerDayId] = useState(dayId)
+  const [picker, setPicker] = useState<PickerState>(EMPTY_PICKER)
   const searchInput = useRef<HTMLInputElement>(null)
   const categoryJump = useScrollFade<HTMLDivElement>()
 
-  // Search belongs to one day. Reset it when the planner moves to another day
-  // without waiting for an effect, so the new day never flashes stale results.
-  if (searchDayId !== dayId) {
-    setSearchDayId(dayId)
-    setSearch('')
+  // Picker state belongs to one day. Reset it when the planner moves to
+  // another day without waiting for an effect, so the new day never flashes
+  // stale results or filters.
+  if (pickerDayId !== dayId) {
+    setPickerDayId(dayId)
+    setPicker(EMPTY_PICKER)
   }
-  const searchValue = searchDayId === dayId ? search : ''
-  const query = searchValue.trim()
+  const activePicker = pickerDayId === dayId ? picker : EMPTY_PICKER
+  const query = activePicker.search.trim()
   const searching = query.length > 0
+  const activeFilterCount =
+    (activePicker.season ? 1 : 0) + (activePicker.warmth ? 1 : 0)
+  const filtering = searching || activeFilterCount > 0
+  const filterLabels = [
+    activePicker.season,
+    activePicker.warmth ? WARMTH_BAND_LABELS[activePicker.warmth] : null,
+  ].filter(Boolean)
+
+  const updatePicker = <K extends keyof PickerState>(key: K, value: PickerState[K]) => {
+    setPicker((current) => ({ ...current, [key]: value }))
+  }
 
   const day = activeTrip?.days.find((entry) => entry.id === dayId) ?? null
   const daySelections = day ? state.selections[day.id] : undefined
@@ -279,11 +312,17 @@ export function DayPlannerPage() {
         const items = state.wardrobe
           .filter((item) => item.category === block.category)
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        // Selections always bypass the query: a piece that is already chosen
-        // must stay visible so it can be removed.
-        const visibleItems = searching
+        // Selections always bypass search and filters: a piece that is already
+        // chosen must stay visible so it can be removed.
+        const visibleItems = filtering
           ? items.filter(
-              (item) => selectedIds.has(item.id) || matchesWardrobeQuery(item, query),
+              (item) =>
+                selectedIds.has(item.id) ||
+                matchesWardrobeFilters(item, {
+                  query,
+                  season: activePicker.season,
+                  warmth: activePicker.warmth,
+                }),
             )
           : items
         return { block, items: visibleItems }
@@ -326,7 +365,7 @@ export function DayPlannerPage() {
   }
 
   const jumpToSection = (key: string) => {
-    if (!searching && collapsedSections.has(key)) {
+    if (!filtering && collapsedSections.has(key)) {
       setCollapsedSections((prev) => {
         const next = new Set(prev)
         next.delete(key)
@@ -340,7 +379,16 @@ export function DayPlannerPage() {
   }
 
   const clearSearch = () => {
-    setSearch('')
+    updatePicker('search', '')
+    searchInput.current?.focus()
+  }
+
+  const clearFilters = () => {
+    setPicker((current) => ({ ...current, season: null, warmth: null }))
+  }
+
+  const clearAll = () => {
+    setPicker((current) => ({ ...EMPTY_PICKER, filtersOpen: current.filtersOpen }))
     searchInput.current?.focus()
   }
 
@@ -559,33 +607,129 @@ export function DayPlannerPage() {
         </div>
 
         {state.wardrobe.length > 0 && (
-          <div className="selection-search-row">
-            <label className="search-field selection-search">
-              <Search size={16} />
-              <span className="visually-hidden">Search your wardrobe</span>
-              <input
-                ref={searchInput}
-                type="text"
-                value={searchValue}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search your wardrobe — try ‘black midi’ or ‘SK3’"
-                autoComplete="off"
-                spellCheck={false}
-              />
-              {searchValue && (
-                <button type="button" onClick={clearSearch} aria-label="Clear search">
-                  <X size={14} />
-                </button>
-              )}
-            </label>
-            {searching && (
-              <p className="selection-search-summary" role="status" aria-live="polite">
-                Showing {displayedCount} of {state.wardrobe.length}{' '}
-                {state.wardrobe.length === 1 ? 'piece' : 'pieces'}
-                <button type="button" className="selection-search-clear" onClick={clearSearch}>
-                  Clear
-                </button>
-              </p>
+          <div className="selection-filter-bar">
+            <div className="selection-search-row">
+              <label className="search-field selection-search">
+                <Search size={16} />
+                <span className="visually-hidden">Search your wardrobe</span>
+                <input
+                  ref={searchInput}
+                  type="text"
+                  value={activePicker.search}
+                  onChange={(event) => updatePicker('search', event.target.value)}
+                  placeholder="Search your wardrobe — try ‘black midi’ or ‘SK3’"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                {activePicker.search && (
+                  <button type="button" onClick={clearSearch} aria-label="Clear search">
+                    <X size={14} />
+                  </button>
+                )}
+              </label>
+              <button
+                type="button"
+                className={cn('selection-filter-button', activePicker.filtersOpen && 'is-open')}
+                aria-expanded={activePicker.filtersOpen}
+                aria-controls={activePicker.filtersOpen ? 'picker-filter-panel' : undefined}
+                onClick={() => updatePicker('filtersOpen', !activePicker.filtersOpen)}
+              >
+                <SlidersHorizontal size={15} />
+                Filter
+                {activeFilterCount > 0 && (
+                  <span
+                    className="selection-filter-count"
+                    aria-label={`${activeFilterCount} active filter${activeFilterCount === 1 ? '' : 's'}`}
+                  >
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {(searching || activeFilterCount > 0) && (
+              <div className="selection-filter-summaries">
+                {searching && (
+                  <p className="selection-search-summary" role="status" aria-live="polite">
+                    Showing {displayedCount} of {state.wardrobe.length}{' '}
+                    {state.wardrobe.length === 1 ? 'piece' : 'pieces'}
+                    <button type="button" className="selection-search-clear" onClick={clearSearch}>
+                      Clear
+                    </button>
+                  </p>
+                )}
+                {activeFilterCount > 0 && (
+                  <p className="selection-filter-summary">
+                    {filterLabels.join(' · ')}
+                    <button type="button" className="selection-search-clear" onClick={clearFilters}>
+                      Clear
+                    </button>
+                  </p>
+                )}
+              </div>
+            )}
+
+            {activePicker.filtersOpen && (
+              <div className="selection-filter-panel" id="picker-filter-panel">
+                <div className="selection-filter-groups">
+                  <div className="selection-filter-group" role="group" aria-label="Season">
+                    <span className="selection-filter-label">Season</span>
+                    <div className="selection-filter-chips">
+                      <FilterChip
+                        active={!activePicker.season}
+                        onClick={() => updatePicker('season', null)}
+                      >
+                        Any
+                      </FilterChip>
+                      {SEASON_FILTERS.map((season) => (
+                        <FilterChip
+                          key={season}
+                          active={activePicker.season === season}
+                          onClick={() => updatePicker('season', season)}
+                        >
+                          {season}
+                        </FilterChip>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="selection-filter-group" role="group" aria-label="Warmth">
+                    <span className="selection-filter-label">Warmth</span>
+                    <div className="selection-filter-chips">
+                      <FilterChip
+                        active={!activePicker.warmth}
+                        onClick={() => updatePicker('warmth', null)}
+                      >
+                        Any
+                      </FilterChip>
+                      <FilterChip
+                        active={activePicker.warmth === 'light'}
+                        onClick={() => updatePicker('warmth', 'light')}
+                      >
+                        Light 1–2
+                      </FilterChip>
+                      <FilterChip
+                        active={activePicker.warmth === 'medium'}
+                        onClick={() => updatePicker('warmth', 'medium')}
+                      >
+                        Medium 3
+                      </FilterChip>
+                      <FilterChip
+                        active={activePicker.warmth === 'warm'}
+                        onClick={() => updatePicker('warmth', 'warm')}
+                      >
+                        Warm 4–5
+                      </FilterChip>
+                    </div>
+                  </div>
+                </div>
+
+                {activeFilterCount > 0 && (
+                  <button type="button" className="text-link selection-filter-clear" onClick={clearFilters}>
+                    Clear all filters
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -603,14 +747,26 @@ export function DayPlannerPage() {
               </button>
             }
           />
-        ) : searching && visibleSections.length === 0 ? (
+        ) : filtering && visibleSections.length === 0 ? (
           <EmptyState
             icon={<Search size={34} strokeWidth={1.2} />}
-            title="No pieces match that search"
-            copy="Try a different name, colour, style or ID — or clear the search to see everything again."
+            title={
+              activeFilterCount > 0
+                ? 'No pieces match those filters'
+                : 'No pieces match that search'
+            }
+            copy={
+              activeFilterCount > 0
+                ? 'Try a different season or warmth — or clear the filters to see everything again.'
+                : 'Try a different name, colour, style or ID — or clear the search to see everything again.'
+            }
             action={
-              <button type="button" className="button button-quiet" onClick={clearSearch}>
-                Clear search
+              <button
+                type="button"
+                className="button button-quiet"
+                onClick={activeFilterCount > 0 ? clearAll : clearSearch}
+              >
+                {activeFilterCount > 0 ? 'Clear all' : 'Clear search'}
               </button>
             }
           />
@@ -622,8 +778,8 @@ export function DayPlannerPage() {
               // Search can narrow a two-block section (Tops + knitwear) to one
               // block; keep that block's label so the result is not misread.
               const showBlockTitles =
-                visibleBlocks.length > 1 || (searching && section.blocks.length > 1)
-              const isCollapsed = !searching && collapsedSections.has(section.key)
+                visibleBlocks.length > 1 || (filtering && section.blocks.length > 1)
+              const isCollapsed = !filtering && collapsedSections.has(section.key)
               return (
                 <section
                   key={section.key}
@@ -650,8 +806,8 @@ export function DayPlannerPage() {
                       type="button"
                       className={cn('selection-section-toggle', isCollapsed && 'is-collapsed')}
                       aria-expanded={!isCollapsed}
-                      disabled={searching}
-                      title={searching ? 'Clear the search to collapse sections' : undefined}
+                      disabled={filtering}
+                      title={filtering ? 'Clear the search and filters to collapse sections' : undefined}
                       onClick={() => toggleSection(section.key)}
                     >
                       <ChevronDown size={17} />
@@ -706,7 +862,7 @@ export function DayPlannerPage() {
                                 }}
                               />
                             ))}
-                            {!searching && items.length < 4 && (
+                            {!filtering && items.length < 4 && (
                               <button
                                 type="button"
                                 className="selection-add-tile"
