@@ -1,6 +1,6 @@
 # Aurelle — UX Enhancement Roadmap
 
-> Status: **Step 1 approved and refined. Step 2 approved; Phase 1 (picker search) implemented. Filters and favourites next; reroll deferred to Step 2b. Steps 3–5 not started.**
+> Status: **Step 1 approved and refined. Step 2 approved and implemented (search, filters, favourites); polish remains and reroll is deferred to Step 2b. Steps 3–5 not started.**
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -62,7 +62,7 @@ Every step follows the same gate:
 4. **Review and approve the plan.**
 5. Implement in small, independently testable changes.
 
-**No implementation begins until the scope for that step is reviewed and approved.** Step 1 is complete. Step 2 is approved and in implementation; its search phase is committed.
+**No implementation begins until the scope for that step is reviewed and approved.** Step 1 is complete. Step 2 is approved and implemented through favourites; its polish pass remains.
 
 ---
 
@@ -78,7 +78,8 @@ Every step follows the same gate:
 | 2026-11-30 | Step 1 direction approved. | Enriched itinerary is the day-level source of truth; Route and Inspiration add depth only. View switches must preserve scroll sensibly. Baseline commit `542d04a` made before source changes. |
 | 2026-11-30 | Step 1 implemented in seven phases. | See `docs/step-1-navigation-ia.md` §13 for commits and regression checks. |
 | 2026-11-30 | Step 1 approved with one mobile refinement. | Sub-nav moved above the glance card at ≤1024 px (`5c652b3`). Desktop unchanged. Sidebar trip-name wrap and route-leg clipping logged in `docs/ux-backlog.md`. |
-| 2026-11-30 | Step 2 decisions approved; picker search implemented first. | Season + warmth + favourites, favourite in the picker title row and wardrobe footer, wardrobe Favourites chip, auto-expand only while searching, filters reset per day, selected pieces always visible. Phase 1 search committed as `6e61b17`. Per-slot reroll remains Step 2b. |
+| 2026-11-30 | Step 2 decisions approved; search implemented first. | Season + warmth + favourites, favourite in the picker title row and wardrobe footer, wardrobe Favourites chip, auto-expand only while searching, filters reset per day, selected pieces always visible. Phase 1 search committed as `6e61b17`. Per-slot reroll remains Step 2b. |
+| 2026-11-30 | Step 2 picker, filters and favourites implemented. | Season/warmth disclosure (`cf72051`) and favourites (`e825b5a`) complete the approved slice. Selected pieces bypass every filter; the jump rail follows matches; filters reset per day. Polish and the visual review pass remain; reroll is still Step 2b. |
 
 ---
 
@@ -108,4 +109,4 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Step 2 is approved. Phase 1 (picker search) is implemented and committed; continue with filters (Phase 2), then favourites (Phase 3), then polish. Per-slot reroll remains a separate later slice.
+Step 2's approved picker work is implemented. Complete the polish pass (keyboard, reduced motion, final responsive check), then either close Step 2 or scope per-slot reroll as Step 2b. Do not begin Step 3 until Step 2 is signed off.

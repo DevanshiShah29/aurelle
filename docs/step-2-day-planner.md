@@ -1,6 +1,6 @@
 # Step 2 — Day Planner: Picker Search, Filters & Favourites
 
-> Status: **APPROVED 2026-11-30. Phase 1 (search) implemented.** Filters (Phase 2) and favourites (Phase 3) follow.
+> Status: **APPROVED 2026-11-30. Search, filters and favourites implemented.** Polish pass remains; per-slot reroll is deferred to Step 2b.
 > Parent roadmap: `docs/ux-roadmap.md`. Baseline: Step 1 approved (`5c652b3`).
 
 ---
@@ -222,6 +222,9 @@ Approved 2026-11-30. Implementation proceeds phase by phase with a build and reg
 | Phase | Commit | Change |
 | --- | --- | --- |
 | 1 | `6e61b17` | Picker search, multi-word matcher, selected-item bypass, auto-expand with preserved collapse state, empty state, filtered jump rail |
+| 2 | `cf72051` | Filter disclosure, season and warmth groups, active count and summary, clear-all, jump-rail integration |
+| 3 | `e825b5a` | Optional favourite flag, picker and wardrobe stars, Favourites-only picker filter, wardrobe Favourites chip, shared search matcher |
+| 3b | `798785b` | Active filter summary announced as a polite live region |
 
 ### Phase 1 regression checks (2026-11-30)
 
@@ -234,3 +237,27 @@ Approved 2026-11-30. Implementation proceeds phase by phase with a build and reg
 - Clearing the field keeps focus in the search input; focus-visible styling shows a rose ring around the field.
 - Moving to Day 2 and back resets the search for each day; the full list returns.
 - Search row is absent on an empty wardrobe and adds nothing to the sticky planner toolbar.
+
+### Phase 2 regression checks (2026-11-30)
+
+- `npm run build` passed. Vite prints its advisory for the single JS chunk crossing 500 kB; there is no build error.
+- No console errors.
+- Winter leaves 66 pieces; Winter + Warm leaves 8; Spring + Warm, Summer + Warm, Monsoon + Warm and Autumn + Warm each produce the filtered empty state.
+- A piece marked “All seasons” (T2) appears under both Winter and Autumn filters.
+- The Filter button count reflects active groups (1 for Winter, 2 for Winter + Warm), and the summary reads “Winter · Warm”.
+- A selected non-matching top (T22) remains visible under Winter + Warm and disappears once deselected.
+- A manually collapsed Bottoms section auto-opens when Winter is applied and returns to collapsed when filters clear.
+- The empty state reads “No pieces match those filters”, hides the jump rail, and Clear all restores 91 pieces while leaving the panel open.
+- Moving to Day 2 resets season, warmth, the panel and the count; returning to Day 1 starts clean again.
+- Layout verified at 390, 768 and 1440 px.
+
+### Phase 3 regression checks (2026-11-30)
+
+- `npm run build` passed; no console errors.
+- The picker star toggles `aria-pressed` and its label between “Add to favourites” and “Remove from favourites”.
+- Favourites-only shows only starred pieces; a selected non-favourite still bypasses the filter and disappears when deselected.
+- The wardrobe Favourites chip counts the starred pieces and browses them; its empty state offers “Show all pieces”.
+- A favourite survives an edit-save through `ItemFormModal`, a full page reload, and navigation between the picker and wardrobe.
+- New pieces have no flag; existing stored pieces read as not favourite without a schema migration.
+
+**Visual review pack:** `docs/review/step-2/index.html` (local, gitignored) contains 1440 px, 768 px and 390 px captures of search results, the filter disclosure and the wardrobe favourite treatment.
