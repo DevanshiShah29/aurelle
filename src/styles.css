@@ -3289,12 +3289,12 @@ input[type='range'] {
 }
 
 .day-weather-panel {
-  align-self: stretch;
+  align-self: start;
   display: flex;
   flex-direction: column;
-  padding: 22px;
+  padding: 18px 20px;
   border: 1px solid rgba(255, 255, 255, 0.8);
-  border-radius: 22px;
+  border-radius: 20px;
   background: rgba(255, 255, 255, 0.66);
   box-shadow: inset 0 0 0 1px rgba(238, 228, 218, 0.3);
 }
@@ -3302,14 +3302,14 @@ input[type='range'] {
 .day-weather-top {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .day-weather-icon {
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
+  width: 44px;
+  height: 44px;
   flex: 0 0 auto;
   border-radius: 50%;
   background: linear-gradient(145deg, #f9eddc, #f1e6d7);
@@ -3320,23 +3320,23 @@ input[type='range'] {
   display: block;
   margin-top: 3px;
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 26px;
   font-weight: 400;
   line-height: 1;
 }
 
 .day-weather-note {
-  margin-top: 17px;
-  padding-top: 15px;
+  margin-top: 11px;
+  padding-top: 9px;
   border-top: 1px dashed var(--line-strong);
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: 10.5px;
+  line-height: 1.5;
 }
 
 .day-weather-stats {
-  margin-top: auto;
-  padding-top: 18px;
+  margin-top: 8px;
+  padding-top: 0;
 }
 
 .day-weather-stats > span {
@@ -3383,8 +3383,56 @@ input[type='range'] {
   flex: 0 0 auto;
 }
 
+.day-context {
+  display: grid;
+  gap: 11px;
+  margin-top: 18px;
+  padding: 16px 18px;
+  border: 1px solid rgba(232, 225, 216, 0.7);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.46);
+}
+
+.day-context-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 18px;
+}
+
+.day-context-block {
+  min-width: 0;
+}
+
+.day-context-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted-light);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.day-context .day-activity-list {
+  margin-top: 0;
+}
+
+.day-context-places {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.day-context-note {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
 .look-board-section {
-  margin-top: 36px;
+  margin-top: 24px;
 }
 
 .look-board-heading {
@@ -5490,24 +5538,63 @@ input[type='range'] {
   }
 
   .day-hero {
-    padding: 22px 18px;
+    gap: 10px;
+    padding: 16px 18px;
   }
 
   .day-hero h1 {
+    margin-top: 10px;
     font-size: 43px;
   }
 
-  .day-weather-panel {
-    padding: 18px;
+  .day-destination {
+    margin-top: 8px;
   }
 
-  .day-places {
-    flex-direction: column;
-    gap: 5px;
+  .day-hero-actions {
+    margin-top: 14px;
+  }
+
+  .day-weather-panel {
+    padding: 12px 14px;
+  }
+
+  .day-weather-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .day-weather-top strong {
+    font-size: 22px;
+  }
+
+  .day-weather-note {
+    margin-top: 4px;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .day-weather-stats {
+    display: none;
+  }
+
+  .day-context {
+    gap: 9px;
+    margin-top: 14px;
+    padding: 14px;
+  }
+
+  .day-context-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
 
   .look-board-section {
-    margin-top: 27px;
+    margin-top: 14px;
+  }
+
+  .look-board-heading {
+    margin-bottom: 12px;
   }
 
   .outfit-look-card {

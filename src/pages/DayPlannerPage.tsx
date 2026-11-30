@@ -694,21 +694,6 @@ export function DayPlannerPage() {
             </p>
           )}
 
-          {day.activities.length > 0 && (
-            <div className="day-activity-list">
-              {day.activities.map((activity) => (
-                <span key={activity} className="activity-pill">{activity}</span>
-              ))}
-            </div>
-          )}
-
-          {day.places.length > 0 && (
-            <div className="day-places">
-              <span>On the list</span>
-              <p>{day.places.join(' · ')}</p>
-            </div>
-          )}
-
           <div className="day-hero-actions">
             <button type="button" className="button button-quiet button-small" onClick={() => setEditDayOpen(true)}>
               <Pencil size={14} />
@@ -747,46 +732,9 @@ export function DayPlannerPage() {
                     : 'Light layers'
                 : 'Forecast pending'}
             </span>
-            {day.note && <p>{day.note}</p>}
           </div>
         </div>
       </section>
-
-      {hints.length > 0 && (
-        <div className="day-hints">
-          {hints.map((hint) => {
-            const { icon: HintIcon, tone } = hintStyle(hint)
-            return (
-              <span key={hint} className={`is-${tone}`}>
-                <HintIcon size={13} />
-                {hint}
-              </span>
-            )
-          })}
-        </div>
-      )}
-
-      {activeTrip.id === ROUTE_TRIP_ID && (
-      <section className="day-map-section" aria-labelledby="day-map-title">
-        <div className="section-heading day-map-heading">
-          <div>
-            <p className="eyebrow">Places &amp; scenes</p>
-            <h2 id="day-map-title">Today on the map</h2>
-          </div>
-          <p className="section-aside">
-            {day.distanceKm ? `${day.distanceKm} km` : 'Local day'}
-            {day.travelTime ? ` · ${day.travelTime}` : ''} — the numbered scenes match your styling brief below.
-          </p>
-        </div>
-        <RouteMap trip={activeTrip} activeDayId={day.id} mode="day" />
-      </section>
-      )}
-
-      <DailyStylist
-        day={day}
-        tripId={activeTrip.id}
-        onLookApplied={() => setRerollUndo(null)}
-      />
 
       <section className="look-board-section" id="look-board">
         <div className="section-heading look-board-heading">
@@ -852,6 +800,66 @@ export function DayPlannerPage() {
           />
         </div>
       </section>
+
+      {(day.activities.length > 0 || day.places.length > 0 || day.note) && (
+        <section className="day-context" aria-label="Day context">
+          <div className="day-context-grid">
+            {day.activities.length > 0 && (
+              <div className="day-context-block">
+                <span className="day-context-label">Activities</span>
+                <div className="day-activity-list">
+                  {day.activities.map((activity) => (
+                    <span key={activity} className="activity-pill">{activity}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {day.places.length > 0 && (
+              <div className="day-context-block">
+                <span className="day-context-label">On the list</span>
+                <p className="day-context-places">{day.places.join(' · ')}</p>
+              </div>
+            )}
+          </div>
+          {day.note && <p className="day-context-note">{day.note}</p>}
+        </section>
+      )}
+
+      {hints.length > 0 && (
+        <div className="day-hints">
+          {hints.map((hint) => {
+            const { icon: HintIcon, tone } = hintStyle(hint)
+            return (
+              <span key={hint} className={`is-${tone}`}>
+                <HintIcon size={13} />
+                {hint}
+              </span>
+            )
+          })}
+        </div>
+      )}
+
+      {activeTrip.id === ROUTE_TRIP_ID && (
+      <section className="day-map-section" aria-labelledby="day-map-title">
+        <div className="section-heading day-map-heading">
+          <div>
+            <p className="eyebrow">Places &amp; scenes</p>
+            <h2 id="day-map-title">Today on the map</h2>
+          </div>
+          <p className="section-aside">
+            {day.distanceKm ? `${day.distanceKm} km` : 'Local day'}
+            {day.travelTime ? ` · ${day.travelTime}` : ''} — the numbered scenes match your styling brief below.
+          </p>
+        </div>
+        <RouteMap trip={activeTrip} activeDayId={day.id} mode="day" />
+      </section>
+      )}
+
+      <DailyStylist
+        day={day}
+        tripId={activeTrip.id}
+        onLookApplied={() => setRerollUndo(null)}
+      />
 
       <div className="planner-toolbar" id="choose-pieces">
         <div className="planner-toolbar-inner">
