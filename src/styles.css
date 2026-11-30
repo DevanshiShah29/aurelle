@@ -7771,6 +7771,18 @@ input[type='range'] {
 }
 
 @media (max-width: 560px) {
+  /* The star leaves less width for the title. Two lines keep enough of a long
+     name to tell same-section pieces apart ("Red Gingham / Tie-Shoulder" vs
+     "Red Gingham / Puff-Sleeve"). */
+  .selection-item-title h3 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
+    text-overflow: clip;
+  }
+
   /* The star sits beside the season; drop the warmth word to keep both
      legible on a two-column phone card. The dots still carry the level. */
   .warmth-mini-label {

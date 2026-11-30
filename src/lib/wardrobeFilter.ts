@@ -1,18 +1,30 @@
 import type { WardrobeItem } from '../types'
 
 /**
+ * Normalise free text for matching: case-fold, turn punctuation and repeated
+ * spaces into single spaces, and trim. This lets "black, midi", "black-midi"
+ * and "Black  Midi" all match the same piece.
+ */
+function normalizeWardrobeText(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
+/**
  * The searchable text for a piece. Kept in one place so the wardrobe page and
  * the day picker always agree on what a search can match.
  */
 export function wardrobeHaystack(item: WardrobeItem) {
-  return [item.name, item.id, item.category, item.color, item.style, item.season, item.notes]
-    .join(' ')
-    .toLowerCase()
+  return normalizeWardrobeText(
+    [item.name, item.id, item.category, item.color, item.style, item.season, item.notes].join(' '),
+  )
 }
 
-/** Trim and lower-case a raw query; an empty string means "no search". */
+/** Trim, case-fold and punctuation-normalise a raw query; empty means "no search". */
 export function normalizeWardrobeQuery(query: string) {
-  return query.trim().toLowerCase()
+  return normalizeWardrobeText(query)
 }
 
 /**

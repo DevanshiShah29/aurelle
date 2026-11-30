@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -35,6 +35,7 @@ import { selectionCount } from '../lib/outfit'
 import { useScrollFade } from '../lib/useScrollFade'
 import {
   matchesWardrobeFilters,
+  normalizeWardrobeQuery,
   SEASON_FILTERS,
   WARMTH_BAND_LABELS,
   type SeasonFilter,
@@ -258,6 +259,7 @@ export function DayPlannerPage() {
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
   const [pickerDayId, setPickerDayId] = useState(dayId)
   const [picker, setPicker] = useState<PickerState>(EMPTY_PICKER)
+  const [announcedResult, setAnnouncedResult] = useState<string | null>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const categoryJump = useScrollFade<HTMLDivElement>()
 
@@ -269,7 +271,7 @@ export function DayPlannerPage() {
     setPicker(EMPTY_PICKER)
   }
   const activePicker = pickerDayId === dayId ? picker : EMPTY_PICKER
-  const query = activePicker.search.trim()
+  const query = normalizeWardrobeQuery(activePicker.search)
   const searching = query.length > 0
   const activeFilterCount =
     (activePicker.season ? 1 : 0) +
@@ -307,24 +309,6 @@ export function DayPlannerPage() {
 
   const primaryCount = selectionCount(daySelections, 'primary')
   const secondaryCount = selectionCount(daySelections, 'secondary')
-
-  if (!activeTrip || !day || !looks) {
-    return (
-      <div className="page">
-        <EmptyState
-          icon={<CalendarDays size={34} strokeWidth={1.2} />}
-          eyebrow="Day not found"
-          title="This day has wandered off"
-          copy="Head back to the itinerary and choose a day to style."
-          action={
-            <Link to="/trip" className="button button-primary">
-              Back to the trip
-            </Link>
-          }
-        />
-      </div>
-    )
-  }
 
   const visibleSections = SELECTION_SECTIONS.map((section) => {
     const visibleBlocks = section.blocks
@@ -367,6 +351,38 @@ export function DayPlannerPage() {
       total + entry.visibleBlocks.reduce((sum, block) => sum + block.items.length, 0),
     0,
   )
+
+  useEffect(() => {
+    if (!filtering) {
+      setAnnouncedResult(null)
+      return
+    }
+    const total = state.wardrobe.length
+    const timer = window.setTimeout(() => {
+      setAnnouncedResult(
+        `Showing ${displayedCount} of ${total} ${total === 1 ? 'piece' : 'pieces'}`,
+      )
+    }, 600)
+    return () => window.clearTimeout(timer)
+  }, [filtering, displayedCount, state.wardrobe.length])
+
+  if (!activeTrip || !day || !looks) {
+    return (
+      <div className="page">
+        <EmptyState
+          icon={<CalendarDays size={34} strokeWidth={1.2} />}
+          eyebrow="Day not found"
+          title="This day has wandered off"
+          copy="Head back to the itinerary and choose a day to style."
+          action={
+            <Link to="/trip" className="button button-primary">
+              Back to the trip
+            </Link>
+          }
+        />
+      </div>
+    )
+  }
 
   const missingCategories = WARDROBE_CATEGORIES.filter(
     (category) => !state.wardrobe.some((item) => item.category === category),
@@ -680,7 +696,7 @@ export function DayPlannerPage() {
             {(searching || activeFilterCount > 0) && (
               <div className="selection-filter-summaries">
                 {searching && (
-                  <p className="selection-search-summary" role="status" aria-live="polite">
+                  <p className="selection-search-summary">
                     Showing {displayedCount} of {state.wardrobe.length}{' '}
                     {state.wardrobe.length === 1 ? 'piece' : 'pieces'}
                     <button type="button" className="selection-search-clear" onClick={clearSearch}>
@@ -781,6 +797,10 @@ export function DayPlannerPage() {
                 )}
               </div>
             )}
+
+            <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+              {filtering ? (announcedResult ?? '') : ''}
+            </span>
           </div>
         )}
 
