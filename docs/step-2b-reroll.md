@@ -1,6 +1,6 @@
 # Step 2b — Per-Slot Reroll
 
-> Status: **DRAFT — awaiting review. No code has been changed.**
+> Status: **APPROVED 2026-11-30. Phase 1 (helper) implemented.** Phases 2–4 remain pending review.
 > Parent roadmap: `docs/ux-roadmap.md`. Baseline: Step 2 approved (`ea21f1f`).
 
 ---
@@ -147,6 +147,14 @@ The preview also makes “Try another” free: the user can explore without comm
 - Targets meet the app’s 44 px touch target at mobile widths.
 - The preview is not a live region that updates on every “Try another”; focus and the visible heading carry the change. If an announcement is needed, announce only “Alternative 2 of 5” after the user requests another.
 
+### 4.8 Constraints from approval
+
+1. **Candidate integrity.** The helper only ever returns pieces currently in the wardrobe and never the piece already in the target slot. There is no archive state in the data model today; a deleted piece is absent from the wardrobe and therefore unavailable. A backup candidate also excludes the primary’s same-category piece.
+2. **No silent mutation.** `recommendSlotAlternative` is pure and only reads the wardrobe, day and selections. Opening the tray and cycling suggestions write nothing. Only **Use this piece** may call `setSelection`.
+3. **Undo safety.** Phase 3 re-checks that the slot still contains the swapped piece before offering or applying undo. If it has changed, the undo is hidden rather than restoring an old piece over a newer choice.
+4. **Score transparency.** Candidates are ranked by the whole-look score, but every candidate is returned, including lower-scoring ones. The delta informs the choice; it never vetoes a swap.
+5. **Failure handling.** `validateSlotAlternative` re-checks the candidate and the slot immediately before acceptance. It returns `candidate-unavailable`, `slot-changed`, `no-change` or `duplicates-primary`; the UI keeps the current selection and explains why the swap did not apply.
+
 ---
 
 ## 5. Data and state
@@ -216,6 +224,8 @@ recommendSlotAlternative({
 - Reuse the stylist’s existing per-category reason copy (export/refactor `reasonFor`) so the tray explains the slot, not the whole outfit.
 - Return the current score so the UI can show a delta.
 - No mutation. The helper is pure and cheap at this wardrobe size (at most 26 candidates in a category).
+- Add a second pure helper, `validateSlotAlternative`, for the moment of acceptance. It verifies the slot still holds the previewed current piece, the candidate is still in the wardrobe in the right category, the candidate is not the current piece, and a backup candidate is not the primary’s same-category piece. It returns a reason code so the UI can keep the current selection and explain the failure.
+- Both helpers are read-only and add no state, schema or storage.
 
 ---
 
@@ -223,7 +233,7 @@ recommendSlotAlternative({
 
 | File | Change |
 | --- | --- |
-| `src/lib/stylist.ts` | Export a slot-level recommendation helper and reusable slot reason copy; no change to `recommendLook` output |
+| `src/lib/stylist.ts` | Export slot-level recommendation and acceptance-validation helpers plus reusable slot labels and reason copy; no change to `recommendLook` output |
 | `src/components/OutfitBits.tsx` | “Swap a piece” row, preview tray, undo link in `OutfitLookCard` |
 | `src/pages/DayPlannerPage.tsx` | Own the one open tray and last-swap undo state; clear on day change; pass callbacks |
 | `src/styles.css` | Additive styles for the slot row, tray, candidate comparison and mobile stacking |
@@ -259,7 +269,7 @@ No new dependencies. No route or storage change.
 
 Each phase is independently testable and committed separately.
 
-1. **Helper only.** Add `recommendSlotAlternative` and reusable slot reasons. Verify by temporarily logging the top alternatives for a known day; no UI change.
+1. **Helper only.** Add `recommendSlotAlternative` and reusable slot reasons, plus `validateSlotAlternative`. Verify with seeded data; no UI change. **Implemented (`0c7c86e`).**
 2. **Read-only tray.** Add the “Swap a piece” row and preview tray, including current/suggested comparison, reasons, score delta, Try another and Keep current. No selection writes.
 3. **Accept and undo.** Wire Use to `setSelection`, add the toast and the one-level undo with its validity rules. Add keyboard and focus handling.
 4. **Regression and polish.** Primary/backup isolation, manual-choice preservation, day reset, mobile layout, screenshots, build and bundle check.
@@ -301,28 +311,56 @@ No implementation begins until this scope is approved.
 
 ---
 
-## 11. Decisions needed at review
+## 11. Decisions resolved at review
 
-1. **Trigger placement** — a compact “Swap a piece” slot row below the collage (recommended) vs a small overlay action on each collage tile.
-2. **Preview model** — one suggestion with Try another (recommended) vs showing the top three alternatives at once.
-3. **Commit model** — preview + Use this piece (recommended) vs immediate swap with undo.
-4. **Backup candidates** — exclude the primary’s same-category piece (recommended) vs allow duplication.
-5. **Undo** — one-level inline undo, valid only while the slot is unchanged (recommended) vs no undo, relying on the preview.
-6. **Score delta** — show the whole-look before/after and allow a lower-scoring choice (recommended) vs hide scores and keep the tray purely descriptive.
-7. **Manual provenance** — no new field; explicit accept + undo is the safeguard (recommended) vs tracking which slots were manual.
+All seven recommendations were approved on 2026-11-30:
+
+1. **Trigger placement** — compact “Swap a piece” slot row below the collage.
+2. **Preview model** — one suggestion with Try another.
+3. **Commit model** — preview + Use this piece.
+4. **Backup candidates** — exclude the primary’s same-category piece.
+5. **Undo** — one-level inline undo, valid only while the slot is unchanged.
+6. **Score delta** — show the whole-look before/after and allow a lower-scoring choice.
+7. **Manual provenance** — no new field; explicit accept + undo is the safeguard.
+
+Approval also made five constraints explicit: candidate integrity, no silent mutation, undo safety, score transparency and failure handling. They are recorded in §4.8.
 
 ---
 
 ## 12. Approval checklist
 
-- [ ] Objective and scope in sections 1–3 agreed.
-- [ ] Entry point and preview interaction in section 4 agreed.
-- [ ] “Never discard other choices” rules in section 4.4 agreed.
-- [ ] Candidate ranking and backup exclusion in section 5.1 agreed.
-- [ ] File-level changes in section 6 agreed.
-- [ ] Regression risks in section 7 accepted or mitigated.
-- [ ] Phase order in section 8 agreed.
-- [ ] Decisions in section 11 resolved.
-- [ ] Confirmed that no implementation begins before sign-off.
+- [x] Objective and scope in sections 1–3 agreed.
+- [x] Entry point and preview interaction in section 4 agreed.
+- [x] “Never discard other choices” rules in section 4.4 agreed.
+- [x] Candidate ranking and backup exclusion in section 5.1 agreed.
+- [x] File-level changes in section 6 agreed.
+- [x] Regression risks in section 7 accepted or mitigated.
+- [x] Phase order in section 8 agreed.
+- [x] Decisions in section 11 resolved.
+- [x] Constraints in section 4.8 agreed.
+- [x] Confirmed that phases are implemented and reviewed separately, with no schema or persistence change.
 
-Once signed off, implementation proceeds phase by phase with a build and regression check after each.
+Approved 2026-11-30. Phase 1 is implemented; phases 2–4 remain pending review.
+
+---
+
+## 13. Implementation log
+
+### Commits
+
+| Phase | Commit | Change |
+| --- | --- | --- |
+| 1 | `0c7c86e` | `recommendSlotAlternative`, `validateSlotAlternative`, exported slot labels and slot reasons |
+
+### Phase 1 verification (2026-11-30)
+
+- `npm run build` (`tsc --noEmit` + Vite) passed. No schema, storage, context or UI change.
+- Primary tops with 26 pieces and T22 in the slot returns 25 alternatives, none T22; every result is a Top still in the wardrobe.
+- Results are sorted by whole-look score and include lower-scoring candidates (the sample range was 8.3 down to 7.4 against a current score of 8.0), so the score informs rather than vetoes.
+- Backup tops with T22 primary and T23 backup returns 24 alternatives; none is T22 or T23.
+- A one-piece wardrobe returns zero alternatives; a two-top wardrobe with T22 primary and T23 backup returns zero backup alternatives because the only other top is the primary.
+- `validateSlotAlternative` accepts a valid T24 candidate, then returns `candidate-unavailable` when T24 is removed or the wrong category is supplied, `slot-changed` when the current slot changes, `no-change` when the candidate is already selected, and `duplicates-primary` when a backup candidate matches the primary.
+- The selections object was JSON-identical before and after every recommendation call.
+- No console errors.
+
+The Phase 2 read-only tray is not implemented yet.
