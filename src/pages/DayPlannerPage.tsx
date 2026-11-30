@@ -25,13 +25,25 @@ import { Link, useParams } from 'react-router-dom'
 import { DailyStylist } from '../components/DailyStylist'
 import { DayEditModal } from '../components/DayEditModal'
 import { ItemFormModal } from '../components/ItemFormModal'
-import { buildBothLooks, OutfitLookCard, WeatherIcon } from '../components/OutfitBits'
+import {
+  buildBothLooks,
+  OutfitLookCard,
+  WeatherIcon,
+  type RerollAcceptResult,
+} from '../components/OutfitBits'
 import { RouteMap } from '../components/RouteMap'
 import { EmptyState, FilterChip, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
-import { CATEGORY_META, SELECTION_SECTIONS, WARDROBE_CATEGORIES } from '../data/categories'
+import {
+  CATEGORY_META,
+  SELECTION_CATEGORY_ORDER,
+  SELECTION_SECTIONS,
+  SELECTION_TO_WARDROBE,
+  WARDROBE_CATEGORIES,
+} from '../data/categories'
 import { ROUTE_TRIP_ID, scenesForDay } from '../data/route'
 import { selectionCount } from '../lib/outfit'
+import { SLOT_LABELS, validateSlotAlternative } from '../lib/stylist'
 import { useScrollFade } from '../lib/useScrollFade'
 import {
   matchesWardrobeFilters,
@@ -50,6 +62,7 @@ import {
   weatherLabel,
 } from '../lib/utils'
 import type {
+  DaySelections,
   SelectionCategory,
   SelectionRole,
   SelectionSectionMeta,
@@ -82,6 +95,45 @@ const EMPTY_PICKER: PickerState = {
   warmth: null,
   favouritesOnly: false,
   filtersOpen: false,
+}
+
+interface RerollUndoState {
+  dayId: string
+  role: SelectionRole
+  category: SelectionCategory
+  swappedItemId: string
+  previousItemId: string
+  /** Every other slot at the moment of acceptance. Any difference invalidates undo. */
+  otherSelectionsKey: string
+}
+
+function selectionsKeyWithoutSlot(
+  selections: DaySelections,
+  category: SelectionCategory,
+  role: SelectionRole,
+) {
+  const rest: DaySelections = {}
+  SELECTION_CATEGORY_ORDER.forEach((key) => {
+    const selection = selections[key]
+    if (!selection) return
+    const copy = { ...selection }
+    if (key === category) delete copy[role]
+    if (copy.primary || copy.secondary) rest[key] = copy
+  })
+  return JSON.stringify(rest)
+}
+
+function rerollFailureMessage(reason: 'candidate-unavailable' | 'slot-changed' | 'no-change' | 'duplicates-primary') {
+  switch (reason) {
+    case 'candidate-unavailable':
+      return 'That piece is no longer available in your wardrobe, so your look has not changed.'
+    case 'slot-changed':
+      return 'This slot changed while you were deciding, so the newer choice has been kept.'
+    case 'no-change':
+      return 'That piece is already selected here, so there is nothing to swap.'
+    case 'duplicates-primary':
+      return 'Your primary look already uses that piece, so the backup keeps its current choice.'
+  }
 }
 
 const SECTION_ICONS: Record<SelectionCategory, typeof Shirt> = {
@@ -266,6 +318,7 @@ export function DayPlannerPage() {
     role: SelectionRole
     category: SelectionCategory
   } | null>(null)
+  const [rerollUndo, setRerollUndo] = useState<RerollUndoState | null>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const categoryJump = useScrollFade<HTMLDivElement>()
 
@@ -279,6 +332,7 @@ export function DayPlannerPage() {
   if (rerollDayId !== dayId) {
     setRerollDayId(dayId)
     setRerollTarget(null)
+    setRerollUndo(null)
   }
   const activePicker = pickerDayId === dayId ? picker : EMPTY_PICKER
   const query = normalizeWardrobeQuery(activePicker.search)
@@ -330,6 +384,36 @@ export function DayPlannerPage() {
       setRerollTarget(null)
     }
   }, [looks, rerollTarget])
+
+  // Undo is valid for one level only, and only while the acceptance is still
+  // the newest change. Another slot, the target slot, the day or the wardrobe
+  // can all make it unsafe; drop it rather than restoring over a newer choice.
+  useEffect(() => {
+    if (!rerollUndo) return
+    if (!day || rerollUndo.dayId !== day.id) {
+      setRerollUndo(null)
+      return
+    }
+    const currentId = daySelections?.[rerollUndo.category]?.[rerollUndo.role]
+    if (currentId !== rerollUndo.swappedItemId) {
+      setRerollUndo(null)
+      return
+    }
+    const previousItem = state.wardrobe.find((item) => item.id === rerollUndo.previousItemId)
+    if (
+      !previousItem ||
+      !SELECTION_TO_WARDROBE[rerollUndo.category].includes(previousItem.category)
+    ) {
+      setRerollUndo(null)
+      return
+    }
+    if (
+      selectionsKeyWithoutSlot(daySelections ?? {}, rerollUndo.category, rerollUndo.role) !==
+      rerollUndo.otherSelectionsKey
+    ) {
+      setRerollUndo(null)
+    }
+  }, [day, daySelections, rerollUndo, state.wardrobe])
 
   const primaryCount = selectionCount(daySelections, 'primary')
   const secondaryCount = selectionCount(daySelections, 'secondary')
@@ -414,6 +498,27 @@ export function DayPlannerPage() {
   const hints = buildHints(day, state.wardrobe)
   const tempAverage = averageTemperature(day.weather)
 
+  const rerollUndoFor = (role: SelectionRole) => {
+    if (!rerollUndo || rerollUndo.role !== role || rerollUndo.dayId !== day.id) return undefined
+    const currentId = daySelections?.[rerollUndo.category]?.[rerollUndo.role]
+    if (currentId !== rerollUndo.swappedItemId) return undefined
+    const previousItem = state.wardrobe.find((item) => item.id === rerollUndo.previousItemId)
+    const swappedItem = state.wardrobe.find((item) => item.id === rerollUndo.swappedItemId)
+    if (
+      !previousItem ||
+      !swappedItem ||
+      !SELECTION_TO_WARDROBE[rerollUndo.category].includes(previousItem.category)
+    ) {
+      return undefined
+    }
+    return {
+      category: rerollUndo.category,
+      swappedItemName: swappedItem.name,
+      previousItemName: previousItem.name,
+      onUndo: undoReroll,
+    }
+  }
+
   const scrollToSelections = () => scrollToId('choose-pieces')
 
   const toggleSection = (key: string) => {
@@ -469,6 +574,76 @@ export function DayPlannerPage() {
   }
 
   const closeReroll = () => setRerollTarget(null)
+
+  const acceptReroll = (
+    role: SelectionRole,
+    category: SelectionCategory,
+    candidateId: string,
+    expectedCurrentId: string,
+  ): RerollAcceptResult => {
+    if (!day) {
+      return { ok: false, message: 'This day is no longer available, so your look has not changed.' }
+    }
+
+    const currentSelections = state.selections[day.id] ?? {}
+    // Re-check against the live state at the click, not the preview snapshot.
+    const validation = validateSlotAlternative({
+      wardrobe: state.wardrobe,
+      category,
+      role,
+      selections: currentSelections,
+      candidateId,
+      expectedCurrentId,
+    })
+    if (!validation.ok) {
+      return { ok: false, message: rerollFailureMessage(validation.reason) }
+    }
+
+    const previousItemId = currentSelections[category]?.[role] ?? ''
+    setSelection(day.id, category, role, validation.item.id)
+    setRerollUndo({
+      dayId: day.id,
+      role,
+      category,
+      swappedItemId: validation.item.id,
+      previousItemId,
+      otherSelectionsKey: selectionsKeyWithoutSlot(currentSelections, category, role),
+    })
+
+    const roleLabel = role === 'primary' ? 'Primary' : 'Backup'
+    notify(
+      `${roleLabel} ${SLOT_LABELS[category].toLowerCase()} swapped to ${validation.item.name} (${validation.item.id})`,
+    )
+    return { ok: true }
+  }
+
+  const undoReroll = () => {
+    if (!rerollUndo || !day || rerollUndo.dayId !== day.id) {
+      setRerollUndo(null)
+      return
+    }
+    const currentId = state.selections[day.id]?.[rerollUndo.category]?.[rerollUndo.role]
+    if (currentId !== rerollUndo.swappedItemId) {
+      setRerollUndo(null)
+      return
+    }
+    const previousItem = state.wardrobe.find((item) => item.id === rerollUndo.previousItemId)
+    if (
+      !previousItem ||
+      !SELECTION_TO_WARDROBE[rerollUndo.category].includes(previousItem.category)
+    ) {
+      setRerollUndo(null)
+      notify('The previous piece is no longer available in this slot')
+      return
+    }
+
+    setSelection(day.id, rerollUndo.category, rerollUndo.role, previousItem.id)
+    setRerollUndo(null)
+    const roleLabel = rerollUndo.role === 'primary' ? 'Primary' : 'Backup'
+    notify(
+      `${roleLabel} ${SLOT_LABELS[rerollUndo.category].toLowerCase()} restored to ${previousItem.name} (${previousItem.id})`,
+    )
+  }
 
   const openAdd = (category: WardrobeItem['category'] = 'Tops') => {
     setAddCategory(category)
@@ -607,7 +782,11 @@ export function DayPlannerPage() {
       </section>
       )}
 
-      <DailyStylist day={day} tripId={activeTrip.id} />
+      <DailyStylist
+        day={day}
+        tripId={activeTrip.id}
+        onLookApplied={() => setRerollUndo(null)}
+      />
 
       <section className="look-board-section" id="look-board">
         <div className="section-heading look-board-heading">
@@ -649,6 +828,9 @@ export function DayPlannerPage() {
               scenes: rerollScenes,
               onOpen: (category) => openReroll('primary', category),
               onClose: closeReroll,
+              onAccept: (category, candidateId, expectedCurrentId) =>
+                acceptReroll('primary', category, candidateId, expectedCurrentId),
+              undo: rerollUndoFor('primary'),
             }}
           />
           <OutfitLookCard
@@ -663,6 +845,9 @@ export function DayPlannerPage() {
               scenes: rerollScenes,
               onOpen: (category) => openReroll('secondary', category),
               onClose: closeReroll,
+              onAccept: (category, candidateId, expectedCurrentId) =>
+                acceptReroll('secondary', category, candidateId, expectedCurrentId),
+              undo: rerollUndoFor('secondary'),
             }}
           />
         </div>

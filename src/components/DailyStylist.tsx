@@ -10,7 +10,16 @@ import { cn, scrollToId, weatherLabel } from '../lib/utils'
 import type { SelectionCategory, SelectionRole, TripDay } from '../types'
 import { Photo } from './ui'
 
-export function DailyStylist({ day, tripId }: { day: TripDay; tripId: string }) {
+export function DailyStylist({
+  day,
+  tripId,
+  onLookApplied,
+}: {
+  day: TripDay
+  tripId: string
+  /** A whole-look replacement makes any one-slot undo unsafe. */
+  onLookApplied?: () => void
+}) {
   const { state, applyLook, notify } = useWardrobe()
   const [role, setRole] = useState<SelectionRole>('primary')
   const [activeScene, setActiveScene] = useState(0)
@@ -89,6 +98,7 @@ export function DailyStylist({ day, tripId }: { day: TripDay; tripId: string }) 
       if (id) previous[category] = id
     })
 
+    onLookApplied?.()
     applyLook(day.id, role, selectionIdsFromPicks(picks))
     setUndoState({ role, picks: previous })
     notify(
@@ -103,6 +113,7 @@ export function DailyStylist({ day, tripId }: { day: TripDay; tripId: string }) 
 
   const undo = () => {
     if (!undoState) return
+    onLookApplied?.()
     applyLook(day.id, undoState.role, undoState.picks)
     setUndoState(null)
     notify('Previous look restored')

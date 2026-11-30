@@ -175,6 +175,15 @@ const METRIC_ENTRIES: Array<{ key: keyof OutfitEvaluation['metrics']; label: str
   { key: 'style', label: 'Style' },
 ]
 
+export type RerollAcceptResult = { ok: true } | { ok: false; message: string }
+
+export interface SlotRerollUndo {
+  category: SelectionCategory
+  swappedItemName: string
+  previousItemName: string
+  onUndo: () => void
+}
+
 export interface SlotRerollConfig {
   openCategory: SelectionCategory | null
   wardrobe: WardrobeItem[]
@@ -183,6 +192,14 @@ export interface SlotRerollConfig {
   scenes: DayScene[]
   onOpen: (category: SelectionCategory) => void
   onClose: () => void
+  /** Revalidates and writes exactly one category + role. */
+  onAccept: (
+    category: SelectionCategory,
+    candidateId: string,
+    expectedCurrentId: string,
+  ) => RerollAcceptResult
+  /** Present only while the last accepted swap is still safe to reverse. */
+  undo?: SlotRerollUndo
 }
 
 export function OutfitLookCard({
@@ -362,6 +379,18 @@ function SlotReroll({
         </div>
       </div>
 
+      {config.undo && (
+        <div className="look-swap-undo">
+          <span>
+            {SLOT_LABELS[config.undo.category]} swapped to {config.undo.swappedItemName}.
+          </span>
+          <button type="button" className="look-swap-undo-button" onClick={config.undo.onUndo}>
+            Undo {SLOT_LABELS[config.undo.category].toLowerCase()} swap
+            <span className="visually-hidden"> — restore {config.undo.previousItemName}</span>
+          </button>
+        </div>
+      )}
+
       {activeCategory && (
         <SlotRerollTray
           key={`${look.role}-${activeCategory}`}
@@ -372,6 +401,7 @@ function SlotReroll({
           selections={config.selections}
           preferences={config.preferences}
           scenes={config.scenes}
+          onAccept={config.onAccept}
           onClose={close}
         />
       )}
@@ -387,6 +417,7 @@ function SlotRerollTray({
   selections,
   preferences,
   scenes,
+  onAccept,
   onClose,
 }: {
   category: SelectionCategory
@@ -396,6 +427,11 @@ function SlotRerollTray({
   selections: DaySelections
   preferences: string[]
   scenes: DayScene[]
+  onAccept: (
+    category: SelectionCategory,
+    candidateId: string,
+    expectedCurrentId: string,
+  ) => RerollAcceptResult
   onClose: () => void
 }) {
   const result = useMemo(
@@ -413,6 +449,7 @@ function SlotRerollTray({
   )
 
   const [index, setIndex] = useState(0)
+  const [acceptError, setAcceptError] = useState<string | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const selectionsRef = useRef(selections)
 
@@ -464,6 +501,21 @@ function SlotRerollTray({
     : role === 'secondary' && primaryId && primaryId !== current?.id
       ? `Every other ${lowerSlot} is already in your primary look, so this backup stays as it is.`
       : `This is the only ${lowerSlot} in your wardrobe.`
+
+  useEffect(() => {
+    setAcceptError(null)
+  }, [preview?.item.id])
+
+  const accept = () => {
+    if (!preview) return
+    const expectedCurrentId = selections[category]?.[role] ?? ''
+    const outcome = onAccept(category, preview.item.id, expectedCurrentId)
+    if (outcome.ok) {
+      onClose()
+      return
+    }
+    setAcceptError(outcome.message)
+  }
 
   return (
     <div
@@ -548,10 +600,16 @@ function SlotRerollTray({
           </p>
 
           <div className="look-swap-actions">
+            <button type="button" className="button button-primary button-small" onClick={accept}>
+              Use this piece
+            </button>
             <button
               type="button"
               className="button button-quiet button-small"
-              onClick={() => setIndex(safeIndex + 1)}
+              onClick={() => {
+                setAcceptError(null)
+                setIndex(safeIndex + 1)
+              }}
               disabled={atEnd}
             >
               Try another
@@ -560,6 +618,12 @@ function SlotRerollTray({
               Keep current
             </button>
           </div>
+
+          {acceptError && (
+            <p className="look-swap-error" role="alert">
+              {acceptError}
+            </p>
+          )}
 
           {atEnd && <p className="look-swap-note">That’s every option for this slot.</p>}
           <p className="look-swap-note">Preview only — your current look stays exactly as it is.</p>
