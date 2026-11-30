@@ -1,0 +1,28 @@
+# Aurelle — UX Backlog
+
+> Deferred polish and pre-existing issues. Items here are **logged, not scheduled**. Promote one into a scoping document when it is ready for review.
+>
+> Source for the first entries: the Step 1 desktop visual review, 2026-11-30.
+
+## Open
+
+### B-01 — Sidebar trip name wraps to a lone “Trip” line
+
+- **Status:** open, unscheduled.
+- **Context:** at 1440 px the 268 px sidebar renders a long trip name at 22 px display serif. “Uttarakhand Road Trip” breaks into “Uttarakhand Road” / “Trip”.
+- **Impact:** editorial polish; the isolated word looks unintentional.
+- **Options:** reduce the sidebar trip-name size, clamp to two lines with an ellipsis, or widen the sidebar.
+- **Guardrail:** do not shorten the user's trip name itself.
+- **Not a Step 1 regression.**
+
+### B-02 — Route leg list clips the final leg
+
+- **Status:** open, unscheduled.
+- **Context:** `.route-leg-list` uses `max-height: 590px` with internal scrolling. At a 1200 px viewport the last leg is partly hidden.
+- **Impact:** the final drive day is easy to miss, although the map still exposes it.
+- **Options:** let the list grow to the map height, add a visible fade/scroll affordance, or make the list collapsible.
+- **Not a Step 1 regression.**
+
+## Resolved
+
+- **Step 1 mobile sub-nav placement** — moved above the glance card at ≤1024 px while keeping the full editorial hero. The nav is reachable within the first screen; the glance card follows it. (2026-11-30)

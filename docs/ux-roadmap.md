@@ -1,6 +1,6 @@
 # Aurelle — UX Enhancement Roadmap
 
-> Status: **Agreed direction. Step 1 implemented, awaiting final review; Steps 2–5 not started.**
+> Status: **Step 1 approved and refined. Step 2 scoping in review; Steps 3–5 not started.**
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -34,7 +34,7 @@ In practice, that principle becomes these guardrails:
 
 **Step 1 — Navigation & information architecture.** Split the trip page into a sticky sub-navigation so the nine days are not rendered three times. Make the style profile globally reachable. Give mobile a single "more" surface for trip switching, style profile and new trip. Clarify the "calendar" so it stops competing with the itinerary. Detailed scope: `docs/step-1-navigation-ia.md`.
 
-**Step 2 — Day planner.** Local search/filter/sort inside the picker, favourites and "recently used", and a per-slot "show me another" reroll in the stylist. Keep the manual picker as the default; filters are a disclosure above the grid, not a permanent toolbar.
+**Step 2 — Day planner.** Local search and filters inside the picker, plus favourites. Keep the manual picker as the default; filters are a disclosure above the grid, not a permanent toolbar. Per-slot reroll is a later slice. Scope: `docs/step-2-day-planner.md`.
 
 **Step 3 — Wardrobe.** Batch upload with a queue and per-item progress; multi-select behind an explicit "Manage" mode; bulk category/season/warmth edits. The default grid stays single-purpose and uncluttered.
 
@@ -76,7 +76,8 @@ Every step follows the same gate:
 | 2026-11-30 | Bulk wardrobe tools belong behind a "Manage" mode. | Protects the editorial default surface. |
 | 2026-11-30 | No code changes until the Step 1 scope is approved. | Enforced as the gate above. |
 | 2026-11-30 | Step 1 direction approved. | Enriched itinerary is the day-level source of truth; Route and Inspiration add depth only. View switches must preserve scroll sensibly. Baseline commit `542d04a` made before source changes. |
-| 2026-11-30 | Step 1 implemented in seven phases. | See `docs/step-1-navigation-ia.md` §13 for commits and regression checks. Awaiting a final, especially desktop, review. |
+| 2026-11-30 | Step 1 implemented in seven phases. | See `docs/step-1-navigation-ia.md` §13 for commits and regression checks. |
+| 2026-11-30 | Step 1 approved with one mobile refinement. | Sub-nav moved above the glance card at ≤1024 px (`5c652b3`). Desktop unchanged. Sidebar trip-name wrap and route-leg clipping logged in `docs/ux-backlog.md`. |
 
 ---
 
@@ -106,4 +107,4 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Step 1 is implemented and awaiting final review. Review it in the browser — starting with the >1024 px desktop composition, which the automated pass could not cover — then scope Step 2 (day planner). Do not begin Step 2 until Step 1 is signed off.
+Step 1 is approved. Review and approve `docs/step-2-day-planner.md`, then implement the day-picker slice in order: search, filters, favourites. Per-slot reroll remains a separate later slice. Do not begin Step 2 implementation until the scope is signed off.

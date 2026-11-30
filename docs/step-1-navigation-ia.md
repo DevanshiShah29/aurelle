@@ -1,6 +1,6 @@
 # Step 1 — Navigation & Information Architecture
 
-> Status: **IMPLEMENTED 2026-11-30. Awaiting final review.**
+> Status: **APPROVED 2026-11-30.** Mobile sub-nav refinement applied (`5c652b3`); Step 2 may begin.
 > Git baseline: commit `542d04a` (clean build) before any source change. Phase commits are listed in §13.
 > Scope for the first roadmap step. Approved direction lives in `docs/ux-roadmap.md`; the current state lives in `docs/app-ux-audit.md`.
 
@@ -327,6 +327,7 @@ This amendment is folded into Phase 2; it does not add a phase.
 | 6 | `fd5c2c6` | Outfits rename, explicit short labels |
 | 7 | `7773ed6` | Sheet anchors on tablets; final polish |
 | 7b | `dcd299c` | Sticky sub-nav made fully opaque for legibility |
+| 8 | `5c652b3` | Mobile sub-nav moved above the glance card at ≤1024 px |
 
 ### Regression checks (2026-11-30)
 
@@ -337,6 +338,7 @@ This amendment is folded into Phase 2; it does not add a phase.
 - Scroll memory verified: Itinerary at 1200 px → Route (first visit 0) → Itinerary (1200) → Route (300) → Inspiration (0). Query-only changes do not trigger the pathname scroll reset.
 - Itinerary cards carry distance/duration/day-trip and up to two scene chips; chips stay on one row and truncate rather than pushing status or mini looks.
 - A user-created trip renders without a sub-nav and with no empty tabs; the test trip was deleted afterwards.
+- Mobile: the sub-nav sits after the hero copy and before the glance card at ≤1024 px. The hero card moves into the follow position only when the sub-nav is present; user trips keep the glance card inside the hero.
 - Last-day CTA reads “See the outfit overview”.
 - Style profile opens from the trip summary card, the sidebar footer and the More sheet; one modal instance, with focus trap, Escape and scroll lock working.
 - The More sheet is a flat list (journey, plan a trip, style profile) and is bottom-anchored at ≤820 px.
