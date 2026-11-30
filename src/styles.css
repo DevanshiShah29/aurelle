@@ -7168,6 +7168,24 @@ input[type='range'] {
   overflow-anchor: none;
 }
 
+/* On phones and tablets the glance card follows the section nav, so the nav is
+   reachable after the editorial hero rather than after two screens. Desktop
+   keeps the approved hero composition unchanged. */
+.trip-glance-card--follow {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .trip-page.has-subnav .trip-glance-card--hero {
+    display: none;
+  }
+
+  .trip-page.has-subnav .trip-glance-card--follow {
+    display: block;
+    margin-top: 18px;
+  }
+}
+
 .trip-subnav {
   position: sticky;
   z-index: 30;
