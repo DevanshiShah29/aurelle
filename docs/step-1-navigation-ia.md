@@ -1,6 +1,7 @@
 # Step 1 — Navigation & Information Architecture
 
-> Status: **DRAFT — awaiting review. No code has been changed.**
+> Status: **APPROVED 2026-11-30. Implementation in progress, phase by phase.**
+> Git baseline: commit `542d04a` (clean build) before any source change.
 > Scope for the first roadmap step. Approved direction lives in `docs/ux-roadmap.md`; the current state lives in `docs/app-ux-audit.md`.
 
 ---
@@ -15,6 +16,8 @@ Make the app shorter to navigate without adding destinations:
 4. Clarify the "outfit calendar" so it reads as the completion audit rather than a duplicate itinerary.
 
 The core loop (wardrobe → trip → day → two looks → calendar) and the editorial visual language stay unchanged.
+
+**Source-of-truth principle (approved):** the enriched itinerary is the single source of truth for day-level planning context. Route and Inspiration add depth; they must not hold information a user needs to make an outfit decision.
 
 ---
 
@@ -72,6 +75,7 @@ Rules:
 - The sub-nav renders **only** for the bundled route trip (`activeTrip.id === ROUTE_TRIP_ID`). User-created trips keep today's simpler hero + itinerary + extras, with no empty tabs.
 - **The itinerary view must remain self-sufficient.** Each day card absorbs the day-scoped route essentials — distance, drive time, day-trip tag and up to two scene chips — so Route and Inspiration are deep dives, not prerequisites for choosing a day. See §11.
 - The selected view is stored in the URL as a query param: `/trip?view=route`, `/trip?view=inspiration`. No view param means itinerary. This survives refresh and makes back/forward work. Back/forward and refresh are explicit acceptance criteria, not assumptions: open a view, press back, refresh, and reopen the URL — each must restore the expected view.
+- **View switches preserve scroll sensibly.** Each trip view remembers its own scroll offset. Returning to a view restores that offset; entering a view for the first time starts at its top. Query-only changes must **not** trigger the global scroll-to-top in `AppShell`. Opening a day still starts at the top, as today.
 - Switching trips resets to `/trip` (itinerary).
 - The hero can stay full-size on **Itinerary**; on Route/Inspiration it collapses to a compact header (trip name, dates, progress) so the content is not pushed below the fold. Exact visual treatment to be agreed at review.
 
@@ -110,7 +114,7 @@ Guardrail: the sheet is a **shortcut surface, not a settings hub**. A flat list 
 
 | File | Change | Risk |
 | --- | --- | --- |
-| `src/components/AppShell.tsx` | Explicit `shortLabel` on nav items (remove brittle string transforms); rename third item; add sidebar "Style profile" button; replace mobile "+" with a More button + sheet; mount `PreferencesModal`; provide `openStyleProfile` via `<Outlet context>`; include `location.search` in the scroll-reset effect. | Medium — touches every screen's chrome |
+| `src/components/AppShell.tsx` | Explicit `shortLabel` on nav items (remove brittle string transforms); rename third item; add sidebar "Style profile" button; replace mobile "+" with a More button + sheet; mount `PreferencesModal`; provide `openStyleProfile` via `<Outlet context>`; keep the pathname-only scroll reset intact (no `location.search`). | Medium — touches every screen's chrome |
 | `src/pages/TripPage.tsx` | Read `?view=`; conditionally render Route/Inspiration; add sticky sub-nav; accept `openStyleProfile` from outlet context; keep hero/glance/itinerary/extras; delete the now-duplicate inline route and sightseeing blocks from the default view (moved, not lost); add compact route meta (distance, drive time, day-trip tag) and up to two scene chips to each itinerary day card. | Medium — largest page |
 | `src/pages/CalendarPage.tsx` | Heading and lede copy only. | Low |
 | `src/pages/DayPlannerPage.tsx` | Last-day CTA copy only. | Low |
@@ -126,7 +130,7 @@ No changes to `WardrobeContext`, storage, types or seeding. No data migration. N
 
 1. **`PreferencesModal` relocation** — it is currently opened from `TripPage`. Moving the single instance to `AppShell` requires the trip page to receive an opener. Preferred: `useOutletContext`. Alternative: lift a boolean into `AppShell` and pass via context. Decide at review.
 2. **Query-param tabs** depend on `react-router-dom`'s `useSearchParams`, which works under `HashRouter` (URLs become `/#/trip?view=route`).
-3. **Scroll reset** currently keys only on `location.pathname` (`AppShell` line 34–36). Tab changes only alter the search string, so the reset must include `location.search` or be handled locally in `TripPage`.
+3. **Scroll reset** currently keys only on `location.pathname` (`AppShell` line 34–36). That is the desired behaviour: leave it pathname-only. Per-view scroll memory is handled locally in `TripPage`; adding `location.search` to the global effect would violate the approved scroll-preservation criterion.
 4. **Sticky offsets** must clear the 64 px mobile top bar. The day planner's `.planner-toolbar` already establishes the pattern; reuse its `top`/z-index approach rather than inventing a new one.
 5. **Route data** (`ROUTE_LEGS`, `scenesForDay`, `sightImagesFor`, `RouteMap`) already exists and is already imported by `TripPage`; the work is re-arrangement, not new data.
 
@@ -174,6 +178,7 @@ No automated test runner exists in `package.json`; `npm run build` (which runs `
 **Routes**
 - `/`, `/trip`, `/trip?view=route`, `/trip?view=inspiration`, `/trip?view=bogus`, `/trip/day/:id`, `/wardrobe`, `/calendar`, unknown path.
 - Refresh on each view; browser back/forward across views.
+- Scroll memory: scroll deep into Itinerary → Route → back to Itinerary restores the offset; first visit to Route starts at its top; opening a day starts at the top.
 
 **Trips**
 - Seeded route trip (sub-nav visible).
@@ -278,6 +283,8 @@ Before approval, the enriched itinerary must pass this test: from the itinerary 
 
 Mobile check: at 390 px, the meta line and two chips must not push the status label or mini looks off the card. Chips truncate rather than wrapping to a third row.
 
+Scroll check: switching views must not throw the user to the page top; each view remembers its own offset and restores it on return.
+
 ### Residual concerns
 
 - **Density.** The card gains one line and up to two chips. If it reads as noisy, the fallback is a single scene-kind icon plus drive time — smaller, still decision-relevant.
@@ -290,14 +297,15 @@ This amendment is folded into Phase 2; it does not add a phase.
 
 ## 12. Approval checklist
 
-- [ ] Target IA in section 3 agreed.
-- [ ] Pressure-test verdict and itinerary enrichment in section 11 agreed.
-- [ ] File-level changes in section 4 agreed.
-- [ ] Regression risks in section 6 accepted or mitigated.
-- [ ] Phase order in section 7 agreed.
-- [ ] Decisions in section 10 resolved.
-- [ ] Back/forward and refresh behaviour confirmed as acceptance criteria, not assumptions.
-- [ ] More sheet confirmed as a flat shortcut surface of at most four actions.
-- [ ] Version-control / rollback approach confirmed.
+- [x] Target IA in section 3 agreed.
+- [x] Pressure-test verdict and itinerary enrichment in section 11 agreed.
+- [x] File-level changes in section 4 agreed.
+- [x] Regression risks in section 6 accepted or mitigated.
+- [x] Phase order in section 7 agreed.
+- [x] Decisions in section 10 resolved.
+- [x] Back/forward and refresh behaviour confirmed as acceptance criteria, not assumptions.
+- [x] Scroll preservation on view switches added as an acceptance criterion.
+- [x] More sheet confirmed as a flat shortcut surface of at most four actions.
+- [x] Version-control / rollback approach confirmed — baseline commit `542d04a`.
 
-Once this checklist is signed off, Step 1 moves to implementation in the phases above.
+**Approved 2026-11-30.** Implementation proceeds phase by phase, with a build and regression check after each independently testable phase.

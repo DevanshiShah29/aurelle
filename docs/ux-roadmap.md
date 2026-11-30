@@ -1,6 +1,6 @@
 # Aurelle — UX Enhancement Roadmap
 
-> Status: **Agreed direction, not yet implemented.**
+> Status: **Agreed direction. Step 1 approved and in implementation; Steps 2–5 not started.**
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -75,6 +75,7 @@ Every step follows the same gate:
 | 2026-11-30 | "Reduce repetition" means merge and demote, not delete. | Route legs and the sightseeing gallery keep their content, moved into secondary views. |
 | 2026-11-30 | Bulk wardrobe tools belong behind a "Manage" mode. | Protects the editorial default surface. |
 | 2026-11-30 | No code changes until the Step 1 scope is approved. | Enforced as the gate above. |
+| 2026-11-30 | Step 1 direction approved. | Enriched itinerary is the day-level source of truth; Route and Inspiration add depth only. View switches must preserve scroll sensibly. Baseline commit `542d04a` made before source changes. |
 
 ---
 
@@ -104,4 +105,4 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Review and approve `docs/step-1-navigation-ia.md`. Implementation of Step 1 does not start until that review is complete.
+Step 1 is approved. Implement in the phases defined in `docs/step-1-navigation-ia.md`, committing and running a build/regression check after each phase. Do not begin Step 2 until Step 1 is complete and reviewed.
