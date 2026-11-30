@@ -34,6 +34,8 @@ export interface WardrobeItem {
   image: string
   /** The http(s) link this photo was originally pasted from, when it was added by URL. */
   imageUrl?: string
+  /** Optional so existing stored pieces read as not favourite without a migration. */
+  favourite?: boolean
   createdAt: string
   updatedAt: string
 }

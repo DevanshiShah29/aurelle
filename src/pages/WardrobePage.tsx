@@ -7,6 +7,7 @@ import {
   Shirt,
   SlidersHorizontal,
   Sparkles,
+  Star,
   X,
 } from 'lucide-react'
 import { ItemFormModal } from '../components/ItemFormModal'
@@ -19,12 +20,21 @@ import {
 } from '../data/categories'
 import { useScrollFade } from '../lib/useScrollFade'
 import { cn, getColourHex } from '../lib/utils'
+import { matchesWardrobeQuery } from '../lib/wardrobeFilter'
 import type { WardrobeCategory, WardrobeItem } from '../types'
 
 type Filter = 'All' | WardrobeCategory
 type Sort = 'newest' | 'oldest' | 'name' | 'warmth'
 
-function WardrobeCard({ item, onOpen }: { item: WardrobeItem; onOpen: () => void }) {
+function WardrobeCard({
+  item,
+  onOpen,
+  onToggleFavourite,
+}: {
+  item: WardrobeItem
+  onOpen: () => void
+  onToggleFavourite: () => void
+}) {
   const meta = CATEGORY_META[item.category]
   return (
     <article className="wardrobe-card">
@@ -66,7 +76,19 @@ function WardrobeCard({ item, onOpen }: { item: WardrobeItem; onOpen: () => void
               ))}
             </span>
           </span>
-          <span className="season-label">{item.season}</span>
+          <div className="wardrobe-foot-right">
+            <span className="season-label">{item.season}</span>
+            <button
+              type="button"
+              className={cn('favourite-toggle', 'wardrobe-favourite', item.favourite && 'is-on')}
+              aria-pressed={Boolean(item.favourite)}
+              aria-label={item.favourite ? 'Remove from favourites' : 'Add to favourites'}
+              title={item.favourite ? 'Remove from favourites' : 'Add to favourites'}
+              onClick={onToggleFavourite}
+            >
+              <Star size={15} fill={item.favourite ? 'currentColor' : 'none'} />
+            </button>
+          </div>
         </div>
       </div>
     </article>
@@ -74,8 +96,9 @@ function WardrobeCard({ item, onOpen }: { item: WardrobeItem; onOpen: () => void
 }
 
 export function WardrobePage() {
-  const { state } = useWardrobe()
+  const { state, updateItem } = useWardrobe()
   const [filter, setFilter] = useState<Filter>('All')
+  const [favouritesOnly, setFavouritesOnly] = useState(false)
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<Sort>('newest')
   const [formOpen, setFormOpen] = useState(false)
@@ -83,13 +106,10 @@ export function WardrobePage() {
   const filterScroller = useScrollFade<HTMLDivElement>()
 
   const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase()
     const matches = state.wardrobe.filter((item) => {
       const matchesFilter = filter === 'All' || item.category === filter
-      const haystack = [item.name, item.id, item.category, item.color, item.style, item.notes, item.season]
-        .join(' ')
-        .toLowerCase()
-      return matchesFilter && (!query || haystack.includes(query))
+      const matchesFavourite = !favouritesOnly || Boolean(item.favourite)
+      return matchesFilter && matchesFavourite && matchesWardrobeQuery(item, search)
     })
 
     const sorted = [...matches]
@@ -107,13 +127,22 @@ export function WardrobePage() {
         sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     }
     return sorted
-  }, [state.wardrobe, filter, search, sort])
+  }, [state.wardrobe, filter, favouritesOnly, search, sort])
 
   const counts = useMemo(() => {
     const map = new Map<WardrobeCategory, number>()
     state.wardrobe.forEach((item) => map.set(item.category, (map.get(item.category) ?? 0) + 1))
     return map
   }, [state.wardrobe])
+
+  const favouritesCount = useMemo(
+    () => state.wardrobe.filter((item) => item.favourite).length,
+    [state.wardrobe],
+  )
+
+  const toggleFavourite = (item: WardrobeItem) => {
+    updateItem({ ...item, favourite: !item.favourite })
+  }
 
   const openAdd = () => {
     setEditingItem(null)
@@ -207,6 +236,14 @@ export function WardrobePage() {
               >
                 All
               </FilterChip>
+              <FilterChip
+                active={favouritesOnly}
+                leading={<Star size={14} fill={favouritesOnly ? 'currentColor' : 'none'} />}
+                count={favouritesCount}
+                onClick={() => setFavouritesOnly((current) => !current)}
+              >
+                Favourites
+              </FilterChip>
               {WARDROBE_CATEGORIES.map((category) => (
                 <FilterChip
                   key={category}
@@ -237,7 +274,13 @@ export function WardrobePage() {
 
           <div className="wardrobe-results-head">
             <h2>
-              {filter === 'All' ? 'All pieces' : filter}
+              {favouritesOnly
+                ? filter === 'All'
+                  ? 'Favourites'
+                  : `${filter} favourites`
+                : filter === 'All'
+                  ? 'All pieces'
+                  : filter}
               <span>{filtered.length} {filtered.length === 1 ? 'piece' : 'pieces'}</span>
             </h2>
             <label className="wardrobe-sort-note">
@@ -255,7 +298,12 @@ export function WardrobePage() {
           {filtered.length > 0 ? (
             <section className="wardrobe-grid">
               {filtered.map((item) => (
-                <WardrobeCard key={item.id} item={item} onOpen={() => openEdit(item)} />
+                <WardrobeCard
+                  key={item.id}
+                  item={item}
+                  onOpen={() => openEdit(item)}
+                  onToggleFavourite={() => toggleFavourite(item)}
+                />
               ))}
               <button type="button" className="wardrobe-add-card" onClick={openAdd}>
                 <span className="wardrobe-add-icon">
@@ -267,17 +315,46 @@ export function WardrobePage() {
             </section>
           ) : (
             <EmptyState
-              icon={search ? <Search size={34} strokeWidth={1.2} /> : <Shirt size={34} strokeWidth={1.2} />}
-              title={search ? 'No pieces match that search' : `No ${filter.toLowerCase()} yet`}
+              icon={
+                search ? (
+                  <Search size={34} strokeWidth={1.2} />
+                ) : favouritesOnly ? (
+                  <Star size={34} strokeWidth={1.2} />
+                ) : (
+                  <Shirt size={34} strokeWidth={1.2} />
+                )
+              }
+              title={
+                search
+                  ? 'No pieces match that search'
+                  : favouritesOnly
+                    ? filter === 'All'
+                      ? 'No favourites yet'
+                      : `No favourite ${filter.toLowerCase()}`
+                    : `No ${filter.toLowerCase()} yet`
+              }
               copy={
                 search
                   ? 'Try a different name, colour or style — or clear the search to see everything.'
-                  : 'Add a photo and a few details, and this category will come to life.'
+                  : favouritesOnly
+                    ? 'Tap the star on the pieces you reach for most, and they will collect here.'
+                    : 'Add a photo and a few details, and this category will come to life.'
               }
               action={
                 search ? (
                   <button type="button" className="button button-quiet" onClick={() => setSearch('')}>
                     Clear search
+                  </button>
+                ) : favouritesOnly ? (
+                  <button
+                    type="button"
+                    className="button button-quiet"
+                    onClick={() => {
+                      setFavouritesOnly(false)
+                      setFilter('All')
+                    }}
+                  >
+                    Show all pieces
                   </button>
                 ) : (
                   <button type="button" className="button button-primary" onClick={openAdd}>

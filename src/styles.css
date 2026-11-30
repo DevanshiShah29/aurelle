@@ -7706,3 +7706,85 @@ input[type='range'] {
     white-space: normal;
   }
 }
+
+/* ---------- Step 2: favourites ---------- */
+
+.favourite-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted-light);
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.favourite-toggle:hover {
+  background: var(--rose-soft);
+  color: var(--rose-deep);
+}
+
+.favourite-toggle.is-on {
+  color: var(--gold-ink);
+}
+
+.favourite-toggle.is-on:hover {
+  background: rgba(195, 162, 80, 0.14);
+  color: var(--gold-ink);
+}
+
+.selection-item-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.selection-item-title-row h3 {
+  flex: 1;
+  min-width: 0;
+}
+
+.selection-item-title-row .favourite-toggle {
+  width: 28px;
+  height: 28px;
+  margin: -4px -5px 0 0;
+}
+
+.wardrobe-foot-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wardrobe-foot-right .season-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wardrobe-favourite {
+  margin: -4px -6px -4px 0;
+}
+
+@media (max-width: 560px) {
+  /* The star sits beside the season; drop the warmth word to keep both
+     legible on a two-column phone card. The dots still carry the level. */
+  .warmth-mini-label {
+    display: none;
+  }
+
+  .wardrobe-favourite {
+    width: 36px;
+    height: 36px;
+    margin: -8px -6px -8px 0;
+  }
+
+  .selection-item-title-row .favourite-toggle {
+    width: 32px;
+    height: 32px;
+  }
+}

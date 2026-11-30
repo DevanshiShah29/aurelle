@@ -17,6 +17,7 @@ import {
   Shirt,
   SlidersHorizontal,
   Sparkles,
+  Star,
   Wind,
   X,
 } from 'lucide-react'
@@ -69,6 +70,7 @@ interface PickerState {
   search: string
   season: SeasonFilter | null
   warmth: WarmthBand | null
+  favouritesOnly: boolean
   filtersOpen: boolean
 }
 
@@ -76,6 +78,7 @@ const EMPTY_PICKER: PickerState = {
   search: '',
   season: null,
   warmth: null,
+  favouritesOnly: false,
   filtersOpen: false,
 }
 
@@ -167,12 +170,14 @@ function ItemSelectionCard({
   primary,
   secondary,
   onSelect,
+  onToggleFavourite,
 }: {
   item: WardrobeItem
   day: TripDay
   primary: boolean
   secondary: boolean
   onSelect: (role: 'primary' | 'secondary') => void
+  onToggleFavourite: () => void
 }) {
   const meta = CATEGORY_META[item.category]
   const reason = suggestionReason(item, day)
@@ -199,7 +204,19 @@ function ItemSelectionCard({
       </div>
       <div className="selection-item-body">
         <div className="selection-item-title">
-          <h3>{item.name}</h3>
+          <div className="selection-item-title-row">
+            <h3>{item.name}</h3>
+            <button
+              type="button"
+              className={cn('favourite-toggle', item.favourite && 'is-on')}
+              aria-pressed={Boolean(item.favourite)}
+              aria-label={item.favourite ? 'Remove from favourites' : 'Add to favourites'}
+              title={item.favourite ? 'Remove from favourites' : 'Add to favourites'}
+              onClick={onToggleFavourite}
+            >
+              <Star size={15} fill={item.favourite ? 'currentColor' : 'none'} />
+            </button>
+          </div>
           <span className="selection-item-meta">
             <i style={{ background: getColourHex(item.color, meta.color) }} />
             {item.color || 'Colour not set'} · {item.style || 'Personal'}
@@ -234,7 +251,7 @@ function ItemSelectionCard({
 
 export function DayPlannerPage() {
   const { dayId } = useParams()
-  const { state, activeTrip, setSelection, clearSelection, notify } = useWardrobe()
+  const { state, activeTrip, setSelection, clearSelection, updateItem, notify } = useWardrobe()
   const [editDayOpen, setEditDayOpen] = useState(false)
   const [addItemOpen, setAddItemOpen] = useState(false)
   const [addCategory, setAddCategory] = useState<WardrobeItem['category']>('Tops')
@@ -255,11 +272,14 @@ export function DayPlannerPage() {
   const query = activePicker.search.trim()
   const searching = query.length > 0
   const activeFilterCount =
-    (activePicker.season ? 1 : 0) + (activePicker.warmth ? 1 : 0)
+    (activePicker.season ? 1 : 0) +
+    (activePicker.warmth ? 1 : 0) +
+    (activePicker.favouritesOnly ? 1 : 0)
   const filtering = searching || activeFilterCount > 0
   const filterLabels = [
     activePicker.season,
     activePicker.warmth ? WARMTH_BAND_LABELS[activePicker.warmth] : null,
+    activePicker.favouritesOnly ? 'Favourites' : null,
   ].filter(Boolean)
 
   const updatePicker = <K extends keyof PickerState>(key: K, value: PickerState[K]) => {
@@ -322,6 +342,7 @@ export function DayPlannerPage() {
                   query,
                   season: activePicker.season,
                   warmth: activePicker.warmth,
+                  favouritesOnly: activePicker.favouritesOnly,
                 }),
             )
           : items
@@ -384,12 +405,21 @@ export function DayPlannerPage() {
   }
 
   const clearFilters = () => {
-    setPicker((current) => ({ ...current, season: null, warmth: null }))
+    setPicker((current) => ({
+      ...current,
+      season: null,
+      warmth: null,
+      favouritesOnly: false,
+    }))
   }
 
   const clearAll = () => {
     setPicker((current) => ({ ...EMPTY_PICKER, filtersOpen: current.filtersOpen }))
     searchInput.current?.focus()
+  }
+
+  const toggleFavourite = (item: WardrobeItem) => {
+    updateItem({ ...item, favourite: !item.favourite })
   }
 
   const openAdd = (category: WardrobeItem['category'] = 'Tops') => {
@@ -722,6 +752,26 @@ export function DayPlannerPage() {
                       </FilterChip>
                     </div>
                   </div>
+
+                  <div className="selection-filter-group" role="group" aria-label="Favourites">
+                    <span className="selection-filter-label">Show</span>
+                    <div className="selection-filter-chips">
+                      <FilterChip
+                        active={activePicker.favouritesOnly}
+                        leading={
+                          <Star
+                            size={13}
+                            fill={activePicker.favouritesOnly ? 'currentColor' : 'none'}
+                          />
+                        }
+                        onClick={() =>
+                          updatePicker('favouritesOnly', !activePicker.favouritesOnly)
+                        }
+                      >
+                        Favourites only
+                      </FilterChip>
+                    </div>
+                  </div>
                 </div>
 
                 {activeFilterCount > 0 && (
@@ -860,6 +910,7 @@ export function DayPlannerPage() {
                                 onSelect={(role) => {
                                   setSelection(day.id, block.key, role, item.id)
                                 }}
+                                onToggleFavourite={() => toggleFavourite(item)}
                               />
                             ))}
                             {!filtering && items.length < 4 && (

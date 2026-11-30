@@ -53,6 +53,7 @@ export interface WardrobeFilters {
   query?: string
   season?: SeasonFilter | null
   warmth?: WarmthBand | null
+  favouritesOnly?: boolean
 }
 
 export function matchesSeason(item: WardrobeItem, season?: SeasonFilter | null) {
@@ -74,6 +75,7 @@ export function matchesWardrobeFilters(item: WardrobeItem, filters: WardrobeFilt
   return (
     matchesSeason(item, filters.season) &&
     matchesWarmth(item, filters.warmth) &&
+    (!filters.favouritesOnly || Boolean(item.favourite)) &&
     matchesWardrobeQuery(item, filters.query ?? '')
   )
 }
