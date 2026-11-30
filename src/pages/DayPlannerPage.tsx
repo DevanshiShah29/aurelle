@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,9 +13,11 @@ import {
   Navigation,
   Pencil,
   Plus,
+  Search,
   Shirt,
   Sparkles,
   Wind,
+  X,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { DailyStylist } from '../components/DailyStylist'
@@ -29,6 +31,7 @@ import { CATEGORY_META, SELECTION_SECTIONS, WARDROBE_CATEGORIES } from '../data/
 import { ROUTE_TRIP_ID } from '../data/route'
 import { selectionCount } from '../lib/outfit'
 import { useScrollFade } from '../lib/useScrollFade'
+import { matchesWardrobeQuery } from '../lib/wardrobeFilter'
 import {
   averageTemperature,
   cn,
@@ -215,10 +218,34 @@ export function DayPlannerPage() {
   const [addItemOpen, setAddItemOpen] = useState(false)
   const [addCategory, setAddCategory] = useState<WardrobeItem['category']>('Tops')
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
+  const [search, setSearch] = useState('')
+  const [searchDayId, setSearchDayId] = useState(dayId)
+  const searchInput = useRef<HTMLInputElement>(null)
   const categoryJump = useScrollFade<HTMLDivElement>()
+
+  // Search belongs to one day. Reset it when the planner moves to another day
+  // without waiting for an effect, so the new day never flashes stale results.
+  if (searchDayId !== dayId) {
+    setSearchDayId(dayId)
+    setSearch('')
+  }
+  const searchValue = searchDayId === dayId ? search : ''
+  const query = searchValue.trim()
+  const searching = query.length > 0
 
   const day = activeTrip?.days.find((entry) => entry.id === dayId) ?? null
   const daySelections = day ? state.selections[day.id] : undefined
+
+  const selectedIds = useMemo(() => {
+    const ids = new Set<string>()
+    if (!daySelections) return ids
+    Object.values(daySelections).forEach((selection) => {
+      if (!selection) return
+      if (selection.primary) ids.add(selection.primary)
+      if (selection.secondary) ids.add(selection.secondary)
+    })
+    return ids
+  }, [daySelections])
 
   const looks = useMemo(() => {
     if (!day) return null
@@ -248,12 +275,19 @@ export function DayPlannerPage() {
 
   const visibleSections = SELECTION_SECTIONS.map((section) => {
     const visibleBlocks = section.blocks
-      .map((block) => ({
-        block,
-        items: state.wardrobe
+      .map((block) => {
+        const items = state.wardrobe
           .filter((item) => item.category === block.category)
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-      }))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        // Selections always bypass the query: a piece that is already chosen
+        // must stay visible so it can be removed.
+        const visibleItems = searching
+          ? items.filter(
+              (item) => selectedIds.has(item.id) || matchesWardrobeQuery(item, query),
+            )
+          : items
+        return { block, items: visibleItems }
+      })
       .filter((entry) => entry.items.length > 0)
 
     const selectedPrimary = section.blocks.reduce(
@@ -267,6 +301,12 @@ export function DayPlannerPage() {
 
     return { section, visibleBlocks, selectedPrimary, selectedSecondary }
   }).filter((entry) => entry.visibleBlocks.length > 0)
+
+  const displayedCount = visibleSections.reduce(
+    (total, entry) =>
+      total + entry.visibleBlocks.reduce((sum, block) => sum + block.items.length, 0),
+    0,
+  )
 
   const missingCategories = WARDROBE_CATEGORIES.filter(
     (category) => !state.wardrobe.some((item) => item.category === category),
@@ -286,7 +326,7 @@ export function DayPlannerPage() {
   }
 
   const jumpToSection = (key: string) => {
-    if (collapsedSections.has(key)) {
+    if (!searching && collapsedSections.has(key)) {
       setCollapsedSections((prev) => {
         const next = new Set(prev)
         next.delete(key)
@@ -297,6 +337,11 @@ export function DayPlannerPage() {
       return
     }
     scrollToId(`pick-${key}`)
+  }
+
+  const clearSearch = () => {
+    setSearch('')
+    searchInput.current?.focus()
   }
 
   const openAdd = (category: WardrobeItem['category'] = 'Tops') => {
@@ -473,22 +518,24 @@ export function DayPlannerPage() {
 
       <div className="planner-toolbar" id="choose-pieces">
         <div className="planner-toolbar-inner">
-          <div ref={categoryJump.ref} className={cn('category-jump', categoryJump.className)}>
-            <span className="category-jump-label">Jump to</span>
-            {visibleSections.map(({ section }) => {
-              const Icon = SECTION_ICONS[section.key]
-              return (
-                <button
-                  type="button"
-                  key={section.key}
-                  onClick={() => jumpToSection(section.key)}
-                >
-                  <Icon size={13} />
-                  {section.label}
-                </button>
-              )
-            })}
-          </div>
+          {visibleSections.length > 0 && (
+            <div ref={categoryJump.ref} className={cn('category-jump', categoryJump.className)}>
+              <span className="category-jump-label">Jump to</span>
+              {visibleSections.map(({ section }) => {
+                const Icon = SECTION_ICONS[section.key]
+                return (
+                  <button
+                    type="button"
+                    key={section.key}
+                    onClick={() => jumpToSection(section.key)}
+                  >
+                    <Icon size={13} />
+                    {section.label}
+                  </button>
+                )
+              })}
+            </div>
+          )}
           <div className="toolbar-look-counts">
             <span><i className="dot-primary" />Primary {primaryCount}</span>
             <span><i className="dot-backup" />Backup {secondaryCount}</span>
@@ -511,6 +558,38 @@ export function DayPlannerPage() {
           </p>
         </div>
 
+        {state.wardrobe.length > 0 && (
+          <div className="selection-search-row">
+            <label className="search-field selection-search">
+              <Search size={16} />
+              <span className="visually-hidden">Search your wardrobe</span>
+              <input
+                ref={searchInput}
+                type="text"
+                value={searchValue}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search your wardrobe — try ‘black midi’ or ‘SK3’"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              {searchValue && (
+                <button type="button" onClick={clearSearch} aria-label="Clear search">
+                  <X size={14} />
+                </button>
+              )}
+            </label>
+            {searching && (
+              <p className="selection-search-summary" role="status" aria-live="polite">
+                Showing {displayedCount} of {state.wardrobe.length}{' '}
+                {state.wardrobe.length === 1 ? 'piece' : 'pieces'}
+                <button type="button" className="selection-search-clear" onClick={clearSearch}>
+                  Clear
+                </button>
+              </p>
+            )}
+          </div>
+        )}
+
         {state.wardrobe.length === 0 ? (
           <EmptyState
             icon={<Shirt size={36} strokeWidth={1.2} />}
@@ -524,13 +603,27 @@ export function DayPlannerPage() {
               </button>
             }
           />
+        ) : searching && visibleSections.length === 0 ? (
+          <EmptyState
+            icon={<Search size={34} strokeWidth={1.2} />}
+            title="No pieces match that search"
+            copy="Try a different name, colour, style or ID — or clear the search to see everything again."
+            action={
+              <button type="button" className="button button-quiet" onClick={clearSearch}>
+                Clear search
+              </button>
+            }
+          />
         ) : (
           <div className="selection-sections">
             {visibleSections.map(({ section, visibleBlocks, selectedPrimary, selectedSecondary }) => {
               const SectionIcon = SECTION_ICONS[section.key]
               const totalSelected = selectedPrimary + selectedSecondary
-              const showBlockTitles = visibleBlocks.length > 1
-              const isCollapsed = collapsedSections.has(section.key)
+              // Search can narrow a two-block section (Tops + knitwear) to one
+              // block; keep that block's label so the result is not misread.
+              const showBlockTitles =
+                visibleBlocks.length > 1 || (searching && section.blocks.length > 1)
+              const isCollapsed = !searching && collapsedSections.has(section.key)
               return (
                 <section
                   key={section.key}
@@ -557,6 +650,8 @@ export function DayPlannerPage() {
                       type="button"
                       className={cn('selection-section-toggle', isCollapsed && 'is-collapsed')}
                       aria-expanded={!isCollapsed}
+                      disabled={searching}
+                      title={searching ? 'Clear the search to collapse sections' : undefined}
                       onClick={() => toggleSection(section.key)}
                     >
                       <ChevronDown size={17} />
@@ -611,7 +706,7 @@ export function DayPlannerPage() {
                                 }}
                               />
                             ))}
-                            {items.length < 4 && (
+                            {!searching && items.length < 4 && (
                               <button
                                 type="button"
                                 className="selection-add-tile"
