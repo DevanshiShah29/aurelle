@@ -326,6 +326,7 @@ This amendment is folded into Phase 2; it does not add a phase.
 | 5 | `ca0cf77` | Mobile More sheet |
 | 6 | `fd5c2c6` | Outfits rename, explicit short labels |
 | 7 | `7773ed6` | Sheet anchors on tablets; final polish |
+| 7b | `dcd299c` | Sticky sub-nav made fully opaque for legibility |
 
 ### Regression checks (2026-11-30)
 
@@ -341,4 +342,4 @@ This amendment is folded into Phase 2; it does not add a phase.
 - The More sheet is a flat list (journey, plan a trip, style profile) and is bottom-anchored at ≤820 px.
 - Reduced motion is covered by the existing global `prefers-reduced-motion` rule.
 
-**Caveat for final review:** the automated browser viewport was 656 px, so the >1024 px desktop composition was verified by DOM inspection and CSS review, not visually. A desktop pass is the first item for the review.
+**Visual review pack:** full-resolution captures at 1440 px (desktop) and 390 px (mobile) are in `docs/review/step-1/index.html`. These are local review artifacts and are gitignored. The desktop pass is the approval gate.
