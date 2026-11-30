@@ -1,6 +1,6 @@
 # Aurelle — UX Enhancement Roadmap
 
-> Status: **Step 1 approved and closed. Step 2 approved and closed. Step 2b approved, implemented and signed off 2026-11-30. Day Planner experience review approved as the basis for Step 3. Step 3 scope drafted 2026-11-30; awaiting approval. B-01–B-03 unscheduled. Steps 3–6 not started.**
+> Status: **Step 1 approved and closed. Step 2 approved and closed. Step 2b approved, implemented and signed off 2026-11-30. Day Planner experience review approved as the basis for Step 3. Step 3 scope approved 2026-11-30 with refinements to whole-look apply and clear-look undo; implementation not started. B-01–B-03 unscheduled. Steps 4–6 not started.**
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -37,7 +37,7 @@ In practice, that principle becomes these guardrails:
 
 **Step 2 — Day planner.** Local search and filters inside the picker, plus favourites. Keep the manual picker as the default; filters are a disclosure above the grid, not a permanent toolbar. Per-slot reroll is scoped separately in `docs/step-2b-reroll.md`. Scope: `docs/step-2-day-planner.md`.
 
-**Step 3 — Day Planner hierarchy & unified outfit workspace.** Make the current look the centre of the page, merge choosing and refining into one workspace, and turn the stylist into an assistant with explicit current-vs-suggested previews. Group the review findings into four experience changes rather than eleven isolated fixes. Scope: `docs/step-3-day-planner-workflow.md`.
+**Step 3 — Day Planner hierarchy & unified outfit workspace.** Make the current look the centre of the page, merge choosing and refining into one workspace, and turn the stylist into an assistant with explicit current-vs-suggested previews. Group the review findings into four experience changes rather than eleven isolated fixes. Scope approved 2026-11-30: `docs/step-3-day-planner-workflow.md`.
 
 **Step 4 — Wardrobe.** Batch upload with a queue and per-item progress; multi-select behind an explicit "Manage" mode; bulk category/season/warmth edits. The default grid stays single-purpose and uncluttered.
 
@@ -65,7 +65,7 @@ Every step follows the same gate:
 4. **Review and approve the plan.**
 5. Implement in small, independently testable changes.
 
-**No implementation begins until the scope for that step is reviewed and approved.** Steps 1, 2 and 2b are complete. The Day Planner experience review is approved as the basis for Step 3, and the Step 3 scope is drafted and awaiting approval. No Step 3 code has started.
+**No implementation begins until the scope for that step is reviewed and approved.** Steps 1, 2 and 2b are complete. The Day Planner review and Step 3 scope are approved; implementation may begin in the approved phase order. Steps 4–6 have not started.
 
 ---
 
@@ -92,7 +92,8 @@ Every step follows the same gate:
 | 2026-11-30 | Step 2b signed off and closed. | Slot-level isolation and undo survive navigation; focus returns after both dismissal and undo; rapid interactions produce no unintended writes; empty states explain why alternatives are unavailable; mobile actions stay usable without compromising the editorial layout. B-01–B-03 remain unscheduled. |
 | 2026-11-30 | Feature work pauses for a Day Planner experience review. | Search, filters, favourites and slot swapping are all in place. Review the whole Day Planner for remaining friction before defining Step 3. The 515.78 kB bundle advisory (B-03) is not a trigger for unrelated optimisation work. |
 | 2026-11-30 | Whole Day Planner experience review completed. | `docs/day-planner-experience-review.md` records 11 findings with evidence and severity. The highest-priority themes are the buried current look, ambiguous recommended-vs-current scoring, the separated picker and look workspaces, and the one-up tablet picker. Review only: no Step 3 scope and no source changes. Approved as the basis for Step 3 the same day. |
-| 2026-11-30 | Day Planner review approved as the basis for Step 3. | The user's current look is the source of truth; the stylist is an assistant, not a competing authority. Step 3 is re-scoped around the Day Planner hierarchy and a unified outfit-building workflow. The scope proposes moving Wardrobe, Trip utilities and Polish to Steps 4–6. The 11 findings are grouped into four experience changes; no code until the scope is approved. |
+| 2026-11-30 | Day Planner review approved as the basis for Step 3. | The user's current look is the source of truth; the stylist is an assistant, not a competing authority. Step 3 is re-scoped around the Day Planner hierarchy and a unified outfit-building workflow. The scope proposed moving Wardrobe, Trip utilities and Polish to Steps 4–6. The 11 findings are grouped into four experience changes; no code until the scope was approved. |
+| 2026-11-30 | Step 3 scope approved with two refinements. | All eight decisions resolved. Whole-look apply must show changed slots, retained pieces, current vs suggested score and better/worse; lower-scoring suggestions remain selectable and declining changes nothing. Clear-look undo precedence: slot swap, then clear invalidates it, then any other selection change invalidates clear-look undo; restore exactly the cleared look; one undo at a time. Product direction approved; technical details remain subject to build/review gates. No source changes made. |
 
 ---
 
@@ -124,6 +125,6 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Review `docs/step-3-day-planner-workflow.md` and resolve the decisions in §14. The scope groups the review findings into four experience changes: look-first hierarchy, one outfit-building workspace, stylist-as-assistant, and responsive density. It also proposes moving Wardrobe, Trip utilities and Polish to Steps 4–6.
+Begin Step 3 implementation in the approved phase order, starting with Phase 1 — look-first hierarchy. The approved scope is `docs/step-3-day-planner-workflow.md`; the review evidence is `docs/day-planner-experience-review.md`.
 
-Do not begin Step 3 implementation until the scope and its acceptance criteria are approved. B-01, B-02 and B-03 stay unscheduled; the 515.78 kB bundle advisory is recorded for a future deliberate optimisation pass, not a reason to start one now.
+No source changes were made during the documentation and approval pass. B-01, B-02 and B-03 stay unscheduled; the 515.78 kB bundle advisory is recorded for a future deliberate optimisation pass, not a reason to start one now.

@@ -1,8 +1,8 @@
 # Step 3 — Day Planner Hierarchy & Unified Outfit Workspace
 
-> Status: **DRAFT FOR REVIEW. No implementation until this scope is approved.**
+> Status: **APPROVED 2026-11-30 for Step 3 planning and implementation scope. Product direction approved; individual technical implementation details remain subject to the normal build and review gates. Implementation has not started.**
 > Parent roadmap: `docs/ux-roadmap.md` · Evidence: `docs/day-planner-experience-review.md`
-> Baseline: Step 2b signed off at `eb7319c`; review committed at `e40c7e4`.
+> Baseline: Step 2b signed off at `eb7319c`; review committed at `e40c7e4`; scope committed at `2532e38`.
 
 ---
 
@@ -18,7 +18,7 @@ This step changes the information hierarchy, the relationship between the curren
 
 ## 2. Guiding principle
 
-> **The user’s current look is the source of truth. The stylist is an assistant, not a competing authority.**
+> **The user’s current look is the source of truth. The stylist is an assistant, not a competing authority. It can recommend, explain and assist, but it never takes control.**
 
 In practice:
 
@@ -189,16 +189,26 @@ Day context — secondary
 
 - The stylist remains deterministic and on-device.
 - Suggestions are compared against the current selections, not presented as an alternative universe.
-- The suggestion preview lists changed slots and the score before/after.
+- The suggestion preview must clearly show:
+  - which slots will change;
+  - which existing pieces will be retained;
+  - the current score versus the suggested score;
+  - whether the suggestion is better or worse.
+- The user must explicitly confirm a whole-look apply. A lower-scoring suggestion remains selectable; declining it leaves the current look untouched.
+- The diff is the user’s basis for consent. Applying a whole look must not silently erase manual choices.
 - If the current look is empty, the stylist may offer “Start with this look”.
-- If the current look scores higher, the assistant says so and does not offer a whole-look replacement.
 - Applying a suggestion is undoable and does not clear the slot-swap undo without a clear reason.
 
 ### Clearing a look
 
 - Clearing primary or backup is destructive and must be recoverable.
 - One-step undo is preferred over a modal, with a confirmation or quieter control if the action remains prominent.
-- Clear-look undo and slot-swap undo must have a single, understandable precedence rule.
+- Clear-look undo and slot-swap undo follow one precedence rule:
+  1. A slot swap creates slot-swap undo.
+  2. Clearing a look invalidates slot-swap undo and creates clear-look undo.
+  3. Any other selection change invalidates clear-look undo.
+  4. Undo restores exactly the cleared look, without overwriting subsequent changes.
+  5. Only one undo operation is available at a time.
 
 ### Search and filters
 
@@ -262,7 +272,7 @@ No new dependencies. No route, storage, seed or preference change is expected.
 
 ## 11. Implementation phases
 
-Each phase is independently testable and committed separately. No phase starts until this document is approved.
+Each phase is independently testable and committed separately. The scope is approved; implementation begins with Phase 1 after the final scope consistency check.
 
 1. **Look-first hierarchy.** Reorder the page, compact the day header, move map/hints below or into disclosure, make the current look the first content section. No new interaction model yet.
 2. **Unified workspace.** Bring the picker into the look workspace, add the compact current-look rail, keep search/filter/jump reachable, move swap to the look level, fix picker density including 768 px.
@@ -281,28 +291,36 @@ Each phase is independently testable and committed separately. No phase starts u
 - Hints/map/places do not sit between the header and the current look.
 - The primary styling action is visually stronger than “Edit day details”.
 - Route metadata is not repeated in the hero and map aside.
+- The current look remains the visual source of truth even when a stylist suggestion exists.
+- No duplicate full outfit boards appear anywhere on the page.
 
 **Unified workspace**
 
 - Search, filters, favourites and a “View look” action are reachable from any depth in the picker.
+- Search, filters, favourites and slot swapping remain accessible without leaving the outfit-building workspace.
 - The current look’s role, score and piece count stay visible while choosing pieces.
+- The compact current-look rail stays synchronized after a slot swap, whole-look apply, clear and undo.
 - “Swap a piece” is reachable without scrolling through the full collage.
 - Selected non-matches in search are explained and excluded from the match count.
 - The picker shows at least two cards per row at 768 px.
+- At 768 px, two columns do not create cramped cards or horizontal overflow. If needed, gaps and card content are adjusted before forcing the grid.
 - The page has no horizontal overflow at 390, 768, 1000 or 1440 px.
 
 **Stylist trust**
 
 - A stylist suggestion never changes selections without an explicit preview/accept action.
-- The preview shows the changed slots and the current/suggested score.
+- The preview shows which slots will change, which existing pieces will be retained, and the current/suggested score.
+- The preview states whether the suggestion is better or worse.
+- A lower-scoring suggestion remains selectable; declining it leaves the current look untouched.
+- The diff is the user’s basis for consent; a whole-look apply does not silently erase manual choices.
 - If the current look scores at or above the recommendation, a whole-look replacement is not offered as a one-tap action.
 - Applying a suggestion is undoable; the current look remains recoverable.
 - The stylist does not auto-apply on load, day change or reload.
 
 **Protection and access**
 
-- Clearing a look offers a one-step undo or confirmation.
-- Clear-look and slot-swap undo have a clear precedence rule.
+- Clearing a look offers a one-step undo plus a quieter or confirmed destructive action.
+- Undo precedence is: slot swap creates slot-swap undo; clearing a look invalidates it and creates clear-look undo; any other selection change invalidates clear-look undo; undo restores exactly the cleared look without overwriting later changes; only one undo is available at a time.
 - Favourite, filter and role controls meet 44 px touch targets.
 - Keyboard focus, live-region announcements and the Step 2b swap behaviour remain intact.
 
@@ -326,35 +344,62 @@ Each phase is independently testable and committed separately. No phase starts u
 
 ---
 
-## 14. Decisions for review
+## 14. Decisions resolved
 
-| # | Decision | Recommendation |
-| --- | --- | --- |
-| 1 | Confirm the new Step 3 order | Day Planner workflow becomes Step 3; Wardrobe, Trip utilities and Polish move to Steps 4–6. |
-| 2 | Page order | Current look first; map/hints/places below the outfit workspace or in a mobile disclosure. |
-| 3 | Mobile look presentation | Compact two-up summary; expand one full look at a time rather than stacking both full collages. |
-| 4 | Workspace shape | Look-first single surface with a compact current-look rail; no desktop two-pane or new tab. |
-| 5 | Stylist placement | Suggestion layer inside the look workspace; no separate competing outfit board. |
-| 6 | Whole-look apply | Explicit preview/diff and confirmation; per-slot swap remains the default refinement path. |
-| 7 | Clear-look protection | One-step undo plus a quieter/confirmed destructive control. |
-| 8 | Tablet density | At least two cards per row at 768; three at 1000; four at 1440 where space allows. |
+Approved 2026-11-30 for Step 3 planning and implementation scope. The product direction is approved; individual technical implementation details remain subject to the normal build and review gates.
+
+| # | Decision | Verdict | Resolution |
+| --- | --- | --- | --- |
+| 1 | Step order | **Approve** | Day Planner becomes Step 3; Wardrobe, Trip utilities and Polish move to Steps 4–6. |
+| 2 | Page order | **Approve** | The current look immediately follows the day header. |
+| 3 | Mobile presentation | **Approve** | Compact primary/backup summaries; expand one full look at a time. |
+| 4 | Workspace | **Approve** | One continuous surface; no tabs or desktop split-pane. |
+| 5 | Stylist placement | **Approve** | Suggestions live inside the workspace. |
+| 6 | Whole-look apply | **Approve with refinement** | Explicit preview, diff and confirmation. The preview shows changed slots, retained pieces, current vs suggested score and whether the suggestion is better or worse. A lower-scoring suggestion remains selectable; declining leaves the current look untouched. |
+| 7 | Clear-look protection | **Approve with refinement** | One-step undo and a quieter destructive action. The precedence is defined below. |
+| 8 | Tablet density | **Approve** | Two, three and four columns at the proposed widths, subject to minimum card width. At 768 px, two columns must not create cramped cards or horizontal overflow; adjust gaps and card content before forcing the grid. |
+
+### 14.1 Whole-look apply refinement
+
+The preview must clearly communicate:
+
+- which slots will change;
+- which existing pieces will be retained;
+- the current score versus the suggested score;
+- whether the suggestion is better or worse.
+
+The user must explicitly confirm. A lower-scoring suggestion must remain selectable, and declining it must leave the current look untouched. Applying a whole look must not silently erase manual choices; the diff is the user’s basis for consent.
+
+### 14.2 Clear-look undo precedence
+
+1. A slot swap creates slot-swap undo.
+2. Clearing a look invalidates slot-swap undo and creates clear-look undo.
+3. Any other selection change invalidates clear-look undo.
+4. Undo restores exactly the cleared look, without overwriting subsequent changes.
+5. Only one undo operation is available at a time.
+
+This avoids competing undo states and ambiguous restoration.
 
 ---
 
 ## 15. Approval checklist
 
-- [ ] Objective and principle in sections 1–2 agreed.
-- [ ] Scope in section 4 agreed, including the Step 4–6 renumbering.
-- [ ] Grouped changes E1–E4 and their priority agreed.
-- [ ] Target page structure in section 6 agreed or amended.
-- [ ] Current-vs-suggested decision model in section 7 agreed.
-- [ ] Responsive targets in section 8 agreed.
-- [ ] Affected components and dependencies in section 9 agreed.
-- [ ] Regression risks in section 10 accepted or mitigated.
-- [ ] Phase order in section 11 agreed.
-- [ ] Acceptance criteria in section 12 agreed.
-- [ ] Open decisions in section 14 resolved.
+- [x] Objective and principle in sections 1–2 agreed.
+- [x] Scope in section 4 agreed, including the Step 4–6 renumbering.
+- [x] Grouped changes E1–E4 and their priority agreed.
+- [x] Target page structure in section 6 agreed or amended.
+- [x] Current-vs-suggested decision model in section 7 agreed.
+- [x] Responsive targets in section 8 agreed.
+- [x] Affected components and dependencies in section 9 agreed.
+- [x] Regression risks in section 10 accepted or mitigated.
+- [x] Phase order in section 11 agreed.
+- [x] Acceptance criteria in section 12 agreed, including the five additional criteria.
+- [x] Decisions in section 14 resolved with the refinements to 6 and 7.
 
-Approved on: ________ · Approved by: ________
+Approved on: 2026-11-30 · Approved by: Product owner
 
-No code begins until this checklist is complete.
+**Approval verdict: Approved for Step 3 planning and implementation scope.**
+
+The product direction is approved. Individual technical implementation details remain subject to the normal build and review gates. The final scope consistency check is recorded below.
+
+**Final scope consistency check:** complete (2026-11-30). No source changes were made during approval. Implementation may begin in the phase order in §11.
