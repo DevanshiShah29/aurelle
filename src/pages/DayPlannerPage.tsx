@@ -30,7 +30,7 @@ import { RouteMap } from '../components/RouteMap'
 import { EmptyState, FilterChip, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
 import { CATEGORY_META, SELECTION_SECTIONS, WARDROBE_CATEGORIES } from '../data/categories'
-import { ROUTE_TRIP_ID } from '../data/route'
+import { ROUTE_TRIP_ID, scenesForDay } from '../data/route'
 import { selectionCount } from '../lib/outfit'
 import { useScrollFade } from '../lib/useScrollFade'
 import {
@@ -51,6 +51,7 @@ import {
 } from '../lib/utils'
 import type {
   SelectionCategory,
+  SelectionRole,
   SelectionSectionMeta,
   TripDay,
   WardrobeItem,
@@ -260,15 +261,24 @@ export function DayPlannerPage() {
   const [pickerDayId, setPickerDayId] = useState(dayId)
   const [picker, setPicker] = useState<PickerState>(EMPTY_PICKER)
   const [announcedResult, setAnnouncedResult] = useState<string | null>(null)
+  const [rerollDayId, setRerollDayId] = useState(dayId)
+  const [rerollTarget, setRerollTarget] = useState<{
+    role: SelectionRole
+    category: SelectionCategory
+  } | null>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const categoryJump = useScrollFade<HTMLDivElement>()
 
-  // Picker state belongs to one day. Reset it when the planner moves to
-  // another day without waiting for an effect, so the new day never flashes
-  // stale results or filters.
+  // Picker and reroll state belong to one day. Reset both when the planner
+  // moves to another day without waiting for an effect, so the new day never
+  // flashes stale results, filters or an open swap tray.
   if (pickerDayId !== dayId) {
     setPickerDayId(dayId)
     setPicker(EMPTY_PICKER)
+  }
+  if (rerollDayId !== dayId) {
+    setRerollDayId(dayId)
+    setRerollTarget(null)
   }
   const activePicker = pickerDayId === dayId ? picker : EMPTY_PICKER
   const query = normalizeWardrobeQuery(activePicker.search)
@@ -306,6 +316,12 @@ export function DayPlannerPage() {
     if (!day) return null
     return buildBothLooks(day, daySelections, state.wardrobe, state.preferences)
   }, [day, daySelections, state.wardrobe, state.preferences])
+
+  const rerollScenes = useMemo(
+    () =>
+      activeTrip?.id === ROUTE_TRIP_ID && day ? scenesForDay(day.dayNumber) : [],
+    [activeTrip?.id, day?.dayNumber],
+  )
 
   const primaryCount = selectionCount(daySelections, 'primary')
   const secondaryCount = selectionCount(daySelections, 'secondary')
@@ -437,6 +453,14 @@ export function DayPlannerPage() {
   const toggleFavourite = (item: WardrobeItem) => {
     updateItem({ ...item, favourite: !item.favourite })
   }
+
+  const openReroll = (role: SelectionRole, category: SelectionCategory) => {
+    setRerollTarget((current) =>
+      current?.role === role && current.category === category ? null : { role, category },
+    )
+  }
+
+  const closeReroll = () => setRerollTarget(null)
 
   const openAdd = (category: WardrobeItem['category'] = 'Tops') => {
     setAddCategory(category)
@@ -605,8 +629,34 @@ export function DayPlannerPage() {
         </div>
 
         <div className="look-board">
-          <OutfitLookCard look={looks.primary} day={day} onJumpToSelections={scrollToSelections} />
-          <OutfitLookCard look={looks.secondary} day={day} onJumpToSelections={scrollToSelections} />
+          <OutfitLookCard
+            look={looks.primary}
+            day={day}
+            onJumpToSelections={scrollToSelections}
+            reroll={{
+              openCategory: rerollTarget?.role === 'primary' ? rerollTarget.category : null,
+              wardrobe: state.wardrobe,
+              selections: daySelections ?? {},
+              preferences: state.preferences,
+              scenes: rerollScenes,
+              onOpen: (category) => openReroll('primary', category),
+              onClose: closeReroll,
+            }}
+          />
+          <OutfitLookCard
+            look={looks.secondary}
+            day={day}
+            onJumpToSelections={scrollToSelections}
+            reroll={{
+              openCategory: rerollTarget?.role === 'secondary' ? rerollTarget.category : null,
+              wardrobe: state.wardrobe,
+              selections: daySelections ?? {},
+              preferences: state.preferences,
+              scenes: rerollScenes,
+              onOpen: (category) => openReroll('secondary', category),
+              onClose: closeReroll,
+            }}
+          />
         </div>
       </section>
 

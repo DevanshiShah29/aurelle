@@ -1,17 +1,29 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Cloud,
   CloudRain,
   CloudSnow,
   CloudSun,
   Layers3,
+  RefreshCw,
   Shirt,
   Sun,
   Umbrella,
 } from 'lucide-react'
 import { CATEGORY_META, SELECTION_CATEGORY_ORDER } from '../data/categories'
 import { buildLook } from '../lib/outfit'
+import { recommendSlotAlternative, SLOT_LABELS } from '../lib/stylist'
 import { cn, weatherLabel } from '../lib/utils'
-import type { DaySelections, OutfitEvaluation, OutfitLook, SelectionRole, TripDay, WardrobeItem } from '../types'
+import type {
+  DayScene,
+  DaySelections,
+  OutfitEvaluation,
+  OutfitLook,
+  SelectionCategory,
+  SelectionRole,
+  TripDay,
+  WardrobeItem,
+} from '../types'
 import { Photo, StatusDot } from './ui'
 
 export function WeatherIcon({
@@ -163,16 +175,28 @@ const METRIC_ENTRIES: Array<{ key: keyof OutfitEvaluation['metrics']; label: str
   { key: 'style', label: 'Style' },
 ]
 
+export interface SlotRerollConfig {
+  openCategory: SelectionCategory | null
+  wardrobe: WardrobeItem[]
+  selections: DaySelections
+  preferences: string[]
+  scenes: DayScene[]
+  onOpen: (category: SelectionCategory) => void
+  onClose: () => void
+}
+
 export function OutfitLookCard({
   look,
   day,
   onJumpToSelections,
   compact = false,
+  reroll,
 }: {
   look: OutfitLook
   day: TripDay
   onJumpToSelections?: () => void
   compact?: boolean
+  reroll?: SlotRerollConfig
 }) {
   const evaluation = look.evaluation
   const isPrimary = look.role === 'primary'
@@ -229,6 +253,10 @@ export function OutfitLookCard({
         </button>
       )}
 
+      {reroll && look.pieces.length > 0 && (
+        <SlotReroll look={look} day={day} config={reroll} />
+      )}
+
       {look.pieces.length > 0 && (
         <>
           <div className="look-summary-row">
@@ -278,6 +306,267 @@ export function OutfitLookCard({
         </div>
       )}
     </article>
+  )
+}
+
+function SlotReroll({
+  look,
+  day,
+  config,
+}: {
+  look: OutfitLook
+  day: TripDay
+  config: SlotRerollConfig
+}) {
+  const triggerRefs = useRef(new Map<SelectionCategory, HTMLButtonElement>())
+  const activeCategory = config.openCategory
+
+  const close = () => {
+    const category = activeCategory
+    config.onClose()
+    if (!category) return
+    window.requestAnimationFrame(() => {
+      triggerRefs.current.get(category)?.focus()
+    })
+  }
+
+  return (
+    <div className="look-swap">
+      <div className="look-swap-row">
+        <span className="look-swap-label">Swap a piece</span>
+        <div
+          className="look-swap-slots"
+          role="group"
+          aria-label={`Swap a piece in the ${look.role === 'primary' ? 'primary' : 'backup'} look`}
+        >
+          {look.pieces.map((piece) => {
+            const active = activeCategory === piece.category
+            return (
+              <button
+                key={piece.category}
+                type="button"
+                ref={(node) => {
+                  if (node) triggerRefs.current.set(piece.category, node)
+                }}
+                className={cn('look-swap-button', active && 'is-active')}
+                aria-expanded={active}
+                aria-controls={active ? `slot-reroll-${look.role}` : undefined}
+                aria-label={`Swap the ${SLOT_LABELS[piece.category].toLowerCase()}, ${piece.item.name} (${piece.item.id})`}
+                onClick={() => (active ? close() : config.onOpen(piece.category))}
+              >
+                <RefreshCw size={12} />
+                {SLOT_LABELS[piece.category]}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {activeCategory && (
+        <SlotRerollTray
+          key={`${look.role}-${activeCategory}`}
+          category={activeCategory}
+          role={look.role}
+          day={day}
+          wardrobe={config.wardrobe}
+          selections={config.selections}
+          preferences={config.preferences}
+          scenes={config.scenes}
+          onClose={close}
+        />
+      )}
+    </div>
+  )
+}
+
+function SlotRerollTray({
+  category,
+  role,
+  day,
+  wardrobe,
+  selections,
+  preferences,
+  scenes,
+  onClose,
+}: {
+  category: SelectionCategory
+  role: SelectionRole
+  day: TripDay
+  wardrobe: WardrobeItem[]
+  selections: DaySelections
+  preferences: string[]
+  scenes: DayScene[]
+  onClose: () => void
+}) {
+  const result = useMemo(
+    () =>
+      recommendSlotAlternative({
+        day,
+        wardrobe,
+        preferences,
+        role,
+        category,
+        selections,
+        scenes,
+      }),
+    [day, wardrobe, preferences, role, category, selections, scenes],
+  )
+
+  const [index, setIndex] = useState(0)
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    panelRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (document.querySelector('.modal-backdrop')) return
+      event.preventDefault()
+      onClose()
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [onClose])
+
+  const alternatives = result?.alternatives ?? []
+  const safeIndex = Math.min(index, Math.max(0, alternatives.length - 1))
+  const preview = alternatives[safeIndex]
+  const current = result?.currentItem ?? null
+  const slotLabel = SLOT_LABELS[category]
+  const lowerSlot = slotLabel.toLowerCase()
+  const atEnd = alternatives.length === 0 || safeIndex >= alternatives.length - 1
+  const currentScore = result?.currentScore ?? 0
+  const delta = preview ? Math.round((preview.score - currentScore) * 10) / 10 : 0
+  const deltaText =
+    delta > 0
+      ? `+${delta.toFixed(1)} higher`
+      : delta < 0
+        ? `−${Math.abs(delta).toFixed(1)} lower`
+        : 'no change'
+  const primaryId = selections[category]?.primary
+  const hasOther = wardrobe.some(
+    (item) =>
+      item.category === current?.category &&
+      item.id !== current?.id &&
+      !(role === 'secondary' && item.id === primaryId),
+  )
+  const emptyCopy = hasOther
+    ? `No other ${lowerSlot} to try.`
+    : role === 'secondary' && primaryId && primaryId !== current?.id
+      ? `Every other ${lowerSlot} is already in your primary look, so this backup stays as it is.`
+      : `This is the only ${lowerSlot} in your wardrobe.`
+
+  return (
+    <div
+      className="look-swap-tray"
+      id={`slot-reroll-${role}`}
+      role="region"
+      aria-labelledby={`slot-reroll-title-${role}`}
+      tabIndex={-1}
+      ref={panelRef}
+    >
+      <div className="look-swap-tray-head">
+        <div>
+          <p className="eyebrow">Swap the {lowerSlot}</p>
+          <h3 id={`slot-reroll-title-${role}`}>
+            {preview ? `A different ${lowerSlot}` : `No other ${lowerSlot}`}
+          </h3>
+        </div>
+        {preview && (
+          <span className="look-swap-count" role="status" aria-live="polite" aria-atomic="true">
+            Option {safeIndex + 1} of {alternatives.length}
+          </span>
+        )}
+      </div>
+
+      {preview ? (
+        <>
+          <div className="look-swap-compare">
+            <div className="look-swap-piece is-current" title={current?.name}>
+              <div className="look-swap-photo">
+                {current ? (
+                  <Photo
+                    src={current.image}
+                    alt={current.name}
+                    fallback={<Shirt size={22} />}
+                  />
+                ) : (
+                  <Shirt size={22} />
+                )}
+              </div>
+              <div className="look-swap-piece-copy">
+                <span className="look-swap-kicker">Now</span>
+                <strong>{current?.name ?? 'Current piece unavailable'}</strong>
+                <small>{current ? `${current.id} · ${slotLabel}` : 'Unavailable'}</small>
+              </div>
+            </div>
+
+            <span className="look-swap-arrow" aria-hidden="true">
+              →
+            </span>
+
+            <div className="look-swap-piece is-suggested" title={preview.item.name}>
+              <div className="look-swap-photo">
+                <Photo
+                  src={preview.item.image}
+                  alt={preview.item.name}
+                  fallback={<Shirt size={22} />}
+                />
+              </div>
+              <div className="look-swap-piece-copy">
+                <span className="look-swap-kicker">Try</span>
+                <strong>{preview.item.name}</strong>
+                <small>{preview.item.id} · {slotLabel}</small>
+              </div>
+            </div>
+          </div>
+
+          <p className="look-swap-reason">{preview.reason}</p>
+
+          <p className="look-swap-score">
+            Look fit <strong>{currentScore.toFixed(1)}</strong>
+            <span aria-hidden="true"> → </span>
+            <span className="visually-hidden"> to </span>
+            <strong>{preview.score.toFixed(1)}</strong>
+            <span
+              className={cn(
+                'look-swap-delta',
+                delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : 'is-even',
+              )}
+            >
+              {deltaText}
+            </span>
+          </p>
+
+          <div className="look-swap-actions">
+            <button
+              type="button"
+              className="button button-quiet button-small"
+              onClick={() => setIndex(safeIndex + 1)}
+              disabled={atEnd}
+            >
+              Try another
+            </button>
+            <button type="button" className="button button-quiet button-small" onClick={onClose}>
+              Keep current
+            </button>
+          </div>
+
+          {atEnd && <p className="look-swap-note">That’s every option for this slot.</p>}
+          <p className="look-swap-note">Preview only — your current look stays exactly as it is.</p>
+        </>
+      ) : (
+        <div className="look-swap-empty">
+          <RefreshCw size={18} />
+          <p>{emptyCopy}</p>
+          <button type="button" className="button button-quiet button-small" onClick={onClose}>
+            Keep current
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 
