@@ -1,6 +1,6 @@
 # Aurelle — UX Enhancement Roadmap
 
-> Status: **Step 1 approved and refined. Step 2 approved and closed. Step 2b approved; Phases 1–2 implemented, Phases 3–4 pending. B-01–B-03 unscheduled. Steps 3–5 not started.**
+> Status: **Step 1 approved and refined. Step 2 approved and closed. Step 2b approved; Phases 1–3 implemented, Phase 4 pending. B-01–B-03 unscheduled. Steps 3–5 not started.**
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -62,7 +62,7 @@ Every step follows the same gate:
 4. **Review and approve the plan.**
 5. Implement in small, independently testable changes.
 
-**No implementation begins until the scope for that step is reviewed and approved.** Step 1 and Step 2 are complete. Step 2b is approved; the helper and read-only tray are committed, and the accept/undo and regression phases remain.
+**No implementation begins until the scope for that step is reviewed and approved.** Step 1 and Step 2 are complete. Step 2b is approved; the helper, read-only tray and accept/undo path are committed, and the final regression phase remains.
 
 ---
 
@@ -84,6 +84,7 @@ Every step follows the same gate:
 | 2026-11-30 | Step 2 approved and closed. | Picker search, season/warmth/favourites filters and favourite stars are signed off. B-01–B-03 remain unscheduled. Per-slot reroll is a separate Step 2b scope: change only the chosen slot, preserve every other piece, and never silently discard a manual choice. No reroll code until that scope is approved. |
 | 2026-11-30 | Step 2b approved; helper phase implemented. | All seven recommendations approved, with explicit candidate-integrity, read-only-preview, safe-undo, score-transparency and failure-handling constraints. `0c7c86e` adds the pure ranking and validation helpers; phases 2–4 remain. |
 | 2026-11-30 | Step 2b read-only tray implemented. | `946d446` adds the “Swap a piece” row and preview tray. Opening and Try another are read-only; Escape, Keep current and day changes dismiss without writing; no-alternative slots show a quiet empty state. `9fbabf2` closes it if the slot or selections change. `setSelection` remains absent until Phase 3. |
+| 2026-11-30 | Step 2b accept and one-level undo implemented. | `8ea23c1` wires Use this piece to revalidated `setSelection` for exactly one category + role. Accepting shows a toast and a single undo; undo restores only the previous piece while the slot still holds the replacement, and is cleared by another slot change, the target slot, a day change or a whole-look stylist apply. A lower-scoring 8.5 alternative was accepted over 8.6, confirming score is guidance. No persistence change. Phase 4 remains. |
 
 ---
 
@@ -113,4 +114,4 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Step 2b Phase 2 is committed. Review the read-only tray, then proceed to Phase 3 (accept + one-level undo) when approved. B-01–B-03 stay unscheduled. Do not begin Step 3 until Step 2b is signed off or explicitly skipped.
+Step 2b Phase 3 is committed. Review accept + one-level undo, then run Phase 4 (cross-page regression, keyboard-only pass, mobile/tablet screenshots and final bundle check). B-01–B-03 stay unscheduled. Do not begin Step 3 until Step 2b is signed off or explicitly skipped.

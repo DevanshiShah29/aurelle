@@ -1,6 +1,6 @@
 # Step 2b — Per-Slot Reroll
 
-> Status: **APPROVED 2026-11-30. Phases 1 (helper) and 2 (read-only tray) implemented.** Phases 3–4 remain pending review.
+> Status: **APPROVED 2026-11-30. Phases 1 (helper), 2 (read-only tray) and 3 (accept + one-level undo) implemented.** Phase 4 remains pending review.
 > Parent roadmap: `docs/ux-roadmap.md`. Baseline: Step 2 approved (`ea21f1f`).
 
 ---
@@ -271,7 +271,7 @@ Each phase is independently testable and committed separately.
 
 1. **Helper only.** Add `recommendSlotAlternative` and reusable slot reasons, plus `validateSlotAlternative`. Verify with seeded data; no UI change. **Implemented (`0c7c86e`).**
 2. **Read-only tray.** Add the “Swap a piece” row and preview tray, including current/suggested comparison, reasons, score delta, Try another and Keep current. No selection writes. **Implemented (`946d446`).**
-3. **Accept and undo.** Wire Use to `setSelection`, add the toast and the one-level undo with its validity rules. Add keyboard and focus handling.
+3. **Accept and undo.** Wire Use to `setSelection`, add the toast and the one-level undo with its validity rules. Add keyboard and focus handling. **Implemented (`8ea23c1`).**
 4. **Regression and polish.** Primary/backup isolation, manual-choice preservation, day reset, mobile layout, screenshots, build and bundle check.
 
 No implementation begins until this scope is approved.
@@ -349,7 +349,7 @@ Approval also made five constraints explicit: candidate integrity, no silent mut
 - [x] Constraints in section 4.8 agreed.
 - [x] Confirmed that phases are implemented and reviewed separately, with no schema or persistence change.
 
-Approved 2026-11-30. Phases 1 and 2 are implemented; phases 3–4 remain pending review.
+Approved 2026-11-30. Phases 1–3 are implemented; phase 4 remains pending review.
 
 ---
 
@@ -362,6 +362,7 @@ Approved 2026-11-30. Phases 1 and 2 are implemented; phases 3–4 remain pending
 | 1 | `0c7c86e` | `recommendSlotAlternative`, `validateSlotAlternative`, exported slot labels and slot reasons |
 | 2 | `946d446` | “Swap a piece” row, read-only preview tray, Try another, Keep current, focus/Escape, quiet empty state |
 | 2b | `9fbabf2` | Close the tray if its slot disappears or any selection changes |
+| 3 | `8ea23c1` | Accept via validated `setSelection`, acceptance toast, one-level undo, undo invalidation on slot/day/whole-look changes |
 
 ### Phase 1 verification (2026-11-30)
 
@@ -386,3 +387,18 @@ Approved 2026-11-30. Phases 1 and 2 are implemented; phases 3–4 remain pending
 - **Responsive.** 1440 px shows the comparison side by side; 390 px stacks it. The row and tray stay above the bottom navigation.
 - Main JS moved from 504.92 kB (gzip 150.52 kB) to 511.81 kB (gzip 152.41 kB), about +6.9 kB for this phase. B-03 remains unscheduled.
 - The actual swap-isolation acceptance test remains a Phase 3 gate because Phase 2 has no write path.
+
+### Phase 3 verification (2026-11-30)
+
+Approved gates: target-only mutation, acceptance-time validation, one-level undo, undo invalidation, score refresh, no persistence change, and an explicit lower-scoring acceptance.
+
+- `npm run build` (`tsc --noEmit` + Vite) passed. Main JS moved from 511.81 kB (gzip 152.41 kB) to 515.70 kB (gzip 153.67 kB), about +3.9 kB raw / +1.3 kB gzip. No console errors during the browser pass.
+- **Target-only mutation.** Applied the Day 1 primary stylist look (T7/K1/P8/O6/SH4/A1, score 8.6), then accepted the top swap T7 → T2. IndexedDB before/after differed only at `tops.primary`; the other five primary slots were ID-identical and no backup slot existed or was created. A second accept on the primary bottom changed only `bottoms.primary`.
+- **Backup isolation.** Saved the backup look (T1/K2/P11/O4/SH1/A12), then accepted a backup top swap T1 → T2. Only `tops.secondary` changed: all six primary IDs and the other five backup IDs stayed identical. The suggested top was not T7, the primary’s top; the primary card showed no undo.
+- **Acceptance-time validation.** `validateSlotAlternative` is called against the live selections immediately before `setSelection`. The helper-level pass asserted `ok`, `slot-changed`, `no-change`, `duplicates-primary` and `candidate-unavailable`. A failed check performs no write and returns copy that the tray renders in a `role="alert"` message.
+- **Undo.** Undoing the primary top restored T7 only; the other slots stayed put, the score returned from 9.1 to 8.6, the summary refreshed, and the undo row disappeared. The backup undo likewise restored only the backup top.
+- **Undo invalidation.** A manual pick in another slot cleared the undo immediately; the accepted piece in the target slot stayed in place. Manually changing the accepted target slot cleared it; a day change (Day 1 → Day 2 → Day 1) cleared it; a whole-look stylist apply cleared it. Undo is also hidden if the previous piece is deleted or moves to another category.
+- **Lower score is allowed.** The primary bottom tray showed Black Cargo Pants at 8.6 → 8.5 (0.1 lower). Accepting it changed only `bottoms.primary` (P8 → P3), set the card score to 8.5, and offered undo. The score informed the choice; it did not block it.
+- **Score refresh.** After each accept and undo the score ring, summary and metric grid came from the rebuilt look; no preview score or tray content was left on screen. The accepted browser score matched `evaluateOutfit` for the same selections in the helper pass.
+- **Persistence.** The swap paths call `setSelection` only; `applyLook` is untouched for slot swaps. No schema, storage, seed, wardrobe or preference change was made.
+- The one-level rule is exercised by replacing the single undo record on a later accept. Phase 4 still owns the cross-page regression sweep, keyboard-only run, mobile/tablet screenshots and final bundle check.
