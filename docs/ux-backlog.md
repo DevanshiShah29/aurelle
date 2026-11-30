@@ -25,11 +25,11 @@
 
 ### B-03 — Main JS chunk crosses Vite’s 500 kB advisory
 
-- **Status:** open, unscheduled, tracked.
-- **Context:** the main app chunk grew from 496.96 kB (gzip 148.41 kB) at `32afc99` before Step 2 to 504.92 kB (gzip 150.52 kB) at `ca62313` for the picker, filters and favourites (+1.6%). The Step 2b read-only swap tray (`946d446`) brings it to 511.81 kB (gzip 152.41 kB), another +6.9 kB. Total growth is about 15 kB minified (3%) across Step 2 and 2b.
+- **Status:** open, unscheduled, tracked. Step 2b sign-off did not promote it.
+- **Context:** the main app chunk grew from 496.96 kB (gzip 148.41 kB) at `32afc99` before Step 2 to 504.92 kB (gzip 150.52 kB) at `ca62313` for the picker, filters and favourites (+1.6%). The Step 2b read-only swap tray (`946d446`) brought it to 511.81 kB (gzip 152.41 kB), another +6.9 kB. The Phase 4 polish finished at 515.78 kB (gzip 153.69 kB). Total growth is about 19 kB minified across Step 2 and 2b.
 - **Impact:** a build advisory, not a failure. The background-removal WASM remains the dominant asset; first paint is unaffected by the few kilobytes.
 - **Options:** split the day planner and wardrobe routes, or raise the warning limit when a deliberate code-splitting pass is scheduled.
-- **Not a Step 2 blocker.**
+- **Not a Step 2 or Step 2b blocker.** The advisory alone is not a reason to start optimisation work; leave it for a planned pass.
 
 ## Resolved
 

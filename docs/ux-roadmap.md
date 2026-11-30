@@ -1,6 +1,6 @@
 # Aurelle — UX Enhancement Roadmap
 
-> Status: **Step 1 approved and refined. Step 2 approved and closed. Step 2b implemented through Phase 4; final sign-off pending. B-01–B-03 unscheduled. Steps 3–5 not started.**
+> Status: **Step 1 approved and closed. Step 2 approved and closed. Step 2b approved, implemented and signed off 2026-11-30. Whole Day Planner experience review completed 2026-11-30; awaiting approval before Step 3 scoping. B-01–B-03 unscheduled. Steps 3–5 not started.**
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -36,7 +36,7 @@ In practice, that principle becomes these guardrails:
 
 **Step 2 — Day planner.** Local search and filters inside the picker, plus favourites. Keep the manual picker as the default; filters are a disclosure above the grid, not a permanent toolbar. Per-slot reroll is scoped separately in `docs/step-2b-reroll.md`. Scope: `docs/step-2-day-planner.md`.
 
-**Step 3 — Wardrobe.** Batch upload with a queue and per-item progress; multi-select behind an explicit "Manage" mode; bulk category/season/warmth edits. The default grid stays single-purpose and uncluttered.
+**Step 3 — Wardrobe.** Batch upload with a queue and per-item progress; multi-select behind an explicit "Manage" mode; bulk category/season/warmth edits. The default grid stays single-purpose and uncluttered. Scope is defined only after the Day Planner experience review.
 
 **Step 4 — Trip utilities.** A packing list generated from the trip's selections, worn/packed checkboxes, repeat-wear awareness, copy-day, and print/export. Surface these as trip-level views, not as new top-level tabs.
 
@@ -62,7 +62,7 @@ Every step follows the same gate:
 4. **Review and approve the plan.**
 5. Implement in small, independently testable changes.
 
-**No implementation begins until the scope for that step is reviewed and approved.** Step 1 and Step 2 are complete. Step 2b is approved and implemented through its final regression/polish phase, pending sign-off.
+**No implementation begins until the scope for that step is reviewed and approved.** Steps 1, 2 and 2b are complete. The Day Planner experience review is complete and awaiting approval; Step 3 is neither scoped nor started.
 
 ---
 
@@ -85,7 +85,10 @@ Every step follows the same gate:
 | 2026-11-30 | Step 2b approved; helper phase implemented. | All seven recommendations approved, with explicit candidate-integrity, read-only-preview, safe-undo, score-transparency and failure-handling constraints. `0c7c86e` adds the pure ranking and validation helpers; phases 2–4 remain. |
 | 2026-11-30 | Step 2b read-only tray implemented. | `946d446` adds the “Swap a piece” row and preview tray. Opening and Try another are read-only; Escape, Keep current and day changes dismiss without writing; no-alternative slots show a quiet empty state. `9fbabf2` closes it if the slot or selections change. `setSelection` remains absent until Phase 3. |
 | 2026-11-30 | Step 2b accept and one-level undo implemented. | `8ea23c1` wires Use this piece to revalidated `setSelection` for exactly one category + role. Accepting shows a toast and a single undo; undo restores only the previous piece while the slot still holds the replacement, and is cleared by another slot change, the target slot, a day change or a whole-look stylist apply. A lower-scoring 8.5 alternative was accepted over 8.6, confirming score is guidance. No persistence change. Phase 4 remains. |
-| 2026-11-30 | Step 2b regression and polish complete. | `b8e1e43` returns focus to the slot after undo and stacks the mobile actions so Use this piece is full-width above Try another / Keep current. Cross-page, keyboard, state, empty, stale, rapid-interaction and 390/768/1440 checks passed with no console errors. Bundle 515.78 kB (gzip 153.69 kB); B-03 stays tracked. Final Step 2b sign-off remains. |
+| 2026-11-30 | Step 2b regression and polish complete. | `b8e1e43` returns focus to the slot after undo and stacks the mobile actions so Use this piece is full-width above Try another / Keep current. Cross-page, keyboard, state, empty, stale, rapid-interaction and 390/768/1440 checks passed with no console errors. Bundle 515.78 kB (gzip 153.69 kB); B-03 stays tracked. |
+| 2026-11-30 | Step 2b signed off and closed. | Slot-level isolation and undo survive navigation; focus returns after both dismissal and undo; rapid interactions produce no unintended writes; empty states explain why alternatives are unavailable; mobile actions stay usable without compromising the editorial layout. B-01–B-03 remain unscheduled. |
+| 2026-11-30 | Feature work pauses for a Day Planner experience review. | Search, filters, favourites and slot swapping are all in place. Review the whole Day Planner for remaining friction before defining Step 3. The 515.78 kB bundle advisory (B-03) is not a trigger for unrelated optimisation work. |
+| 2026-11-30 | Whole Day Planner experience review completed. | `docs/day-planner-experience-review.md` records 11 findings with evidence and severity. The highest-priority themes are the buried current look, ambiguous recommended-vs-current scoring, the separated picker and look workspaces, and the one-up tablet picker. Review only: no Step 3 scope and no source changes. Awaiting approval. |
 
 ---
 
@@ -115,4 +118,6 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Step 2b Phases 1–4 are committed. Review the final regression pack at `docs/review/step-2b/index.html` and sign off Step 2b. B-01–B-03 stay unscheduled. Do not begin Step 3 until Step 2b is signed off or explicitly skipped.
+Review `docs/day-planner-experience-review.md` and agree which findings should shape Step 3. The review is intentionally not an implementation plan; it records observations, evidence, severity and recommendations only.
+
+Do not begin Step 3 scoping or implementation until the review is approved. B-01, B-02 and B-03 stay unscheduled; the 515.78 kB bundle advisory is recorded for a future deliberate optimisation pass, not a reason to start one now.

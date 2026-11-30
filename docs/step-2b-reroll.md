@@ -1,6 +1,6 @@
 # Step 2b — Per-Slot Reroll
 
-> Status: **APPROVED 2026-11-30. Phases 1–4 implemented; final Step 2b sign-off pending.** Helper, read-only tray, accept + one-level undo, and the regression/polish pass are complete.
+> Status: **APPROVED 2026-11-30. Phases 1–4 implemented and signed off 2026-11-30. Step 2b closed.** Helper, read-only tray, accept + one-level undo, and the regression/polish pass are complete.
 > Parent roadmap: `docs/ux-roadmap.md`. Baseline: Step 2 approved (`ea21f1f`).
 
 ---
@@ -272,7 +272,7 @@ Each phase is independently testable and committed separately.
 1. **Helper only.** Add `recommendSlotAlternative` and reusable slot reasons, plus `validateSlotAlternative`. Verify with seeded data; no UI change. **Implemented (`0c7c86e`).**
 2. **Read-only tray.** Add the “Swap a piece” row and preview tray, including current/suggested comparison, reasons, score delta, Try another and Keep current. No selection writes. **Implemented (`946d446`).**
 3. **Accept and undo.** Wire Use to `setSelection`, add the toast and the one-level undo with its validity rules. Add keyboard and focus handling. **Implemented (`8ea23c1`).**
-4. **Regression and polish.** Primary/backup isolation, manual-choice preservation, day reset, mobile layout, screenshots, build and bundle check. **Implemented (`b8e1e43`).**
+4. **Regression and polish.** Primary/backup isolation, manual-choice preservation, day reset, mobile layout, screenshots, build and bundle check. **Implemented and signed off (`b8e1e43`).**
 
 No implementation begins until this scope is approved.
 
@@ -349,7 +349,7 @@ Approval also made five constraints explicit: candidate integrity, no silent mut
 - [x] Constraints in section 4.8 agreed.
 - [x] Confirmed that phases are implemented and reviewed separately, with no schema or persistence change.
 
-Approved 2026-11-30. Phases 1–4 are implemented; final Step 2b sign-off remains.
+Approved 2026-11-30. Phases 1–4 are implemented and signed off. Step 2b is closed.
 
 ---
 
@@ -414,3 +414,15 @@ Approved gates: target-only mutation, acceptance-time validation, one-level undo
 - **Stale and rapid interactions.** Selecting a different piece in the target slot while its tray was open closed the tray immediately and kept the newer piece. Eight rapid Try another presses changed no selection. Four rapid accept/undo cycles ended on the original selection with no tray, no undo and no console errors.
 - **Responsive.** Measured in the running app at 390 × 844, 768 × 730 and 1440 × 900. No horizontal overflow at any width; the tray stayed clear of the bottom navigation when in view; long names wrapped in the collage and ellipsised in the tray without widening cards. At 390 px, Use this piece now takes a full-width row and Try another / Keep current share the next row.
 - **Scope.** Phase 4 changed only `src/components/OutfitBits.tsx` and `src/styles.css`. No schema, storage, seed, wardrobe, preference or scoring changes. Review captures are local under `docs/review/step-2b/` (`reroll-final-390/768/1440.png`, `reroll-undo-390.png`).
+
+### Final sign-off (2026-11-30)
+
+Step 2b is closed. The final review confirmed the checks that matter most:
+
+- Slot-level isolation and one-level undo survive navigation between days and pages.
+- Keyboard focus returns to the slot after both dismissal and undo.
+- Rapid Try another and accept/undo interactions produce no unintended writes.
+- Empty states explain why no alternative is available: the only piece in the wardrobe, or every other piece already used by the primary look.
+- Mobile actions stay usable at 390 px without compromising the editorial layout.
+
+No code, schema or persistence changed at sign-off. The 515.78 kB (gzip 153.69 kB) bundle advisory remains B-03 and stays unscheduled; closing Step 2b did not trigger optimisation work.
