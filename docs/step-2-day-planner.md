@@ -1,6 +1,6 @@
 # Step 2 — Day Planner: Picker Search, Filters & Favourites
 
-> Status: **APPROVED 2026-11-30. Search, filters and favourites implemented.** Polish pass remains; per-slot reroll is deferred to Step 2b.
+> Status: **FINAL QA PASSED 2026-11-30 — ready for sign-off.** Search, filters and favourites implemented; per-slot reroll deferred to Step 2b.
 > Parent roadmap: `docs/ux-roadmap.md`. Baseline: Step 1 approved (`5c652b3`).
 
 ---
@@ -225,6 +225,7 @@ Approved 2026-11-30. Implementation proceeds phase by phase with a build and reg
 | 2 | `cf72051` | Filter disclosure, season and warmth groups, active count and summary, clear-all, jump-rail integration |
 | 3 | `e825b5a` | Optional favourite flag, picker and wardrobe stars, Favourites-only picker filter, wardrobe Favourites chip, shared search matcher |
 | 3b | `798785b` | Active filter summary announced as a polite live region |
+| 4 | `ca62313` | QA fixes: punctuation-safe search, debounced result announcements, two-line picker titles on phones |
 
 ### Phase 1 regression checks (2026-11-30)
 
@@ -260,4 +261,20 @@ Approved 2026-11-30. Implementation proceeds phase by phase with a build and reg
 - A favourite survives an edit-save through `ItemFormModal`, a full page reload, and navigation between the picker and wardrobe.
 - New pieces have no flag; existing stored pieces read as not favourite without a schema migration.
 
-**Visual review pack:** `docs/review/step-2/index.html` (local, gitignored) contains 1440 px, 768 px and 390 px captures of search results, the filter disclosure and the wardrobe favourite treatment.
+### Final QA pass (2026-11-30, `ca62313`)
+
+**Search edge cases.** “BlAcK MiDi”, `"  black   midi  "`, “black, midi”, “black-midi”, “blac mid”, “v-neck” and “sweaters & knitwear” all match their pieces. Punctuation-only input (“!!!”) is treated as no search and leaves the full 91-piece list. “midi!” finds the four midi pieces. Match is case-insensitive, trimmed, punctuation-tolerant and partial-word friendly.
+
+**Filter interactions.** With “black midi” active, adding Winter + Warm + Favourites leaves only the selected T22 (which does not match) and keeps it removable. Changing Season to Spring while searching updates the count and summary; selecting “Any” in Warmth clears only that group (count 3 → 2). The filter-summary Clear removes every group but keeps the search. The empty-state Clear all removes both. Deselecting T22 while it does not match removes it immediately; clearing the search then restores all 91 pieces.
+
+**Expansion state.** Tops and Bottoms were collapsed manually. Searching “skirt” reopened Tops because it had a match and hid Bottoms. Clearing the search restored both to collapsed and left the other sections open. No manual state was overwritten.
+
+**Favourites.** Four and five synchronous star clicks resolved to the expected even/odd state. Toggling in the picker, navigating to the wardrobe and toggling rapidly there, then returning to the picker stayed consistent. A favourite survived an edit-save, a full reload and cross-view navigation; the final cleanup left T22 unstarred.
+
+**Accessibility.** Enter opens and closes the Filter disclosure while focus stays on the button. Space and Enter both toggle the star and update `aria-pressed` and its label. The visible count is no longer a live region; a hidden polite status announces the settled count after 600 ms, stays silent while typing, clears when filtering ends, and does not queue one message per keystroke. The filter summary announces discrete changes immediately.
+
+**Responsive titles.** With one-line titles, 90 of 91 seeded picker names truncated at 390 px and several same-section pairs collided (“Red Gingham”, “Black Leather”, “Navy Varsity”). A two-line clamp reduces this to 19 clamped names with no same-section collision; “Red Gingham Tie-Shoulder” and “Red Gingham Puff-Sleeve” remain distinguishable. Cards stay a uniform 305 px high at 390 px.
+
+**Bundle.** The main JS chunk measured 496.96 kB (gzip 148.41 kB) at `32afc99` before Step 2 and 504.92 kB (gzip 150.52 kB) at `ca62313`: about +8 kB minified (+1.6%). The advisory is tracked as B-03 and is not a blocker.
+
+**Visual review pack:** `docs/review/step-2/index.html` (local, gitignored) contains 1440 px, 768 px and 390 px captures of search results, the filter disclosure, the wardrobe favourite treatment and the two-line title context.

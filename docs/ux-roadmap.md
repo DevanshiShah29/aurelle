@@ -1,6 +1,6 @@
 # Aurelle — UX Enhancement Roadmap
 
-> Status: **Step 1 approved and refined. Step 2 approved and implemented (search, filters, favourites); polish remains and reroll is deferred to Step 2b. Steps 3–5 not started.**
+> Status: **Step 1 approved and refined. Step 2 implemented and final QA passed; awaiting sign-off. Reroll remains Step 2b. Steps 3–5 not started.**
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -80,6 +80,7 @@ Every step follows the same gate:
 | 2026-11-30 | Step 1 approved with one mobile refinement. | Sub-nav moved above the glance card at ≤1024 px (`5c652b3`). Desktop unchanged. Sidebar trip-name wrap and route-leg clipping logged in `docs/ux-backlog.md`. |
 | 2026-11-30 | Step 2 decisions approved; search implemented first. | Season + warmth + favourites, favourite in the picker title row and wardrobe footer, wardrobe Favourites chip, auto-expand only while searching, filters reset per day, selected pieces always visible. Phase 1 search committed as `6e61b17`. Per-slot reroll remains Step 2b. |
 | 2026-11-30 | Step 2 picker, filters and favourites implemented. | Season/warmth disclosure (`cf72051`) and favourites (`e825b5a`) complete the approved slice. Selected pieces bypass every filter; the jump rail follows matches; filters reset per day. Polish and the visual review pass remain; reroll is still Step 2b. |
+| 2026-11-30 | Step 2 final QA passed. | `ca62313` fixed punctuation-safe search, debounced result announcements and two-line mobile titles. Cross-view favourite, edit and reload checks passed; keyboard and live-region checks passed. Main JS grew about 8 kB (+1.6%); tracked as B-03. Ready for sign-off. |
 
 ---
 
@@ -109,4 +110,4 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Step 2's approved picker work is implemented. Complete the polish pass (keyboard, reduced motion, final responsive check), then either close Step 2 or scope per-slot reroll as Step 2b. Do not begin Step 3 until Step 2 is signed off.
+Step 2 is ready for sign-off. Once signed off, close this step and keep reroll as Step 2b. B-01–B-03 remain in the backlog. Do not begin Step 3 until Step 2 is signed off.
