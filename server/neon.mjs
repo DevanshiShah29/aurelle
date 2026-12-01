@@ -280,6 +280,10 @@ export async function getNeonStore() {
 }
 
 export async function readJsonBody(request) {
+  if (Buffer.isBuffer(request.body)) return JSON.parse(request.body.toString('utf8'))
+  if (request.body instanceof Uint8Array) {
+    return JSON.parse(Buffer.from(request.body).toString('utf8'))
+  }
   if (request.body && typeof request.body === 'object') return request.body
 
   if (typeof request.body === 'string') {
