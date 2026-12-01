@@ -49,6 +49,22 @@
 - **Guardrail:** never silently discard an unrecognised material — keep it under **Other** until it is explicitly mapped.
 - **Added:** 2026-11-30.
 
+### B-06 — Trip hero heading slightly overlaps `TripGlanceCard` at 1280 px
+
+- **Status:** open, unscheduled.
+- **Context:** at `1280×800` on `/#/trip`, the right edge of the large `"Uttarakhand"` `<h1>` in `.trip-hero` can sit slightly behind the left edge of `.trip-glance-card`.
+- **Impact:** minor visual polish at narrow desktop widths (`~1025–1340 px`).
+- **Proposal:** adjust the `.trip-hero h1` `clamp(...)` sizing or `.trip-hero` column gap/tracks at intermediate desktop widths so the title never crosses into `.trip-glance-card`.
+- **Added:** 2026-12-01.
+
+### B-07 — Wardrobe modal `Enter` submit-on-open & `.photo-replace` keyboard visibility
+
+- **Status:** open, unscheduled.
+- **Context:** pressing `Enter` on a focused `.wardrobe-photo-button` opens `ItemFormModal` and can immediately trigger form submission (`"… updated"` toast) because `autoFocus` moves focus to the item name `<input>` while the key event completes (`Space` opens without submitting). Inside the modal, `.photo-replace` is hidden at `opacity: 0` unless hovered, so keyboard-focus users on `.photo-dropzone` don't get a visible `"Replace photo"` label.
+- **Impact:** keyboard navigation and accidental no-op saves when editing wardrobe pieces.
+- **Proposal:** defer modal focus by a frame (`requestAnimationFrame`) or guard against the opening `Enter` key, and reveal `.photo-replace` on `.photo-dropzone:focus-visible` (and `:focus-within`) as well as `:hover`.
+- **Added:** 2026-12-01.
+
 ## Resolved
 
 - **Step 1 mobile sub-nav placement** — moved above the glance card at ≤1024 px while keeping the full editorial hero. The nav is reachable within the first screen; the glance card follows it. (2026-11-30)

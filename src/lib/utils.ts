@@ -1,4 +1,4 @@
-import { CATEGORY_META, ITEM_COLORS } from '../data/categories'
+import { CATEGORY_META } from '../data/categories'
 import type { Trip, WardrobeCategory, WardrobeItem } from '../types'
 
 export function cn(...classes: Array<string | false | null | undefined>) {
@@ -91,19 +91,12 @@ export function daysUntil(iso: string) {
   return Math.round((target.getTime() - today.getTime()) / 86_400_000)
 }
 
-export function getColourHex(color: string, fallback: string) {
-  const normalized = color.trim().toLowerCase()
-  if (!normalized) return fallback
-  const sorted = [...ITEM_COLORS].sort((a, b) => b.name.length - a.name.length)
-  return sorted.find((entry) => normalized.includes(entry.name.toLowerCase()))?.hex ?? fallback
-}
-
-export function itemIdPrefix(category: WardrobeCategory) {
-  return CATEGORY_META[category].prefix
+export function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 export function createItemId(category: WardrobeCategory, items: WardrobeItem[]) {
-  const prefix = itemIdPrefix(category)
+  const prefix = CATEGORY_META[category].prefix
   const matcher = new RegExp(`^${prefix}(\\d+)$`)
   const highest = items.reduce((max, item) => {
     const match = item.id.match(matcher)
@@ -124,23 +117,6 @@ export function createId(prefix = 'id') {
     return `${prefix}-${crypto.randomUUID()}`
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-}
-
-export function getInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase())
-    .join('')
-}
-
-export function titleCase(value: string) {
-  return value
-    .trim()
-    .split(/\s+/)
-    .map((word) => (word.length > 2 ? word[0].toUpperCase() + word.slice(1).toLowerCase() : word.toLowerCase()))
-    .join(' ')
 }
 
 const IMAGE_EXTENSION = /\.(?:avif|bmp|gif|heic|heif|jpe?g|png|tiff?|webp)$/i
@@ -319,40 +295,4 @@ export function averageTemperature(weather: { low: number | null; high: number |
   if (weather.low == null) return weather.high
   if (weather.high == null) return weather.low
   return (weather.low + weather.high) / 2
-}
-
-export async function fileToImageDataUrl(file: File, maxSize = 1500): Promise<string> {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Please choose an image file.')
-  }
-
-  if (file.size > 25 * 1024 * 1024) {
-    throw new Error('That image is larger than 25 MB. Please choose a smaller photo.')
-  }
-
-  const objectUrl = URL.createObjectURL(file)
-
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image()
-      img.onload = () => resolve(img)
-      img.onerror = () => reject(new Error('This photo could not be opened. Try a JPG, PNG or WebP image.'))
-      img.src = objectUrl
-    })
-
-    const scale = Math.min(1, maxSize / Math.max(image.naturalWidth, image.naturalHeight))
-    const width = Math.max(1, Math.round(image.naturalWidth * scale))
-    const height = Math.max(1, Math.round(image.naturalHeight * scale))
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const context = canvas.getContext('2d')
-
-    if (!context) throw new Error('Your browser could not process the image.')
-    context.drawImage(image, 0, 0, width, height)
-
-    return canvas.toDataURL('image/webp', 0.86)
-  } finally {
-    URL.revokeObjectURL(objectUrl)
-  }
 }

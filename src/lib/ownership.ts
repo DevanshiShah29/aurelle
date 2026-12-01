@@ -1,10 +1,5 @@
 import type { WardrobeItem, WardrobeOwnership } from '../types'
 
-export const OWNERSHIP_LABELS: Record<WardrobeOwnership, string> = {
-  owned: 'I own this',
-  wishlist: 'Wishlist',
-}
-
 /**
  * Read ownership without treating a missing field as a data error. Every piece
  * saved before ownership existed was a real wardrobe piece, so it reads as

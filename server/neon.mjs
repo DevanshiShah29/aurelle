@@ -75,6 +75,77 @@ function parseDataUrl(value) {
   }
 }
 
+const IMAGE_URL_PATTERN = /^\/api\/images\/([a-f0-9]{16,64})$/
+/** A 1x1 transparent PNG that replaces photos in old recovery snapshots. */
+export const PURGED_IMAGE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+
+/** Every uploaded-image id referenced anywhere in a saved state. */
+export function collectImageIds(value) {
+  const ids = new Set()
+
+  const visit = (node) => {
+    if (!node) return
+    if (typeof node === 'string') {
+      const match = IMAGE_URL_PATTERN.exec(node)
+      if (match) ids.add(match[1])
+      return
+    }
+    if (Array.isArray(node)) {
+      for (const entry of node) visit(entry)
+      return
+    }
+    if (typeof node === 'object') {
+      for (const entry of Object.values(node)) visit(entry)
+    }
+  }
+
+  visit(value)
+  return ids
+}
+
+/**
+ * Delete image bytes that no saved wardrobe state points at any more. Called
+ * inside the state-write transaction, so a deleted or replaced photo leaves
+ * the database immediately instead of lingering in `aurelle_images`.
+ */
+async function pruneUnreferencedImages(client) {
+  const { rows } = await client.query('SELECT data FROM aurelle_state')
+  const referenced = new Set()
+  for (const row of rows) {
+    for (const id of collectImageIds(row.data)) referenced.add(id)
+  }
+
+  const deleted =
+    referenced.size === 0
+      ? await client.query('DELETE FROM aurelle_images')
+      : await client.query('DELETE FROM aurelle_images WHERE NOT (id = ANY($1::text[]))', [
+          [...referenced],
+        ])
+
+  if (!deleted.rowCount) return
+
+  // Recovery snapshots may still point at a photo that no longer exists.
+  // Replace those references so the deleted image leaves no trace in the DB.
+  const history = await client.query('SELECT id, data FROM aurelle_state_history')
+  for (const row of history.rows) {
+    const snapshot = row.data
+    let changed = false
+    for (const item of snapshot?.wardrobe ?? []) {
+      if (typeof item?.image !== 'string') continue
+      const match = IMAGE_URL_PATTERN.exec(item.image)
+      if (!match || referenced.has(match[1])) continue
+      item.image = PURGED_IMAGE
+      changed = true
+    }
+    if (!changed) continue
+    await client.query('UPDATE aurelle_state_history SET data = $1::jsonb WHERE id = $2', [
+      JSON.stringify(snapshot),
+      row.id,
+    ])
+  }
+}
+
 export async function applySchema(pool) {
   await pool.query(SCHEMA_SQL)
 }
@@ -84,7 +155,7 @@ export function createNeonStore(pool, options = {}) {
   const historyLimit = options.historyLimit ?? HISTORY_LIMIT
   const historyIntervalMs = options.historyIntervalMs ?? HISTORY_INTERVAL_MS
 
-  async function prepareState(state) {
+  async function prepareState(state, client = pool) {
     if (!Array.isArray(state?.wardrobe)) return state
 
     const wardrobe = [...state.wardrobe]
@@ -107,7 +178,7 @@ export function createNeonStore(pool, options = {}) {
       if (!parsed) continue
 
       const id = createHash('sha256').update(parsed.bytes).digest('hex')
-      await pool.query(
+      await client.query(
         `INSERT INTO aurelle_images (id, mime, bytes, byte_size)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (id) DO NOTHING`,
@@ -152,13 +223,17 @@ export function createNeonStore(pool, options = {}) {
       }
     },
     async writeState(state) {
-      const prepared = await prepareState(state)
-      const json = JSON.stringify(prepared)
-      const bytes = Buffer.byteLength(json)
       const client = await pool.connect()
 
       try {
         await client.query('BEGIN')
+        // Serialise writers so a prune cannot race an image that a concurrent
+        // save has inserted but not yet referenced from its state row.
+        await client.query('SELECT pg_advisory_xact_lock($1::bigint)', [728198412])
+
+        const prepared = await prepareState(state, client)
+        const json = JSON.stringify(prepared)
+        const bytes = Buffer.byteLength(json)
 
         const { rows } = await client.query(
           `INSERT INTO aurelle_state (id, data, revision, updated_at)
@@ -202,6 +277,7 @@ export function createNeonStore(pool, options = {}) {
           [stateId, historyLimit],
         )
 
+        await pruneUnreferencedImages(client)
         await client.query('COMMIT')
 
         return {

@@ -336,7 +336,7 @@ export async function loadState(): Promise<AppState> {
   return initial
 }
 
-export async function saveState(state: AppState, options?: { cache?: boolean }): Promise<SaveResult> {
+async function saveState(state: AppState, options?: { cache?: boolean }): Promise<SaveResult> {
   // Save to Neon first: the server swaps inline data URLs for content-addressed
   // image URLs and returns the compact copy, which the UI can adopt immediately.
   const server = await writeServerState(state)

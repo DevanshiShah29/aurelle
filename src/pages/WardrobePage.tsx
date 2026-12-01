@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
+  ChevronDown,
   Grid2X2,
   Heart,
   Layers,
   Palette,
-  Pencil,
   Plus,
   ScanSearch,
   Search,
@@ -93,9 +93,6 @@ function WardrobeCard({
           {isWishlist(item) && <OwnershipBadge className="wardrobe-ownership-badge" />}
         </div>
       </button>
-      <button type="button" className="wardrobe-quick-edit" onClick={onOpen} aria-label={`Edit ${item.name} (${item.id})`}>
-        <Pencil size={15} />
-      </button>
       <div className="wardrobe-card-body">
         <div className="wardrobe-card-title">
           <p className="wardrobe-category">{item.category}</p>
@@ -173,14 +170,39 @@ export function WardrobePage() {
   const [formOpen, setFormOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<WardrobeItem | null>(null)
   const [materialGuideOpen, setMaterialGuideOpen] = useState(false)
+  const [openPopover, setOpenPopover] = useState<'colour' | 'material' | null>(null)
   const [colourBatch, setColourBatch] = useState<{
     running: boolean
     done: number
     total: number
   } | null>(null)
   const filterScroller = useScrollFade<HTMLDivElement>()
-  const colourScroller = useScrollFade<HTMLDivElement>()
-  const materialScroller = useScrollFade<HTMLDivElement>()
+  const controlsRef = useRef<HTMLDivElement>(null)
+  const colourTriggerRef = useRef<HTMLButtonElement>(null)
+  const materialTriggerRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!openPopover) return
+    const handlePointerDown = (event: PointerEvent) => {
+      if (controlsRef.current && !controlsRef.current.contains(event.target as Node)) {
+        setOpenPopover(null)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        const closing = openPopover
+        setOpenPopover(null)
+        if (closing === 'colour') colourTriggerRef.current?.focus()
+        if (closing === 'material') materialTriggerRef.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [openPopover])
 
   const filtered = useMemo(() => {
     const matches = state.wardrobe.filter((item) => {
@@ -363,6 +385,20 @@ export function WardrobePage() {
     setFavouritesOnly(false)
   }
 
+  const clearAllFilters = () => {
+    resetFilters()
+    setSearch('')
+    setOpenPopover(null)
+  }
+
+  const hasActiveFilters =
+    filter !== 'All' ||
+    favouritesOnly ||
+    ownershipFilter !== 'All' ||
+    colourFilter !== 'All' ||
+    materialFilter.length > 0 ||
+    search.trim() !== ''
+
   /**
    * Fill only pieces with a blank or unrecognised colour. Known colours are
    * left untouched so a deliberate choice is never overwritten by detection.
@@ -474,30 +510,8 @@ export function WardrobePage() {
         </section>
       ) : (
         <>
-          <section className="wardrobe-overview">
-            <div className="wardrobe-overview-stat">
-              <span className="stat-number">{String(state.wardrobe.length).padStart(2, '0')}</span>
-              <span className="stat-caption">Pieces saved</span>
-            </div>
-            <div className="wardrobe-overview-divider" />
-            <div className="wardrobe-overview-stat">
-              <span className="stat-number">{counts.size}</span>
-              <span className="stat-caption">Categories filled</span>
-            </div>
-            <div className="wardrobe-overview-divider" />
-            <div className="wardrobe-overview-stat stat-wide">
-              <span className="stat-caption">A wardrobe made of</span>
-              <span className="stat-note">
-                <Sparkles size={14} />
-                {ownershipCounts.wishlist > 0
-                  ? `${ownershipCounts.owned} owned · ${ownershipCounts.wishlist} on your wishlist`
-                  : 'your real favourites, nothing imagined'}
-              </span>
-            </div>
-          </section>
-
-          <div className="wardrobe-toolbar">
-            <div ref={filterScroller.ref} className={cn('filter-scroller', filterScroller.className)}>
+          <section className="wardrobe-filter-dock" aria-label="Filter and search wardrobe">
+            <div ref={filterScroller.ref} className={cn('filter-scroller wardrobe-category-rail', filterScroller.className)}>
               <FilterChip
                 active={filter === 'All'}
                 leading={<Grid2X2 size={14} />}
@@ -505,14 +519,6 @@ export function WardrobePage() {
                 onClick={() => setFilter('All')}
               >
                 All
-              </FilterChip>
-              <FilterChip
-                active={favouritesOnly}
-                leading={<Star size={14} fill={favouritesOnly ? 'currentColor' : 'none'} />}
-                count={favouritesCount}
-                onClick={() => setFavouritesOnly((current) => !current)}
-              >
-                Favourites
               </FilterChip>
               {WARDROBE_CATEGORIES.map((category) => (
                 <FilterChip
@@ -526,180 +532,409 @@ export function WardrobePage() {
                 </FilterChip>
               ))}
             </div>
-            <label className="search-field">
-              <Search size={16} />
-              <span className="visually-hidden">Search wardrobe</span>
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search your wardrobe"
-              />
-              {search && (
-                <button type="button" onClick={() => setSearch('')} aria-label="Clear search">
-                  <X size={14} />
-                </button>
-              )}
-            </label>
-          </div>
 
-          <div className="ownership-filter-bar" role="group" aria-label="Availability">
-            <span className="colour-filter-title">
-              <CheckCircle2 size={13} />
-              Availability
-            </span>
-            <div className="ownership-filter-chips">
-              <FilterChip
-                active={ownershipFilter === 'All'}
-                count={state.wardrobe.length}
-                onClick={() => setOwnershipFilter('All')}
-              >
-                All pieces
-              </FilterChip>
-              <FilterChip
-                active={ownershipFilter === 'owned'}
-                leading={<CheckCircle2 size={14} />}
-                count={ownershipCounts.owned}
-                onClick={() => setOwnershipFilter('owned')}
-              >
-                I own this
-              </FilterChip>
-              <FilterChip
-                active={ownershipFilter === 'wishlist'}
-                leading={
-                  <Heart
-                    size={14}
-                    fill={ownershipFilter === 'wishlist' ? 'currentColor' : 'none'}
-                  />
-                }
-                count={ownershipCounts.wishlist}
-                onClick={() => setOwnershipFilter('wishlist')}
-              >
-                Wishlist
-              </FilterChip>
-            </div>
-          </div>
+            <div ref={controlsRef} className="wardrobe-controls-bar">
+              <label className="search-field wardrobe-search">
+                <Search size={15} />
+                <span className="visually-hidden">Search wardrobe</span>
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search by name, ID, colour, style…"
+                />
+                {search && (
+                  <button type="button" onClick={() => setSearch('')} aria-label="Clear search">
+                    <X size={14} />
+                  </button>
+                )}
+              </label>
 
-          {availableColourGroups.length > 0 && (
-            <div className="colour-filter-bar">
-              <span className="colour-filter-title">
-                <Palette size={13} />
-                Colour
-              </span>
-              <div
-                ref={colourScroller.ref}
-                className={cn('colour-filter-scroller', colourScroller.className)}
-              >
-                <button
-                  type="button"
-                  className={cn('colour-chip', colourFilter === 'All' && 'is-active')}
-                  aria-pressed={colourFilter === 'All'}
-                  onClick={() => setColourFilter('All')}
-                >
-                  <span className="colour-chip-swatch colour-chip-swatch-all" aria-hidden="true" />
-                  <span className="colour-chip-name">All colours</span>
-                </button>
-                {availableColourGroups.map((group) => (
+              <div className="wardrobe-controls-group">
+                <div className="wardrobe-segmented" role="group" aria-label="Availability">
                   <button
-                    key={group.key}
                     type="button"
-                    className={cn('colour-chip', colourFilter === group.key && 'is-active')}
-                    aria-pressed={colourFilter === group.key}
-                    onClick={() =>
-                      setColourFilter((current) => (current === group.key ? 'All' : group.key))
-                    }
+                    className={cn('wardrobe-segment', ownershipFilter === 'All' && 'is-active')}
+                    aria-pressed={ownershipFilter === 'All'}
+                    onClick={() => setOwnershipFilter('All')}
                   >
-                    <span
-                      className={cn(
-                        'colour-chip-swatch',
-                        group.key === 'multicolour' && 'is-multi',
-                      )}
-                      style={colourGroupSwatchStyle(group)}
+                    <span>All</span>
+                    <span className="wardrobe-segment-count">{state.wardrobe.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={cn('wardrobe-segment', ownershipFilter === 'owned' && 'is-active')}
+                    aria-pressed={ownershipFilter === 'owned'}
+                    onClick={() => setOwnershipFilter('owned')}
+                  >
+                    <CheckCircle2 size={13} aria-hidden="true" />
+                    <span>Owned</span>
+                    <span className="wardrobe-segment-count">{ownershipCounts.owned}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={cn('wardrobe-segment', ownershipFilter === 'wishlist' && 'is-active')}
+                    aria-pressed={ownershipFilter === 'wishlist'}
+                    onClick={() => setOwnershipFilter('wishlist')}
+                  >
+                    <Heart
+                      size={13}
+                      fill={ownershipFilter === 'wishlist' ? 'currentColor' : 'none'}
                       aria-hidden="true"
                     />
-                    <span className="colour-chip-name">{group.label}</span>
-                    <span className="colour-chip-count">
-                      {colourCounts.get(group.key) ?? 0}
-                    </span>
+                    <span>Wishlist</span>
+                    <span className="wardrobe-segment-count">{ownershipCounts.wishlist}</span>
                   </button>
-                ))}
-              </div>
-              {(colourBatchRunning || uncategorisedItems.length > 0) && (
-                <button
-                  type="button"
-                  className="colour-autofill-button"
-                  onClick={() => void autoFillMissingColours()}
-                  disabled={colourBatchRunning}
-                  title="Detect a colour for pieces with no recognised colour"
-                >
-                  {colourBatchRunning ? (
-                    <span className="spinner spinner-tiny" />
-                  ) : (
-                    <Sparkles size={13} />
-                  )}
-                  {colourBatchRunning
-                    ? `Filling ${colourBatch?.done ?? 0}/${colourBatch?.total ?? 0}…`
-                    : `Auto-fill ${uncategorisedItems.length} missing ${uncategorisedItems.length === 1 ? 'colour' : 'colours'}`}
-                </button>
-              )}
-            </div>
-          )}
+                </div>
 
-          {availableMaterials.length > 0 && (
-            <div className="colour-filter-bar material-filter-bar" role="group" aria-label="Material">
-              <div className="material-filter-heading">
-                <span className="colour-filter-title">
-                  <Layers size={13} />
-                  Material
-                </span>
                 <button
                   type="button"
-                  className="material-guide-link"
-                  onClick={() => setMaterialGuideOpen(true)}
-                  title="Open the material guide"
-                  aria-label="Identify material — open the material guide"
+                  className={cn('wardrobe-filter-trigger', favouritesOnly && 'is-active is-favourite')}
+                  aria-pressed={favouritesOnly}
+                  onClick={() => setFavouritesOnly((current) => !current)}
                 >
-                  <ScanSearch size={12} />
-                  Identify
+                  <Star size={14} fill={favouritesOnly ? 'currentColor' : 'none'} aria-hidden="true" />
+                  <span>Favourites</span>
+                  <span className="wardrobe-trigger-count">{favouritesCount}</span>
                 </button>
+
+                {availableColourGroups.length > 0 && (
+                  <div className="wardrobe-popover-anchor">
+                    <button
+                      ref={colourTriggerRef}
+                      type="button"
+                      className={cn(
+                        'wardrobe-filter-trigger',
+                        (colourFilter !== 'All' || colourBatchRunning) && 'is-active',
+                        openPopover === 'colour' && 'is-open',
+                      )}
+                      aria-expanded={openPopover === 'colour'}
+                      aria-controls={openPopover === 'colour' ? 'wardrobe-colour-popover' : undefined}
+                      onClick={() =>
+                        setOpenPopover((current) => (current === 'colour' ? null : 'colour'))
+                      }
+                    >
+                      {activeColourGroup ? (
+                        <span
+                          className={cn(
+                            'colour-chip-swatch',
+                            activeColourGroup.key === 'multicolour' && 'is-multi',
+                          )}
+                          style={colourGroupSwatchStyle(activeColourGroup)}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span className="colour-chip-swatch colour-chip-swatch-all" aria-hidden="true" />
+                      )}
+                      <span>
+                        {colourBatchRunning
+                          ? `Filling ${colourBatch?.done ?? 0}/${colourBatch?.total ?? 0}`
+                          : activeColourGroup
+                            ? activeColourGroup.label
+                            : 'Colour'}
+                      </span>
+                      {uncategorisedItems.length > 0 && !colourBatchRunning && colourFilter === 'All' && (
+                        <span
+                          className="wardrobe-trigger-dot"
+                          title={`${uncategorisedItems.length} ${uncategorisedItems.length === 1 ? 'piece needs' : 'pieces need'} a colour`}
+                        />
+                      )}
+                      <ChevronDown size={14} className="wardrobe-trigger-chevron" aria-hidden="true" />
+                    </button>
+
+                    {openPopover === 'colour' && (
+                      <div
+                        id="wardrobe-colour-popover"
+                        className="wardrobe-filter-popover"
+                        role="dialog"
+                        aria-label="Filter by colour"
+                      >
+                        <div className="wardrobe-popover-head">
+                          <div className="wardrobe-popover-title">
+                            <Palette size={13} aria-hidden="true" />
+                            <span>Colour family</span>
+                          </div>
+                          <div className="wardrobe-popover-actions">
+                            {(colourBatchRunning || uncategorisedItems.length > 0) && (
+                              <button
+                                type="button"
+                                className="colour-autofill-button"
+                                onClick={() => void autoFillMissingColours()}
+                                disabled={colourBatchRunning}
+                                title="Detect a colour for pieces with no recognised colour"
+                              >
+                                {colourBatchRunning ? (
+                                  <span className="spinner spinner-tiny" />
+                                ) : (
+                                  <Sparkles size={13} />
+                                )}
+                                {colourBatchRunning
+                                  ? `Filling ${colourBatch?.done ?? 0}/${colourBatch?.total ?? 0}…`
+                                  : `Auto-fill ${uncategorisedItems.length}`}
+                              </button>
+                            )}
+                            {colourFilter !== 'All' && (
+                              <button
+                                type="button"
+                                className="wardrobe-popover-clear"
+                                onClick={() => setColourFilter('All')}
+                              >
+                                Reset
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="wardrobe-popover-close"
+                              onClick={() => setOpenPopover(null)}
+                              aria-label="Close colour filter"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="wardrobe-popover-grid">
+                          <button
+                            type="button"
+                            className={cn('colour-chip', colourFilter === 'All' && 'is-active')}
+                            aria-pressed={colourFilter === 'All'}
+                            onClick={() => setColourFilter('All')}
+                          >
+                            <span className="colour-chip-swatch colour-chip-swatch-all" aria-hidden="true" />
+                            <span className="colour-chip-name">All colours</span>
+                          </button>
+                          {availableColourGroups.map((group) => (
+                            <button
+                              key={group.key}
+                              type="button"
+                              className={cn('colour-chip', colourFilter === group.key && 'is-active')}
+                              aria-pressed={colourFilter === group.key}
+                              onClick={() =>
+                                setColourFilter((current) =>
+                                  current === group.key ? 'All' : group.key,
+                                )
+                              }
+                            >
+                              <span
+                                className={cn(
+                                  'colour-chip-swatch',
+                                  group.key === 'multicolour' && 'is-multi',
+                                )}
+                                style={colourGroupSwatchStyle(group)}
+                                aria-hidden="true"
+                              />
+                              <span className="colour-chip-name">{group.label}</span>
+                              <span className="colour-chip-count">
+                                {colourCounts.get(group.key) ?? 0}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {availableMaterials.length > 0 && (
+                  <div className="wardrobe-popover-anchor">
+                    <button
+                      ref={materialTriggerRef}
+                      type="button"
+                      className={cn(
+                        'wardrobe-filter-trigger',
+                        materialFilter.length > 0 && 'is-active',
+                        openPopover === 'material' && 'is-open',
+                      )}
+                      aria-expanded={openPopover === 'material'}
+                      aria-controls={openPopover === 'material' ? 'wardrobe-material-popover' : undefined}
+                      onClick={() =>
+                        setOpenPopover((current) => (current === 'material' ? null : 'material'))
+                      }
+                    >
+                      <Layers size={14} aria-hidden="true" />
+                      <span>
+                        {materialFilter.length === 0
+                          ? 'Material'
+                          : materialFilter.length === 1
+                            ? materialFilter[0]
+                            : `${materialFilter[0]} +${materialFilter.length - 1}`}
+                      </span>
+                      {materialFilter.length > 0 && (
+                        <span className="wardrobe-trigger-count">{materialFilter.length}</span>
+                      )}
+                      <ChevronDown size={14} className="wardrobe-trigger-chevron" aria-hidden="true" />
+                    </button>
+
+                    {openPopover === 'material' && (
+                      <div
+                        id="wardrobe-material-popover"
+                        className="wardrobe-filter-popover wardrobe-filter-popover-wide"
+                        role="dialog"
+                        aria-label="Filter by material"
+                      >
+                        <div className="wardrobe-popover-head">
+                          <div className="wardrobe-popover-title">
+                            <Layers size={13} aria-hidden="true" />
+                            <span>Material</span>
+                            <span className="wardrobe-popover-hint">Multi-select</span>
+                          </div>
+                          <div className="wardrobe-popover-actions">
+                            <button
+                              type="button"
+                              className="material-guide-link"
+                              onClick={() => {
+                                setOpenPopover(null)
+                                setMaterialGuideOpen(true)
+                              }}
+                              title="Open the material guide"
+                              aria-label="Identify material — open the material guide"
+                            >
+                              <ScanSearch size={12} />
+                              Identify
+                            </button>
+                            {materialFilter.length > 0 && (
+                              <button
+                                type="button"
+                                className="wardrobe-popover-clear"
+                                onClick={() => setMaterialFilter([])}
+                              >
+                                Reset
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="wardrobe-popover-close"
+                              onClick={() => setOpenPopover(null)}
+                              aria-label="Close material filter"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="wardrobe-popover-grid">
+                          <button
+                            type="button"
+                            className={cn(
+                              'colour-chip',
+                              'material-chip',
+                              materialFilter.length === 0 && 'is-active',
+                            )}
+                            aria-pressed={materialFilter.length === 0}
+                            onClick={() => setMaterialFilter([])}
+                          >
+                            <span className="colour-chip-name">All materials</span>
+                          </button>
+                          {availableMaterials.map((material) => {
+                            const active = materialFilter.includes(material)
+                            const count = materialCounts.get(material) ?? 0
+                            return (
+                              <button
+                                key={material}
+                                type="button"
+                                className={cn('colour-chip', 'material-chip', active && 'is-active')}
+                                aria-pressed={active}
+                                title={`${active ? 'Remove' : 'Add'} ${material} filter · ${count} matching ${
+                                  count === 1 ? 'piece' : 'pieces'
+                                } with the current filters`}
+                                onClick={() => toggleMaterial(material)}
+                              >
+                                <span className="colour-chip-name">{material}</span>
+                                <span className="colour-chip-count">{count}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              <div
-                ref={materialScroller.ref}
-                className={cn('colour-filter-scroller', materialScroller.className)}
-              >
-                <button
-                  type="button"
-                  className={cn(
-                    'colour-chip',
-                    'material-chip',
-                    materialFilter.length === 0 && 'is-active',
+            </div>
+
+            {hasActiveFilters && (
+              <div className="wardrobe-active-filters" aria-label="Active filters">
+                <span className="wardrobe-active-label">Filtered by</span>
+                <div className="wardrobe-active-pills">
+                  {filter !== 'All' && (
+                    <button
+                      type="button"
+                      className="wardrobe-active-pill"
+                      onClick={() => setFilter('All')}
+                    >
+                      <span
+                        className="filter-dot"
+                        style={{ background: CATEGORY_META[filter].color }}
+                        aria-hidden="true"
+                      />
+                      <span>{filter}</span>
+                      <X size={12} aria-hidden="true" />
+                    </button>
                   )}
-                  aria-pressed={materialFilter.length === 0}
-                  onClick={() => setMaterialFilter([])}
-                >
-                  <span className="colour-chip-name">All materials</span>
-                </button>
-                {availableMaterials.map((material) => {
-                  const active = materialFilter.includes(material)
-                  const count = materialCounts.get(material) ?? 0
-                  return (
+                  {favouritesOnly && (
+                    <button
+                      type="button"
+                      className="wardrobe-active-pill"
+                      onClick={() => setFavouritesOnly(false)}
+                    >
+                      <Star size={11} fill="currentColor" aria-hidden="true" />
+                      <span>Favourites</span>
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                  {ownershipFilter !== 'All' && (
+                    <button
+                      type="button"
+                      className="wardrobe-active-pill"
+                      onClick={() => setOwnershipFilter('All')}
+                    >
+                      <span>{ownershipFilter === 'owned' ? 'Owned' : 'Wishlist'}</span>
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                  {activeColourGroup && (
+                    <button
+                      type="button"
+                      className="wardrobe-active-pill"
+                      onClick={() => setColourFilter('All')}
+                    >
+                      <span
+                        className={cn(
+                          'colour-chip-swatch',
+                          activeColourGroup.key === 'multicolour' && 'is-multi',
+                        )}
+                        style={colourGroupSwatchStyle(activeColourGroup)}
+                        aria-hidden="true"
+                      />
+                      <span>{activeColourGroup.label}</span>
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                  {materialFilter.map((material) => (
                     <button
                       key={material}
                       type="button"
-                      className={cn('colour-chip', 'material-chip', active && 'is-active')}
-                      aria-pressed={active}
-                      title={`${active ? 'Remove' : 'Add'} ${material} filter · ${count} matching ${
-                        count === 1 ? 'piece' : 'pieces'
-                      } with the current filters`}
+                      className="wardrobe-active-pill"
                       onClick={() => toggleMaterial(material)}
                     >
-                      <span className="colour-chip-name">{material}</span>
-                      <span className="colour-chip-count">{count}</span>
+                      <span>{material}</span>
+                      <X size={12} aria-hidden="true" />
                     </button>
-                  )
-                })}
+                  ))}
+                  {search.trim() !== '' && (
+                    <button
+                      type="button"
+                      className="wardrobe-active-pill"
+                      onClick={() => setSearch('')}
+                    >
+                      <span>“{search.trim()}”</span>
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                <button type="button" className="wardrobe-clear-all" onClick={clearAllFilters}>
+                  Clear all
+                </button>
               </div>
-            </div>
-          )}
+            )}
+          </section>
 
           <div className="wardrobe-results-head">
             <h2>

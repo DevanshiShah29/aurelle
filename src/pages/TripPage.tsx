@@ -24,7 +24,7 @@ import { TripRouteSection } from './trip/TripRouteSection'
 import { TripSubNav, type TripView } from './trip/TripSubNav'
 
 export function TripPage() {
-  const { state, activeTrip, setActiveTrip } = useWardrobe()
+  const { state, activeTrip } = useWardrobe()
   const navigate = useNavigate()
   const [editTripOpen, setEditTripOpen] = useState(false)
   const [newTripOpen, setNewTripOpen] = useState(false)
@@ -37,6 +37,21 @@ export function TripPage() {
     showRouteViews && (requestedView === 'route' || requestedView === 'inspiration')
       ? requestedView
       : 'itinerary'
+
+  const [compactViewport, setCompactViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 1024px)').matches
+      : false,
+  )
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const media = window.matchMedia('(max-width: 1024px)')
+    const sync = () => setCompactViewport(media.matches)
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
 
   // Each trip view remembers its own scroll offset, so switching tabs does not
   // throw the reader back to the top of the page.
@@ -126,6 +141,20 @@ export function TripPage() {
             ? 'A saved journey'
             : ''
 
+  const placeGlanceAfterSubnav = showRouteViews && compactViewport
+  const glanceCard = (
+    <TripGlanceCard
+      className={placeGlanceAfterSubnav ? 'trip-glance-card--follow' : undefined}
+      trip={activeTrip}
+      percent={percent}
+      plannedDays={plannedDays}
+      completedLooks={completedLooks}
+      totalLooks={totalLooks}
+      wardrobeCount={state.wardrobe.length}
+      weatherRange={weatherRange}
+    />
+  )
+
   return (
     <div className={cn('page trip-page', showRouteViews && 'has-subnav')}>
       {view !== 'itinerary' && <TripCompactHeader trip={activeTrip} percent={percent} />}
@@ -144,28 +173,6 @@ export function TripPage() {
               <span className="hero-pill-dot" />
               {countdownLabel || 'Travel journal'}
             </span>
-            <span className="hero-pill hero-pill-quiet">
-              <MapPin size={13} />
-              {activeTrip.destination}
-            </span>
-            {state.trips.length > 1 && (
-              <label className="hero-trip-switch">
-                <span className="visually-hidden">Switch journey</span>
-                <select
-                  value={activeTrip.id}
-                  onChange={(event) => {
-                    setActiveTrip(event.target.value)
-                    navigate('/trip')
-                  }}
-                >
-                  {state.trips.map((trip) => (
-                    <option key={trip.id} value={trip.id}>
-                      {trip.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
           </div>
 
           <h1>{activeTrip.name}</h1>
@@ -198,32 +205,12 @@ export function TripPage() {
           </div>
         </div>
 
-        <TripGlanceCard
-          className="trip-glance-card--hero"
-          trip={activeTrip}
-          percent={percent}
-          plannedDays={plannedDays}
-          completedLooks={completedLooks}
-          totalLooks={totalLooks}
-          wardrobeCount={state.wardrobe.length}
-          weatherRange={weatherRange}
-        />
+        {!placeGlanceAfterSubnav && glanceCard}
       </section>
 
       {showRouteViews && <TripSubNav view={view} />}
 
-      {showRouteViews && view === 'itinerary' && (
-        <TripGlanceCard
-          className="trip-glance-card--follow"
-          trip={activeTrip}
-          percent={percent}
-          plannedDays={plannedDays}
-          completedLooks={completedLooks}
-          totalLooks={totalLooks}
-          wardrobeCount={state.wardrobe.length}
-          weatherRange={weatherRange}
-        />
-      )}
+      {placeGlanceAfterSubnav && view === 'itinerary' && glanceCard}
 
       {view === 'itinerary' && (
         <>

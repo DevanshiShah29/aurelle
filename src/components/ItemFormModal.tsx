@@ -30,8 +30,13 @@ import { MATERIAL_OPTIONS, itemMaterials, materialsForSave } from '../data/mater
 import { useWardrobe } from '../context/WardrobeContext'
 import { detectDominantColour } from '../lib/colourDetection'
 import { ownershipOf } from '../lib/ownership'
-import { cn, createItemId, fileToImageDataUrl, inferNameFromImageSource } from '../lib/utils'
-import { imageUrlToDataUrl, removeImageBackground, type RemovalProgress } from '../lib/background'
+import { cn, createItemId, inferNameFromImageSource } from '../lib/utils'
+import {
+  fileToImageDataUrl,
+  imageUrlToDataUrl,
+  removeImageBackground,
+  type RemovalProgress,
+} from '../lib/background'
 import type { ItemDraft, WardrobeCategory, WardrobeItem, WardrobeMaterial } from '../types'
 import { MaterialGuideModal } from './MaterialGuideModal'
 import { ConfirmDialog, FormError, Modal, Photo } from './ui'
@@ -460,17 +465,6 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
                 event.target.value = ''
               }}
             />
-            {draft.image && (
-              <button
-                type="button"
-                className="photo-change-link"
-                onClick={() => fileInput.current?.click()}
-                disabled={processing}
-              >
-                <UploadCloud size={15} />
-                Choose a different photo
-              </button>
-            )}
 
             <div className="photo-url-separator">
               <span>or paste a link</span>

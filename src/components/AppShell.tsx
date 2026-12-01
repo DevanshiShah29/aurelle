@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import {
-  CalendarDays,
   Check,
   CloudOff,
   Ellipsis,
@@ -35,13 +34,6 @@ const navItems = [
     shortLabel: 'Wardrobe',
     icon: Shirt,
     match: (path: string) => path.startsWith('/wardrobe'),
-  },
-  {
-    to: '/calendar',
-    label: 'Outfits',
-    shortLabel: 'Outfits',
-    icon: CalendarDays,
-    match: (path: string) => path.startsWith('/calendar'),
   },
 ]
 

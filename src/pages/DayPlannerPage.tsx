@@ -24,7 +24,6 @@ import {
   X,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
-import { DailyStylist } from '../components/DailyStylist'
 import { DayEditModal } from '../components/DayEditModal'
 import { ItemFormModal } from '../components/ItemFormModal'
 import {
@@ -33,7 +32,7 @@ import {
   WeatherIcon,
   type RerollAcceptResult,
 } from '../components/OutfitBits'
-import { RouteMap } from '../components/RouteMap'
+import { StopPhotoModal, StopPhotosStrip, stopPhotosForDay } from '../components/StopPhotos'
 import { EmptyState, FilterChip, OwnershipBadge, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
 import {
@@ -46,6 +45,7 @@ import {
 import {
   COLOUR_GROUPS,
   COLOUR_GROUP_META,
+  colourHexForName,
   itemColourGroups,
   type ColourGroupKey,
 } from '../data/colourGroups'
@@ -66,7 +66,6 @@ import {
   averageTemperature,
   cn,
   formatDate,
-  getColourHex,
   scrollToId,
   weatherLabel,
 } from '../lib/utils'
@@ -289,7 +288,7 @@ function ItemSelectionCard({
             </button>
           </div>
           <span className="selection-item-meta">
-            <i style={{ background: getColourHex(item.color, meta.color) }} />
+            <i style={{ background: colourHexForName(item.color, meta.color) }} />
             {item.color || 'Colour not set'} · {item.style || 'Personal'}
           </span>
         </div>
@@ -326,7 +325,9 @@ export function DayPlannerPage() {
   const [editDayOpen, setEditDayOpen] = useState(false)
   const [addItemOpen, setAddItemOpen] = useState(false)
   const [addCategory, setAddCategory] = useState<WardrobeItem['category']>('Tops')
-  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(
+    () => new Set(SELECTION_SECTIONS.map((section) => section.key)),
+  )
   const [pickerDayId, setPickerDayId] = useState(dayId)
   const [picker, setPicker] = useState<PickerState>(EMPTY_PICKER)
   const [announcedResult, setAnnouncedResult] = useState<string | null>(null)
@@ -336,6 +337,8 @@ export function DayPlannerPage() {
     category: SelectionCategory
   } | null>(null)
   const [rerollUndo, setRerollUndo] = useState<RerollUndoState | null>(null)
+  const [stopModal, setStopModal] = useState<{ sceneNumber: number; imageIndex: number } | null>(null)
+  const [toolbarStopsOpen, setToolbarStopsOpen] = useState(false)
   const searchInput = useRef<HTMLInputElement>(null)
   const categoryJump = useScrollFade<HTMLDivElement>()
 
@@ -348,8 +351,11 @@ export function DayPlannerPage() {
   }
   if (rerollDayId !== dayId) {
     setRerollDayId(dayId)
+    setCollapsedSections(new Set(SELECTION_SECTIONS.map((section) => section.key)))
     setRerollTarget(null)
     setRerollUndo(null)
+    setStopModal(null)
+    setToolbarStopsOpen(false)
   }
   const activePicker = pickerDayId === dayId ? picker : EMPTY_PICKER
   const query = normalizeWardrobeQuery(activePicker.search)
@@ -408,6 +414,11 @@ export function DayPlannerPage() {
   const rerollScenes = useMemo(
     () =>
       activeTrip?.id === ROUTE_TRIP_ID && day ? scenesForDay(day.dayNumber) : [],
+    [activeTrip?.id, day?.dayNumber],
+  )
+
+  const stopPhotos = useMemo(
+    () => (day ? stopPhotosForDay(activeTrip?.id, day.dayNumber) : []),
     [activeTrip?.id, day?.dayNumber],
   )
 
@@ -774,6 +785,59 @@ export function DayPlannerPage() {
         </div>
       </section>
 
+      {stopPhotos.length > 0 && (
+        <section className="day-stops-section" aria-labelledby="day-stops-title">
+          <div className="day-stops-head">
+            <span className="day-context-label" id="day-stops-title">
+              Stops ({stopPhotos.length})
+            </span>
+            <span className="day-stops-hint">Tap a stop for photos &amp; style notes</span>
+          </div>
+          <StopPhotosStrip
+            stops={stopPhotos}
+            onOpenModal={(sceneNumber, imageIndex) => setStopModal({ sceneNumber, imageIndex })}
+          />
+        </section>
+      )}
+
+      {(day.activities.length > 0 || day.places.length > 0 || day.note) && (
+        <section className="day-context" aria-label="Day context">
+          <div className="day-context-grid">
+            {day.activities.length > 0 && (
+              <div className="day-context-block">
+                <span className="day-context-label">Activities</span>
+                <div className="day-activity-list">
+                  {day.activities.map((activity) => (
+                    <span key={activity} className="activity-pill">{activity}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {day.places.length > 0 && (
+              <div className="day-context-block">
+                <span className="day-context-label">On the list</span>
+                <p className="day-context-places">{day.places.join(' · ')}</p>
+              </div>
+            )}
+          </div>
+          {day.note && <p className="day-context-note">{day.note}</p>}
+        </section>
+      )}
+
+      {hints.length > 0 && (
+        <div className="day-hints">
+          {hints.map((hint) => {
+            const { icon: HintIcon, tone } = hintStyle(hint)
+            return (
+              <span key={hint} className={`is-${tone}`}>
+                <HintIcon size={13} />
+                {hint}
+              </span>
+            )
+          })}
+        </div>
+      )}
+
       <section className="look-board-section" id="look-board">
         <div className="section-heading look-board-heading">
           <div>
@@ -839,66 +903,6 @@ export function DayPlannerPage() {
         </div>
       </section>
 
-      {(day.activities.length > 0 || day.places.length > 0 || day.note) && (
-        <section className="day-context" aria-label="Day context">
-          <div className="day-context-grid">
-            {day.activities.length > 0 && (
-              <div className="day-context-block">
-                <span className="day-context-label">Activities</span>
-                <div className="day-activity-list">
-                  {day.activities.map((activity) => (
-                    <span key={activity} className="activity-pill">{activity}</span>
-                  ))}
-                </div>
-              </div>
-            )}
-            {day.places.length > 0 && (
-              <div className="day-context-block">
-                <span className="day-context-label">On the list</span>
-                <p className="day-context-places">{day.places.join(' · ')}</p>
-              </div>
-            )}
-          </div>
-          {day.note && <p className="day-context-note">{day.note}</p>}
-        </section>
-      )}
-
-      {hints.length > 0 && (
-        <div className="day-hints">
-          {hints.map((hint) => {
-            const { icon: HintIcon, tone } = hintStyle(hint)
-            return (
-              <span key={hint} className={`is-${tone}`}>
-                <HintIcon size={13} />
-                {hint}
-              </span>
-            )
-          })}
-        </div>
-      )}
-
-      {activeTrip.id === ROUTE_TRIP_ID && (
-      <section className="day-map-section" aria-labelledby="day-map-title">
-        <div className="section-heading day-map-heading">
-          <div>
-            <p className="eyebrow">Places &amp; scenes</p>
-            <h2 id="day-map-title">Today on the map</h2>
-          </div>
-          <p className="section-aside">
-            {day.distanceKm ? `${day.distanceKm} km` : 'Local day'}
-            {day.travelTime ? ` · ${day.travelTime}` : ''} — the numbered scenes match your styling brief below.
-          </p>
-        </div>
-        <RouteMap trip={activeTrip} activeDayId={day.id} mode="day" />
-      </section>
-      )}
-
-      <DailyStylist
-        day={day}
-        tripId={activeTrip.id}
-        onLookApplied={() => setRerollUndo(null)}
-      />
-
       <div className="planner-toolbar" id="choose-pieces">
         <div className="planner-toolbar-inner">
           {visibleSections.length > 0 && (
@@ -920,6 +924,22 @@ export function DayPlannerPage() {
             </div>
           )}
           <div className="toolbar-look-counts">
+            {stopPhotos.length > 0 && (
+              <button
+                type="button"
+                className={cn('toolbar-stops-toggle', toolbarStopsOpen && 'is-open')}
+                aria-expanded={toolbarStopsOpen}
+                aria-controls="toolbar-stop-photos"
+                onClick={() => setToolbarStopsOpen((open) => !open)}
+              >
+                <span className="toolbar-stops-thumbs" aria-hidden="true">
+                  {stopPhotos.slice(0, 2).map(({ scene, images }) => (
+                    <Photo key={scene.name} src={images[0].src} alt="" />
+                  ))}
+                </span>
+                <span>Stops ({stopPhotos.length})</span>
+              </button>
+            )}
             <span><i className="dot-primary" />Primary {primaryCount}</span>
             <span><i className="dot-backup" />Backup {secondaryCount}</span>
             <button type="button" className="toolbar-add" onClick={() => openAdd()}>
@@ -928,6 +948,15 @@ export function DayPlannerPage() {
             </button>
           </div>
         </div>
+        {toolbarStopsOpen && stopPhotos.length > 0 && (
+          <div id="toolbar-stop-photos" className="toolbar-stops-drawer">
+            <StopPhotosStrip
+              stops={stopPhotos}
+              compact
+              onOpenModal={(sceneNumber, imageIndex) => setStopModal({ sceneNumber, imageIndex })}
+            />
+          </div>
+        )}
       </div>
 
       <section className="selection-area">
@@ -1202,42 +1231,49 @@ export function DayPlannerPage() {
               const showBlockTitles =
                 visibleBlocks.length > 1 || (filtering && section.blocks.length > 1)
               const isCollapsed = !filtering && collapsedSections.has(section.key)
+              const sectionItemCount = visibleBlocks.reduce((sum, block) => sum + block.items.length, 0)
               return (
                 <section
                   key={section.key}
                   id={`pick-${section.key}`}
                   className={cn('selection-section', isCollapsed && 'is-collapsed')}
                 >
-                  <div className="selection-section-head">
+                  <button
+                    type="button"
+                    className="selection-section-head"
+                    aria-expanded={!isCollapsed}
+                    aria-controls={`pick-list-${section.key}`}
+                    disabled={filtering}
+                    title={filtering ? 'Clear the search and filters to collapse sections' : undefined}
+                    onClick={() => toggleSection(section.key)}
+                  >
                     <span
                       className="selection-section-icon"
                       style={{ background: section.softColor, color: section.color }}
                     >
                       <SectionIcon size={20} strokeWidth={1.6} />
                     </span>
-                    <div className="selection-section-title">
-                      <div className="selection-section-name-row">
-                        <h2>{section.label}</h2>
+                    <span className="selection-section-title">
+                      <span className="selection-section-name-row">
+                        <span className="selection-section-heading" role="heading" aria-level={2}>
+                          {section.label}
+                        </span>
                         {isSectionRelevant(section, day) && section.key !== 'accessories' && (
                           <span className="section-relevant">Good for today</span>
                         )}
-                      </div>
-                      <p>{section.description}</p>
-                    </div>
-                    <button
-                      type="button"
+                      </span>
+                      <span className="selection-section-desc">
+                        {section.description} · {sectionItemCount}{' '}
+                        {sectionItemCount === 1 ? 'piece' : 'pieces'}
+                      </span>
+                    </span>
+                    <span
                       className={cn('selection-section-toggle', isCollapsed && 'is-collapsed')}
-                      aria-expanded={!isCollapsed}
-                      disabled={filtering}
-                      title={filtering ? 'Clear the search and filters to collapse sections' : undefined}
-                      onClick={() => toggleSection(section.key)}
+                      aria-hidden="true"
                     >
                       <ChevronDown size={17} />
-                      <span className="visually-hidden">
-                        {isCollapsed ? `Expand ${section.label}` : `Collapse ${section.label}`}
-                      </span>
-                    </button>
-                    <div className="selection-section-count">
+                    </span>
+                    <span className="selection-section-count">
                       {totalSelected > 0 ? (
                         <>
                           <span className="count-primary">{selectedPrimary} primary</span>
@@ -1246,10 +1282,13 @@ export function DayPlannerPage() {
                       ) : (
                         <span className="count-empty">Nothing selected</span>
                       )}
-                    </div>
-                  </div>
+                    </span>
+                  </button>
 
-                  <div className={cn('selection-block-list', isCollapsed && 'is-collapsed')}>
+                  <div
+                    id={`pick-list-${section.key}`}
+                    className={cn('selection-block-list', isCollapsed && 'is-collapsed')}
+                  >
                     {visibleBlocks.map(({ block, items }) => {
                       const blockSelection = daySelections?.[block.key]
                       const hasSelection = Boolean(blockSelection?.primary || blockSelection?.secondary)
@@ -1330,14 +1369,9 @@ export function DayPlannerPage() {
           <ArrowLeft size={15} />
           Itinerary
         </Link>
-        {day.dayNumber < activeTrip.days.length ? (
+        {day.dayNumber < activeTrip.days.length && (
           <Link to={`/trip/day/${activeTrip.days[day.dayNumber].id}`} className="button button-secondary">
             Next day
-            <ArrowRight size={15} />
-          </Link>
-        ) : (
-          <Link to="/calendar" className="button button-secondary">
-            See the outfit overview
             <ArrowRight size={15} />
           </Link>
         )}
@@ -1353,6 +1387,14 @@ export function DayPlannerPage() {
         open={addItemOpen}
         onClose={() => setAddItemOpen(false)}
         initialCategory={addCategory}
+      />
+      <StopPhotoModal
+        open={stopModal !== null}
+        stops={stopPhotos}
+        initialSceneNumber={stopModal?.sceneNumber ?? null}
+        initialImageIndex={stopModal?.imageIndex ?? 0}
+        dayTitle={`Day ${String(day.dayNumber).padStart(2, '0')} · ${day.title}`}
+        onClose={() => setStopModal(null)}
       />
     </div>
   )

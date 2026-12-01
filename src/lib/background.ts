@@ -70,7 +70,11 @@ async function fetchImageBlob(value: string): Promise<Blob> {
   return blob
 }
 
-async function resizeImageBlob(blob: Blob, maxDimension = MAX_IMAGE_DIMENSION): Promise<Blob> {
+async function resizeImageBlob(
+  blob: Blob,
+  maxDimension = MAX_IMAGE_DIMENSION,
+  quality = 0.92,
+): Promise<Blob> {
   const objectUrl = URL.createObjectURL(blob)
 
   try {
@@ -100,7 +104,7 @@ async function resizeImageBlob(blob: Blob, maxDimension = MAX_IMAGE_DIMENSION): 
     context.drawImage(image, 0, 0, width, height)
 
     const output = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, 'image/webp', 0.92)
+      canvas.toBlob(resolve, 'image/webp', quality)
     })
     if (!output) throw new Error('Your browser could not process the image.')
 
@@ -110,13 +114,25 @@ async function resizeImageBlob(blob: Blob, maxDimension = MAX_IMAGE_DIMENSION): 
   }
 }
 
-export function blobToDataUrl(blob: Blob): Promise<string> {
+function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))
     reader.onerror = () => reject(new Error('Your browser could not read that image.'))
     reader.readAsDataURL(blob)
   })
+}
+
+/**
+ * Resizes an uploaded image file on-device and encodes it as a WebP data URL.
+ */
+export async function fileToImageDataUrl(
+  file: File,
+  maxDimension = MAX_IMAGE_DIMENSION,
+): Promise<string> {
+  assertImageFile(file)
+  const resized = await resizeImageBlob(file, maxDimension, 0.86)
+  return blobToDataUrl(resized)
 }
 
 /**

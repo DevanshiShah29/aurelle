@@ -1,3 +1,4 @@
+import { escapeRegExp } from '../lib/utils'
 import type { WardrobeItem, WardrobeMaterial } from '../types'
 
 /** Order used everywhere materials are listed, so chips never jump around. */
@@ -50,7 +51,7 @@ function materialKey(value: string) {
 }
 
 /** Resolve a stored or typed value to the canonical material label. */
-export function canonicalMaterial(value: string): WardrobeMaterial | null {
+function canonicalMaterial(value: string): WardrobeMaterial | null {
   const normalized = materialKey(value)
   if (!normalized) return null
 
@@ -72,10 +73,6 @@ function normalizeStoredMaterials(materials: readonly string[]): WardrobeMateria
     resolved.add(material ?? 'Other')
   })
   return MATERIAL_OPTIONS.filter((material) => resolved.has(material))
-}
-
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 /** Whole-word check so "necklace" never counts as "lace". */

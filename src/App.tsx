@@ -2,7 +2,6 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { Toast } from './components/ui'
 import { WardrobeProvider, useWardrobe } from './context/WardrobeContext'
-import { CalendarPage } from './pages/CalendarPage'
 import { DayPlannerPage } from './pages/DayPlannerPage'
 import { TripPage } from './pages/TripPage'
 import { WardrobePage } from './pages/WardrobePage'
@@ -35,7 +34,6 @@ function AppRoutes() {
           <Route path="/trip" element={<TripPage />} />
           <Route path="/trip/day/:dayId" element={<DayPlannerPage />} />
           <Route path="/wardrobe" element={<WardrobePage />} />
-          <Route path="/calendar" element={<CalendarPage />} />
           <Route path="*" element={<Navigate to="/trip" replace />} />
         </Route>
       </Routes>

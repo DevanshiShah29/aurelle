@@ -1,4 +1,5 @@
 import type { WardrobeItem } from '../types'
+import { escapeRegExp } from '../lib/utils'
 import { ITEM_COLORS } from './categories'
 
 /**
@@ -364,23 +365,20 @@ const CORE_COLOUR_HEX: Record<string, string> = {
   'multi color': '#c9a0a8',
 }
 
-/** A readable swatch for any colour name, falling back to its colour family. */
-export function colourHexForName(name: string) {
-  const normalized = name.trim().toLowerCase()
-  if (!normalized) return COLOUR_GROUP_META.other.swatch
+const SORTED_ITEM_COLORS = [...ITEM_COLORS].sort((a, b) => b.name.length - a.name.length)
 
-  const sorted = [...ITEM_COLORS].sort((a, b) => b.name.length - a.name.length)
-  const match = sorted.find((entry) => normalized.includes(entry.name.toLowerCase()))
+/** A readable swatch for any colour name, falling back to its colour family. */
+export function colourHexForName(name: string, fallback = COLOUR_GROUP_META.other.swatch) {
+  const normalized = name.trim().toLowerCase()
+  if (!normalized) return fallback
+
+  const match = SORTED_ITEM_COLORS.find((entry) => normalized.includes(entry.name.toLowerCase()))
   if (match) return match.hex
 
   if (CORE_COLOUR_HEX[normalized]) return CORE_COLOUR_HEX[normalized]
 
   const group = resolveColourGroup(name)
-  return group ? COLOUR_GROUP_META[group].swatch : COLOUR_GROUP_META.other.swatch
-}
-
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return group && group !== 'other' ? COLOUR_GROUP_META[group].swatch : fallback
 }
 
 const COLOUR_WORD_PATTERN = new RegExp(

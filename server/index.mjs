@@ -7,6 +7,7 @@ import pg from 'pg'
 import {
   HISTORY_INTERVAL_MS,
   HISTORY_LIMIT,
+  PURGED_IMAGE,
   applySchema,
   createNeonStore,
   isAppState,
@@ -160,9 +161,28 @@ function createSqliteStore() {
       return { revision: Number(row.revision), updatedAt: row.updated_at }
     },
     async writeState(state) {
+      const previousRow = selectState.get(STATE_ID)
+      const previousState = previousRow ? JSON.parse(previousRow.json) : null
       const json = JSON.stringify(state)
       const bytes = Buffer.byteLength(json)
       const now = new Date().toISOString()
+
+      const nextImages = new Set()
+      for (const item of state.wardrobe ?? []) {
+        if (typeof item.image === 'string' && item.image.startsWith('data:image/')) {
+          nextImages.add(item.image)
+        }
+      }
+      const staleImages = new Set()
+      for (const item of previousState?.wardrobe ?? []) {
+        if (
+          typeof item.image === 'string' &&
+          item.image.startsWith('data:image/') &&
+          !nextImages.has(item.image)
+        ) {
+          staleImages.add(item.image)
+        }
+      }
 
       db.exec('BEGIN IMMEDIATE')
       try {
@@ -175,10 +195,40 @@ function createSqliteStore() {
           insertHistory.run(json, bytes, now)
         }
         pruneHistory.run(HISTORY_LIMIT)
+
+        // Remove deleted or replaced photo bytes from older recovery
+        // snapshots too, not only from the current wardrobe state.
+        if (staleImages.size > 0) {
+          const rows = db.prepare('SELECT id, json FROM state_history').all()
+          const updateSnapshot = db.prepare('UPDATE state_history SET json = ?, bytes = ? WHERE id = ?')
+          for (const row of rows) {
+            const snapshot = JSON.parse(row.json)
+            let changed = false
+            for (const item of snapshot.wardrobe ?? []) {
+              if (staleImages.has(item.image)) {
+                item.image = PURGED_IMAGE
+                changed = true
+              }
+            }
+            if (!changed) continue
+            const snapshotJson = JSON.stringify(snapshot)
+            updateSnapshot.run(snapshotJson, Buffer.byteLength(snapshotJson), row.id)
+          }
+        }
+
         db.exec('COMMIT')
       } catch (error) {
         db.exec('ROLLBACK')
         throw error
+      }
+
+      if (staleImages.size > 0) {
+        try {
+          db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+          db.exec('VACUUM')
+        } catch {
+          // The rows are already gone; physical compaction can wait.
+        }
       }
 
       const row = selectState.get(STATE_ID)

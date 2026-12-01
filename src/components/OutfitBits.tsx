@@ -9,7 +9,6 @@ import {
   RefreshCw,
   Shirt,
   Sun,
-  Umbrella,
 } from 'lucide-react'
 import { CATEGORY_META, SELECTION_CATEGORY_ORDER } from '../data/categories'
 import { buildLook } from '../lib/outfit'
@@ -41,25 +40,6 @@ export function WeatherIcon({
   if (/sun|clear/.test(text)) return <Sun size={size} />
   if (/cloud|overcast/.test(text)) return <CloudSun size={size} />
   return <Cloud size={size} />
-}
-
-export function WeatherBadge({ day, compact = false }: { day: TripDay; compact?: boolean }) {
-  const hasWeather = day.weather.low != null || day.weather.high != null
-  return (
-    <div className={cn('weather-badge', compact && 'weather-badge-compact')}>
-      <span className="weather-icon">
-        {/rain|drizzle|shower/.test(day.weather.condition.toLowerCase()) ? (
-          <Umbrella size={compact ? 15 : 18} />
-        ) : (
-          <WeatherIcon condition={day.weather.condition} size={compact ? 15 : 19} />
-        )}
-      </span>
-      <span className="weather-reading">
-        <strong>{hasWeather ? weatherLabel(day) : '—'}</strong>
-        <span>{day.weather.condition || 'Weather to add'}</span>
-      </span>
-    </div>
-  )
 }
 
 export function MiniLookPhotos({
@@ -117,7 +97,7 @@ export function MiniLookPhotos({
   )
 }
 
-export function LookStatus({
+function LookStatus({
   complete,
   hasPieces,
   showLabel = true,
@@ -142,7 +122,7 @@ export function LookStatus({
   )
 }
 
-export function ScoreRing({ score, size = 76 }: { score: number; size?: number }) {
+function ScoreRing({ score, size = 76 }: { score: number; size?: number }) {
   const stroke = 4
   const radius = (size - stroke) / 2
   const circumference = 2 * Math.PI * radius

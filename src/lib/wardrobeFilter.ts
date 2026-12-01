@@ -19,7 +19,7 @@ function normalizeWardrobeText(value: string) {
  * The searchable text for a piece. Kept in one place so the wardrobe page and
  * the day picker always agree on what a search can match.
  */
-export function wardrobeHaystack(item: WardrobeItem) {
+function wardrobeHaystack(item: WardrobeItem) {
   return normalizeWardrobeText(
     [
       item.name,
@@ -84,19 +84,19 @@ export interface WardrobeFilters {
   favouritesOnly?: boolean
 }
 
-export function matchesSeason(item: WardrobeItem, season?: SeasonFilter | null) {
+function matchesSeason(item: WardrobeItem, season?: SeasonFilter | null) {
   if (!season) return true
   return item.season === 'All seasons' || item.season === season
 }
 
-export function matchesWarmth(item: WardrobeItem, warmth?: WarmthBand | null) {
+function matchesWarmth(item: WardrobeItem, warmth?: WarmthBand | null) {
   if (!warmth) return true
   const range = WARMTH_RANGES[warmth]
   return item.warmth >= range.min && item.warmth <= range.max
 }
 
 /** Multi-colour pieces match every colour family they carry. */
-export function matchesColourGroup(item: WardrobeItem, colour?: ColourGroupKey | null) {
+function matchesColourGroup(item: WardrobeItem, colour?: ColourGroupKey | null) {
   if (!colour) return true
   return itemColourGroups(item).includes(colour)
 }

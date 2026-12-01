@@ -501,10 +501,6 @@ export function legForDay(dayNumber: number): RouteLeg | undefined {
   return ROUTE_LEGS.find((leg) => leg.dayNumber === dayNumber)
 }
 
-export function stopForDay(dayNumber: number): RouteStop | undefined {
-  return ROUTE_STOPS.find((stop) => stop.days.includes(dayNumber) && stop.kind !== 'daytrip')
-}
-
 /** Approximate scenic colour palettes used by the stylist engine. */
 export const SCENE_PALETTE: Record<SceneKind, string[]> = {
   drive: ['cream', 'beige', 'navy', 'grey', 'brown'],

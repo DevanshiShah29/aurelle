@@ -262,7 +262,7 @@ export const MATERIAL_GUIDE_ENTRIES: MaterialGuideEntry[] = [
   },
 ]
 
-export const MATERIAL_GUIDE_BY_MATERIAL = Object.fromEntries(
+const MATERIAL_GUIDE_BY_MATERIAL = Object.fromEntries(
   MATERIAL_GUIDE_ENTRIES.map((entry) => [entry.material, entry]),
 ) as Record<Exclude<WardrobeMaterial, 'Other'>, MaterialGuideEntry>
 
