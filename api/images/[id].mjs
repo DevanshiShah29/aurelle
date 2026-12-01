@@ -1,0 +1,44 @@
+import { getNeonStore } from '../../server/neon.mjs'
+
+const CACHE_CONTROL = 'public, max-age=31536000, immutable'
+
+export default async function handler(request, response) {
+  response.setHeader('Access-Control-Allow-Origin', '*')
+
+  if (request.method !== 'GET') {
+    response.setHeader('Allow', 'GET')
+    response.status(405).json({ error: 'Method not allowed' })
+    return
+  }
+
+  const id = Array.isArray(request.query?.id) ? request.query.id[0] : request.query?.id
+  if (typeof id !== 'string' || !/^[a-f0-9]{16,64}$/.test(id)) {
+    response.status(400).json({ error: 'Invalid image id' })
+    return
+  }
+
+  try {
+    const store = await getNeonStore()
+    const image = await store.readImage(id)
+    if (!image) {
+      response.status(404).json({ error: 'Image not found' })
+      return
+    }
+
+    const etag = `"${image.id}"`
+    response.setHeader('ETag', etag)
+    response.setHeader('Cache-Control', CACHE_CONTROL)
+
+    if (request.headers['if-none-match'] === etag) {
+      response.status(304).end()
+      return
+    }
+
+    response.setHeader('Content-Type', image.mime)
+    response.status(200).send(Buffer.from(image.bytes))
+  } catch (error) {
+    response.status(500).json({
+      error: error instanceof Error ? error.message : 'Neon storage error',
+    })
+  }
+}

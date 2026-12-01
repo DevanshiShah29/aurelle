@@ -10,7 +10,14 @@ import {
 } from 'react'
 import { createInitialState } from '../data/initialTrip'
 import { WARDROBE_TO_SELECTION } from '../data/categories'
-import { loadState, queueStateSave, flushStateQueue, flushStateOnExit } from '../lib/storage'
+import {
+  loadState,
+  queueStateSave,
+  flushStateQueue,
+  flushStateOnExit,
+  hasPendingStateSave,
+  subscribeToServerState,
+} from '../lib/storage'
 import { createId, createItemId, getInclusiveDates } from '../lib/utils'
 import type {
   AppState,
@@ -97,7 +104,15 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     setSaveStatus('saving')
     queueStateSave(next)
     flushStateQueue()
-      .then(() => setSaveStatus('saved'))
+      .then((persisted) => {
+        setSaveStatus('saved')
+        // The hosted copy may have swapped inline photos for their stable URLs.
+        // Adopt it only when no newer edit has replaced this snapshot.
+        if (persisted && latestState.current === next && persisted !== next) {
+          latestState.current = persisted
+          setState(persisted)
+        }
+      })
       .catch(() => setSaveStatus('error'))
   }, [])
 
@@ -113,6 +128,19 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       cancelled = true
     }
   }, [])
+
+  // Live updates from the hosted database. Another tab, phone or laptop can
+  // add a piece or change a day and this view follows without a reload. Skip
+  // remote snapshots while a local edit is still waiting to be written, so the
+  // two never overwrite each other mid-save.
+  useEffect(() => {
+    if (!isLoaded) return
+    return subscribeToServerState((remote) => {
+      if (hasPendingStateSave()) return
+      latestState.current = remote
+      setState(remote)
+    })
+  }, [isLoaded])
 
   useEffect(() => {
     const handleHide = () => {

@@ -11,15 +11,37 @@ const STATE_KEY = 'main'
 const META_KEY = 'main:updatedAt'
 const FALLBACK_KEY = 'aurelle-wardrobe-state-v1'
 const SERVER_STATE_PATH = '/api/state'
-const SERVER_READ_TIMEOUT_MS = 2500
-const SERVER_WRITE_TIMEOUT_MS = 8000
+const SERVER_EVENTS_PATH = '/api/events'
+const SERVER_READ_TIMEOUT_MS = 12_000
+const SERVER_WRITE_TIMEOUT_MS = 60_000
 
-type SaveTarget = 'sqlite' | 'indexeddb' | 'localstorage'
+type SaveTarget = 'neon' | 'sqlite' | 'indexeddb' | 'localstorage'
+type ServerBackend = 'neon' | 'sqlite'
+
+export interface SaveResult {
+  target: SaveTarget
+  /** The exact state that was persisted, with inline photos replaced by hosted URLs. */
+  state: AppState
+}
 
 interface StoredState {
   state: AppState
   updatedAt: number
+  /** True only when the cache holds edits that never reached the database. */
+  dirty?: boolean
 }
+
+interface ServerSnapshot extends StoredState {
+  revision: number
+  backend: ServerBackend
+}
+
+interface ServerWriteResult extends ServerSnapshot {
+  bytes: number
+}
+
+/** The newest revision this tab has loaded or written; used to ignore our own SSE echoes. */
+let lastServerRevision = 0
 
 function toTimestamp(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) return value
@@ -157,20 +179,36 @@ async function readLocalState(): Promise<StoredState | null> {
 
     const normalized = normalizeState(result.raw)
     if (!normalized) return null
-    return { state: normalized, updatedAt: toTimestamp(result.meta) }
+
+    // Older caches stored the timestamp as a bare ISO string. Treat those as
+    // synced mirrors, not as unsaved offline edits.
+    let updatedAt = 0
+    let dirty = false
+    if (typeof result.meta === 'string') {
+      updatedAt = toTimestamp(result.meta)
+    } else if (result.meta && typeof result.meta === 'object') {
+      const meta = result.meta as { updatedAt?: unknown; dirty?: unknown }
+      updatedAt = toTimestamp(meta.updatedAt)
+      dirty = meta.dirty === true
+    }
+
+    return { state: normalized, updatedAt, dirty }
   } catch {
     return null
   }
 }
 
-async function writeLocalState(state: AppState, updatedAt: number): Promise<boolean> {
+async function writeLocalState(state: AppState, updatedAt: number, dirty = false): Promise<boolean> {
   try {
     const database = await openDatabase()
     await new Promise<void>((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, 'readwrite')
       const store = transaction.objectStore(STORE_NAME)
       store.put(state, STATE_KEY)
-      store.put(new Date(updatedAt).toISOString(), META_KEY)
+      store.put(
+        { updatedAt: new Date(updatedAt).toISOString(), dirty },
+        META_KEY,
+      )
       transaction.oncomplete = () => resolve()
       transaction.onerror = () => reject(transaction.error)
       transaction.onabort = () => reject(transaction.error)
@@ -182,23 +220,41 @@ async function writeLocalState(state: AppState, updatedAt: number): Promise<bool
   }
 }
 
-async function readServerState(): Promise<StoredState | null> {
+function serverBackend(value: unknown): ServerBackend {
+  return value === 'neon' ? 'neon' : 'sqlite'
+}
+
+async function readServerState(): Promise<ServerSnapshot | null> {
   try {
     const response = await fetch(SERVER_STATE_PATH, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(SERVER_READ_TIMEOUT_MS),
     })
     if (!response.ok) return null
-    const payload = (await response.json()) as { state?: unknown; updatedAt?: string | null }
+    const payload = (await response.json()) as {
+      state?: unknown
+      revision?: number
+      updatedAt?: string | null
+      backend?: string
+    }
     const normalized = normalizeState(payload.state)
     if (!normalized) return null
-    return { state: normalized, updatedAt: toTimestamp(payload.updatedAt) }
+
+    const revision = Number(payload.revision) || 0
+    lastServerRevision = Math.max(lastServerRevision, revision)
+
+    return {
+      state: normalized,
+      updatedAt: toTimestamp(payload.updatedAt),
+      revision,
+      backend: serverBackend(payload.backend),
+    }
   } catch {
     return null
   }
 }
 
-async function writeServerState(state: AppState): Promise<boolean> {
+async function writeServerState(state: AppState): Promise<ServerWriteResult | null> {
   try {
     const response = await fetch(SERVER_STATE_PATH, {
       method: 'PUT',
@@ -206,9 +262,30 @@ async function writeServerState(state: AppState): Promise<boolean> {
       body: JSON.stringify(state),
       signal: AbortSignal.timeout(SERVER_WRITE_TIMEOUT_MS),
     })
-    return response.ok
+    if (!response.ok) return null
+
+    const payload = (await response.json()) as {
+      state?: unknown
+      revision?: number
+      updatedAt?: string
+      backend?: string
+      bytes?: number
+    }
+    const normalized = normalizeState(payload.state)
+    if (!normalized) return null
+
+    const revision = Number(payload.revision) || 0
+    lastServerRevision = Math.max(lastServerRevision, revision)
+
+    return {
+      state: normalized,
+      revision,
+      updatedAt: toTimestamp(payload.updatedAt) || Date.now(),
+      backend: serverBackend(payload.backend),
+      bytes: Number(payload.bytes) || 0,
+    }
   } catch {
-    return false
+    return null
   }
 }
 
@@ -222,32 +299,36 @@ function readFallbackState(): AppState | null {
 }
 
 export async function loadState(): Promise<AppState> {
-  // The SQLite-backed API is the durable copy; IndexedDB is the fast local
-  // cache used when the API is unavailable (static hosting, offline). Whichever
-  // copy was written most recently wins so offline edits are never discarded.
+  // The Neon-backed API is the durable copy; IndexedDB is the fast local cache
+  // used when the API is unavailable (static hosting, offline). Whichever copy
+  // was written most recently wins so offline edits are never discarded.
   const [server, local] = await Promise.all([readServerState(), readLocalState()])
 
-  if (server && (!local || server.updatedAt >= local.updatedAt)) {
-    void writeLocalState(server.state, server.updatedAt || Date.now())
+  // The database wins whenever it has a state. A local cache only overrides it
+  // when it holds explicit unsaved edits (for example edits made while Neon was
+  // unreachable), never merely because its timestamp looks newer.
+  if (server && (!local || !local.dirty || server.updatedAt >= local.updatedAt)) {
+    void writeLocalState(server.state, server.updatedAt || Date.now(), false)
     return server.state
   }
 
   if (local) {
-    // This browser has newer (or the only) data: mirror it to the database.
-    if (!server || local.updatedAt > server.updatedAt) {
-      void writeServerState(local.state)
+    if (!server || local.dirty) {
+      const saved = await writeServerState(local.state)
+      if (saved) {
+        void writeLocalState(saved.state, saved.updatedAt || Date.now(), false)
+        return saved.state
+      }
     }
-    if (local.updatedAt) void writeLocalState(local.state, local.updatedAt)
+    if (local.updatedAt) void writeLocalState(local.state, local.updatedAt, local.dirty)
     return local.state
   }
 
-  if (server) return server.state
-
   const fallback = readFallbackState()
   if (fallback) {
-    void writeServerState(fallback)
-    void writeLocalState(fallback, Date.now())
-    return fallback
+    const saved = await writeServerState(fallback)
+    void writeLocalState(saved?.state ?? fallback, saved?.updatedAt ?? Date.now(), !saved)
+    return saved?.state ?? fallback
   }
 
   const initial = createInitialState()
@@ -255,27 +336,83 @@ export async function loadState(): Promise<AppState> {
   return initial
 }
 
-export async function saveState(state: AppState): Promise<SaveTarget> {
-  const updatedAt = Date.now()
-  const [localOk, serverOk] = await Promise.all([
-    writeLocalState(state, updatedAt),
-    writeServerState(state),
-  ])
+export async function saveState(state: AppState, options?: { cache?: boolean }): Promise<SaveResult> {
+  // Save to Neon first: the server swaps inline data URLs for content-addressed
+  // image URLs and returns the compact copy, which the UI can adopt immediately.
+  const server = await writeServerState(state)
+  if (server) {
+    if (options?.cache !== false) {
+      void writeLocalState(server.state, server.updatedAt || Date.now(), false)
+    }
+    return { target: server.backend, state: server.state }
+  }
 
-  if (serverOk) return 'sqlite'
-  if (localOk) return 'indexeddb'
+  const updatedAt = Date.now()
+  const localOk = await writeLocalState(state, updatedAt, true)
+  if (localOk) return { target: 'indexeddb', state }
 
   try {
     localStorage.setItem(FALLBACK_KEY, JSON.stringify(state))
-    return 'localstorage'
+    return { target: 'localstorage', state }
   } catch {
     throw new Error('Your changes could not be saved.')
   }
 }
 
+/**
+ * Live updates from the shared database. The server broadcasts state revisions
+ * over server-sent events, so a change saved in another tab or device appears
+ * here without a reload.
+ */
+export function subscribeToServerState(onState: (state: AppState) => void): () => void {
+  if (typeof EventSource === 'undefined') return () => {}
+
+  const source = new EventSource(SERVER_EVENTS_PATH)
+  let fetching = false
+  let pendingRevision = 0
+
+  const refresh = async () => {
+    if (fetching) return
+    fetching = true
+    try {
+      // A newer revision can arrive while a fetch is in flight; keep reading
+      // until this tab has caught up with the highest revision it has seen.
+      while (pendingRevision > lastServerRevision) {
+        const before = lastServerRevision
+        const snapshot = await readServerState()
+        if (!snapshot) return
+        void writeLocalState(snapshot.state, snapshot.updatedAt || Date.now(), false)
+        onState(snapshot.state)
+        if (lastServerRevision <= before) return
+      }
+    } finally {
+      fetching = false
+    }
+  }
+
+  const handler = (event: MessageEvent) => {
+    try {
+      const payload = JSON.parse(event.data) as { revision?: number }
+      const revision = Number(payload.revision)
+      if (!Number.isFinite(revision) || revision <= lastServerRevision) return
+      pendingRevision = Math.max(pendingRevision, revision)
+      void refresh()
+    } catch {
+      // Ignore malformed events; the next revision will retry.
+    }
+  }
+
+  source.addEventListener('state', handler as EventListener)
+  return () => source.close()
+}
+
 let pendingState: AppState | null = null
 let pendingTimer: number | null = null
-let flushing: Promise<void> | null = null
+let flushing: Promise<AppState | null> | null = null
+
+export function hasPendingStateSave(): boolean {
+  return pendingState !== null || flushing !== null
+}
 
 /**
  * Queue a save right after a CRUD action. Writes are coalesced for a few
@@ -291,7 +428,7 @@ export function queueStateSave(state: AppState): void {
   }, 80)
 }
 
-export function flushStateQueue(): Promise<void> {
+export function flushStateQueue(): Promise<AppState | null> {
   if (flushing) return flushing
   if (pendingTimer !== null) {
     window.clearTimeout(pendingTimer)
@@ -299,15 +436,20 @@ export function flushStateQueue(): Promise<void> {
   }
 
   flushing = (async () => {
+    let persisted: AppState | null = null
     while (pendingState) {
       const next = pendingState
       pendingState = null
       try {
-        await saveState(next)
+        const result = await saveState(next)
+        // The hosted copy may rewrite inline photos as URLs; callers use this
+        // to adopt the compact state when no newer edit arrived meanwhile.
+        persisted = result.state
       } catch {
         // Keep going: the local copy may still have been written.
       }
     }
+    return persisted
   })().finally(() => {
     flushing = null
   })
@@ -329,7 +471,8 @@ export function flushStateOnExit(): void {
   if (!next) return
   pendingState = null
 
-  void writeLocalState(next, Date.now())
+  // This copy never reached the server, so mark it as genuinely unsaved.
+  void writeLocalState(next, Date.now(), true)
 
   try {
     const body = new Blob([JSON.stringify(next)], { type: 'application/json' })

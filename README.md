@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:4173`. `npm run dev` starts both the Vite dev server and a small local API that writes your wardrobe to SQLite at `data/aurelle.db`. The dev server is fixed to that port so your saved wardrobe stays available. To make a production build:
+Open `http://localhost:4173`. `npm run dev` starts both the Vite dev server and a small local API. The API writes to Neon Postgres when `DATABASE_URL` is present (pulled into `.env.local` by `neon deploy`) and falls back to SQLite at `data/aurelle.db` offline. The dev server is fixed to that port so your saved wardrobe stays available. To make a production build:
 
 ```bash
 npm run build
@@ -17,6 +17,19 @@ npm run preview
 ```
 
 `npm run preview` also starts the API. If you only want the database API (for example while running Vite separately), use `npm run api`.
+
+## Hosted database (Neon)
+
+Aurelle uses Neon Postgres for the wardrobe, photos, trips and outfit selections, so the same data opens on every device and survives a rebuild or redeploy.
+
+- The project is linked by `.neon`; `neon.ts` declares the branch policy.
+- `neon deploy` applies the policy and pulls `DATABASE_URL` (pooled, used by the API) and `DATABASE_URL_UNPOOLED` (direct, used for schema) into `.env.local`.
+- On startup the API creates `aurelle_state`, `aurelle_images` and `aurelle_state_history` if they do not exist.
+- Uploaded cut-outs are deduplicated by SHA-256, stored as `bytea` in `aurelle_images`, and served from stable `/api/images/<hash>` URLs with immutable year-long caching. Reloading or rebuilding never re-uploads or re-downloads the same image.
+- `GET /api/events` streams state revisions over server-sent events, so other tabs and devices update without a refresh.
+- On the first Neon start, an existing `data/aurelle.db` is migrated automatically (including its inline photos).
+
+The API uses `pg` with the pooled connection for request traffic and the direct connection only for schema setup. Without `DATABASE_URL`, or when Neon is unreachable, the app falls back to the local SQLite API and IndexedDB cache.
 
 ## What is included
 
@@ -31,13 +44,13 @@ npm run preview
 - **Independent primary + backup styling** — each wardrobe category supports a primary choice and a backup choice independently. The same piece can be both, and changing one never changes the other.
 - **Live outfit previews** — primary and backup outfits are assembled from the actual uploaded photos, with ratings for colour, weather, comfort, walking, activity and style, plus wardrobe-aware styling suggestions.
 - **Outfit calendar** — a visual day-by-day calendar with both looks, completion status and quick links back into each day.
-- **Local persistence** — wardrobe items, images, trips and outfit selections are saved to a SQLite database (`data/aurelle.db`) through a small local API, with IndexedDB kept as an offline cache, so CRUD changes survive reloads, browser-data clears and different browsers on the same machine. The database keeps a rolling history of the last 40 snapshots. The curated wardrobe pieces are bundled as the seed wardrobe, with transparent background-removed cut-outs, so they also appear in a fresh browser.
+- **Durable persistence** — wardrobe items, photos, trips and outfit selections live in Neon Postgres, update live across tabs and devices through server-sent events, and survive rebuilds and redeploys. Uploaded photos are content-addressed in Postgres and served from cached URLs. Without `DATABASE_URL` it falls back to the local SQLite API (`data/aurelle.db`) and IndexedDB cache. The curated wardrobe pieces are bundled as the seed wardrobe, with transparent background-removed cut-outs, so they also appear in a fresh browser.
 - **Mobile-first responsive layout** — a bottom navigation bar, full-width hero cards and two-column outfit selection on phones.
 
 ## Notes
 
 - Uploaded photos are compressed to WebP (max 1500 px) before being stored, keeping the wardrobe fast while preserving good image quality.
-- Your wardrobe lives in `data/aurelle.db` (SQLite, created on first save and excluded from git). Copy that file to back up everything, or open it with any SQLite browser to inspect items. The API keeps the last 40 snapshots in `state_history`, and `GET /api/history` lists them.
+- Your wardrobe lives in Neon in the `aurelle_state` table, with photos in `aurelle_images`. The API keeps the last 40 snapshots per state in `aurelle_state_history`, and `GET /api/history` lists them. Without Neon, the wardrobe lives in `data/aurelle.db` (SQLite, excluded from git); copy that file to back up the fallback, or open it with any SQLite browser.
 - Background removal runs entirely on-device via `@imgly/background-removal`. The AI model is downloaded once from img.ly's CDN and cached by the browser; your photos are never uploaded. Paste a **direct** image link (a `.jpg`, `.png` or `.webp` URL) — product-page links such as a Zara PDP are not images and will be rejected.
 - Background removal is on by default for both uploads and pasted links; use the "Remove background automatically" toggle on an item to keep the original image instead.
 - The preloaded weather values are clearly labelled **seasonal estimates** and can be edited on each day.

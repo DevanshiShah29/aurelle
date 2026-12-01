@@ -62,7 +62,7 @@ export function AppShell() {
       ? 'Saving…'
       : saveStatus === 'error'
         ? 'Save failed'
-        : 'Saved on this device'
+        : 'Saved'
 
   return (
     <div className="app-shell">

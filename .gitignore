@@ -7,5 +7,12 @@ dist
 *.local
 *.tsbuildinfo
 
+# Hosted-database credentials (keep .env.example committed)
+.env
+.env.*
+!.env.example
+
 # Local visual review captures
 docs/review/
+.neon
+.vercel
