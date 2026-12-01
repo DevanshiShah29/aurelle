@@ -1,4 +1,7 @@
-import type { WardrobeItem } from '../types'
+import { itemColourGroups, type ColourGroupKey } from '../data/colourGroups'
+import { itemMaterials } from '../data/materials'
+import { isWishlist, ownershipOf } from './ownership'
+import type { WardrobeItem, WardrobeMaterial, WardrobeOwnership } from '../types'
 
 /**
  * Normalise free text for matching: case-fold, turn punctuation and repeated
@@ -18,7 +21,17 @@ function normalizeWardrobeText(value: string) {
  */
 export function wardrobeHaystack(item: WardrobeItem) {
   return normalizeWardrobeText(
-    [item.name, item.id, item.category, item.color, item.style, item.season, item.notes].join(' '),
+    [
+      item.name,
+      item.id,
+      item.category,
+      item.color,
+      ...(item.secondaryColors ?? []),
+      item.style,
+      item.season,
+      item.notes,
+      isWishlist(item) ? 'wishlist not owned' : 'owned',
+    ].join(' '),
   )
 }
 
@@ -65,6 +78,9 @@ export interface WardrobeFilters {
   query?: string
   season?: SeasonFilter | null
   warmth?: WarmthBand | null
+  colour?: ColourGroupKey | null
+  materials?: WardrobeMaterial[] | null
+  ownership?: WardrobeOwnership | null
   favouritesOnly?: boolean
 }
 
@@ -79,6 +95,28 @@ export function matchesWarmth(item: WardrobeItem, warmth?: WarmthBand | null) {
   return item.warmth >= range.min && item.warmth <= range.max
 }
 
+/** Multi-colour pieces match every colour family they carry. */
+export function matchesColourGroup(item: WardrobeItem, colour?: ColourGroupKey | null) {
+  if (!colour) return true
+  return itemColourGroups(item).includes(colour)
+}
+
+/**
+ * Material is multi-select: a piece matches when it carries any of the chosen
+ * materials. Selecting nothing means "all materials".
+ */
+export function matchesMaterial(item: WardrobeItem, materials?: readonly WardrobeMaterial[] | null) {
+  if (!materials || materials.length === 0) return true
+  const own = itemMaterials(item)
+  return materials.some((material) => own.includes(material))
+}
+
+/** Ownership is independent of every other filter and of wardrobe status. */
+export function matchesOwnership(item: WardrobeItem, ownership?: WardrobeOwnership | null) {
+  if (!ownership) return true
+  return ownershipOf(item) === ownership
+}
+
 /**
  * A piece matches when every active group agrees. Groups combine with AND;
  * inside a group only one value can be active at a time.
@@ -87,6 +125,9 @@ export function matchesWardrobeFilters(item: WardrobeItem, filters: WardrobeFilt
   return (
     matchesSeason(item, filters.season) &&
     matchesWarmth(item, filters.warmth) &&
+    matchesColourGroup(item, filters.colour) &&
+    matchesMaterial(item, filters.materials) &&
+    matchesOwnership(item, filters.ownership) &&
     (!filters.favouritesOnly || Boolean(item.favourite)) &&
     matchesWardrobeQuery(item, filters.query ?? '')
   )

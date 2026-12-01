@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  CheckCircle2,
+  Heart,
   ImagePlus,
   Link2,
   Palette,
+  ScanSearch,
   Sparkles,
   Trash2,
   UploadCloud,
@@ -18,10 +21,19 @@ import {
   WARDROBE_CATEGORIES,
   CATEGORY_META,
 } from '../data/categories'
+import {
+  MAX_SECONDARY_COLOURS,
+  normalizeSecondaryColours,
+} from '../data/colourGroups'
+import { materialThumb } from '../data/materialGuide'
+import { MATERIAL_OPTIONS, itemMaterials, materialsForSave } from '../data/materials'
 import { useWardrobe } from '../context/WardrobeContext'
+import { detectDominantColour } from '../lib/colourDetection'
+import { ownershipOf } from '../lib/ownership'
 import { cn, createItemId, fileToImageDataUrl, inferNameFromImageSource } from '../lib/utils'
 import { imageUrlToDataUrl, removeImageBackground, type RemovalProgress } from '../lib/background'
-import type { ItemDraft, WardrobeCategory, WardrobeItem } from '../types'
+import type { ItemDraft, WardrobeCategory, WardrobeItem, WardrobeMaterial } from '../types'
+import { MaterialGuideModal } from './MaterialGuideModal'
 import { ConfirmDialog, FormError, Modal, Photo } from './ui'
 
 interface ItemFormModalProps {
@@ -35,6 +47,7 @@ const emptyDraft = (category: WardrobeCategory): ItemDraft => ({
   name: '',
   category,
   color: '',
+  secondaryColors: [],
   style: 'Feminine',
   season: 'All seasons',
   warmth: 3,
@@ -43,6 +56,9 @@ const emptyDraft = (category: WardrobeCategory): ItemDraft => ({
   notes: '',
   image: '',
   imageUrl: '',
+  materials: [],
+  // Most pieces are clothes you already own, so adding one stays effortless.
+  ownership: 'owned',
 })
 
 export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }: ItemFormModalProps) {
@@ -57,7 +73,10 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
   const [urlValue, setUrlValue] = useState('')
   const [removeBg, setRemoveBg] = useState(true)
   const [dragging, setDragging] = useState(false)
+  const [detecting, setDetecting] = useState(false)
+  const [colourNote, setColourNote] = useState('')
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [materialGuideOpen, setMaterialGuideOpen] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const suggestedName = useRef('')
   const processing = photoStage !== 'idle'
@@ -69,6 +88,7 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
         name: item.name,
         category: item.category,
         color: item.color,
+        secondaryColors: normalizeSecondaryColours(item.color, item.secondaryColors),
         style: item.style,
         season: item.season,
         warmth: item.warmth,
@@ -77,6 +97,8 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
         notes: item.notes,
         image: item.image,
         imageUrl: item.imageUrl ?? '',
+        materials: itemMaterials(item),
+        ownership: ownershipOf(item),
       })
     } else {
       setDraft(emptyDraft(initialCategory))
@@ -88,7 +110,10 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
     setUrlValue(item?.imageUrl ?? '')
     setRemoveBg(true)
     setDragging(false)
+    setDetecting(false)
+    setColourNote('')
     setConfirmDeleteOpen(false)
+    setMaterialGuideOpen(false)
     suggestedName.current = ''
   }, [open, item, initialCategory])
 
@@ -135,13 +160,93 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
 
   const applySuggestedName = (source: File | string) => {
     const suggestion = inferNameFromImageSource(source)
-    if (!suggestion) return
+    if (!suggestion) return ''
     setDraft((current) => {
       // Never overwrite a name the user typed; only fill an empty field or
       // replace a name that we suggested from an earlier photo.
       if (current.name.trim() && current.name !== suggestedName.current) return current
       suggestedName.current = suggestion
       return { ...current, name: suggestion }
+    })
+    return suggestion
+  }
+
+  // Fill an empty colour field from the photo without ever overwriting a
+  // colour the person has typed themselves.
+  const maybeDetectColour = async (image: string, itemName: string) => {
+    if (draft.color.trim()) return
+    setDetecting(true)
+    try {
+      const detected = await detectDominantColour(image, draft.category, itemName)
+      if (!detected) return
+      setDraft((current) => (current.color.trim() ? current : { ...current, color: detected.name }))
+      setColourNote(`Detected ${detected.name.toLowerCase()} from the photo — adjust if needed.`)
+    } catch {
+      // Detection is a convenience; choosing a swatch always works.
+    } finally {
+      setDetecting(false)
+    }
+  }
+
+  const detectFromPhoto = async () => {
+    if (!draft.image || detecting || processing) return
+    setDetecting(true)
+    setColourNote('')
+    try {
+      const detected = await detectDominantColour(draft.image, draft.category, draft.name)
+      if (!detected) {
+        setColourNote('Could not read a colour from this photo — choose one below.')
+        return
+      }
+      setDraft((current) => ({
+        ...current,
+        color: detected.name,
+        secondaryColors: (current.secondaryColors ?? []).filter(
+          (colour) => colour.toLowerCase() !== detected.name.toLowerCase(),
+        ),
+      }))
+      setColourNote(`Detected ${detected.name.toLowerCase()} from the photo — adjust if needed.`)
+    } catch {
+      setColourNote('Could not read a colour from this photo — choose one below.')
+    } finally {
+      setDetecting(false)
+    }
+  }
+
+  const setPrimaryColour = (name: string) => {
+    setColourNote('')
+    setDraft((current) => ({
+      ...current,
+      color: name,
+      secondaryColors: (current.secondaryColors ?? []).filter(
+        (colour) => colour.toLowerCase() !== name.toLowerCase(),
+      ),
+    }))
+  }
+
+  const toggleSecondaryColour = (name: string) => {
+    if (name.trim().toLowerCase() === draft.color.trim().toLowerCase()) return
+    setColourNote('')
+    setDraft((current) => {
+      const existing = current.secondaryColors ?? []
+      const key = name.toLowerCase()
+      if (existing.some((colour) => colour.toLowerCase() === key)) {
+        return { ...current, secondaryColors: existing.filter((colour) => colour.toLowerCase() !== key) }
+      }
+      if (existing.length >= MAX_SECONDARY_COLOURS) return current
+      return { ...current, secondaryColors: [...existing, name] }
+    })
+  }
+
+  const toggleMaterial = (material: WardrobeMaterial) => {
+    setDraft((current) => {
+      const existing = current.materials ?? []
+      return {
+        ...current,
+        materials: existing.includes(material)
+          ? existing.filter((entry) => entry !== material)
+          : [...existing, material],
+      }
     })
   }
 
@@ -172,7 +277,8 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
         imageUrl: source instanceof File ? '' : source.trim(),
       }))
       if (source instanceof File) setUrlValue('')
-      applySuggestedName(source)
+      const suggested = applySuggestedName(source)
+      void maybeDetectColour(image, draft.name.trim() || suggested)
       notify(removeBg ? 'Background removed — ready to save' : 'Photo ready to save')
     } catch (caught) {
       setPhotoError(caught instanceof Error ? caught.message : 'That photo could not be added.')
@@ -210,12 +316,26 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
     if (!draft.image) return setError('Add a photo so it can appear in your outfits.')
     if (!draft.color.trim()) return setError('Add the main colour.')
 
+    const secondaryColors = normalizeSecondaryColours(draft.color, draft.secondaryColors)
+    const draftMaterials = draft.materials ?? []
+
+    // Opening an older piece pre-fills its inferred materials so the form
+    // reflects the filter. Saving without changing them must not promote that
+    // inference into stored data; only a real edit becomes explicit.
+    const materials = materialsForSave(
+      item?.materials,
+      draftMaterials,
+      item ? itemMaterials(item) : [],
+    )
+
     if (item) {
       updateItem({
         ...item,
         ...draft,
         name: draft.name.trim(),
         color: draft.color.trim(),
+        secondaryColors,
+        materials,
         style: draft.style.trim(),
         season: draft.season,
         notes: draft.notes.trim(),
@@ -227,9 +347,11 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
         ...draft,
         name: draft.name.trim(),
         color: draft.color.trim(),
+        secondaryColors,
         style: draft.style.trim() || 'Personal',
         notes: draft.notes.trim(),
         imageUrl: draft.imageUrl?.trim() || undefined,
+        materials,
       })
       notify(`${draft.name.trim()} added to your wardrobe`)
     }
@@ -237,6 +359,9 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
   }
 
   const categoryColor = CATEGORY_META[draft.category].color
+  const primaryKey = draft.color.trim().toLowerCase()
+  const secondaryCount = draft.secondaryColors?.length ?? 0
+  const selectedMaterials = draft.materials ?? []
 
   return (
     <>
@@ -440,32 +565,188 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
               </label>
             </div>
 
-            <div className="field">
-              <span className="field-label">
-                <Palette size={14} /> Main colour
+            <div className="field ownership-field">
+              <span className="field-label">Ownership</span>
+              <div className="segmented-control ownership-control" role="group" aria-label="Ownership">
+                <button
+                  type="button"
+                  className={cn('segment', draft.ownership === 'owned' && 'is-active')}
+                  aria-pressed={draft.ownership === 'owned'}
+                  onClick={() => update('ownership', 'owned')}
+                >
+                  <CheckCircle2 size={14} />
+                  I own this
+                </button>
+                <button
+                  type="button"
+                  className={cn('segment', draft.ownership === 'wishlist' && 'is-active')}
+                  aria-pressed={draft.ownership === 'wishlist'}
+                  onClick={() => update('ownership', 'wishlist')}
+                >
+                  <Heart
+                    size={14}
+                    fill={draft.ownership === 'wishlist' ? 'currentColor' : 'none'}
+                  />
+                  Wishlist
+                </button>
+              </div>
+              <span className="field-hint">
+                {draft.ownership === 'wishlist'
+                  ? 'Kept for outfit inspiration and clearly marked as not owned. It stays available when you plan looks.'
+                  : 'A real piece in your wardrobe, ready to wear and plan with.'}
               </span>
+            </div>
+
+            <div className="field colour-field">
+              <div className="colour-field-head">
+                <span className="field-label">
+                  <Palette size={14} /> Main colour
+                </span>
+                <button
+                  type="button"
+                  className="colour-detect-button"
+                  onClick={() => void detectFromPhoto()}
+                  disabled={!draft.image || detecting || processing}
+                >
+                  {detecting ? <span className="spinner spinner-tiny" /> : <Sparkles size={12} />}
+                  {detecting ? 'Detecting…' : 'Detect from photo'}
+                </button>
+              </div>
               <input
                 className="text-input"
                 value={draft.color}
                 onChange={(event) => update('color', event.target.value)}
                 placeholder="e.g. Soft cream"
               />
-              <div className="colour-swatches" aria-label="Colour suggestions">
-                {ITEM_COLORS.map((colour) => (
-                  <button
-                    key={colour.name}
-                    type="button"
-                    className={cn(
-                      'colour-swatch',
-                      draft.color.toLowerCase() === colour.name.toLowerCase() && 'is-selected',
-                    )}
-                    style={{ backgroundColor: colour.hex }}
-                    title={colour.name}
-                    aria-label={`Use ${colour.name}`}
-                    onClick={() => update('color', colour.name)}
-                  />
-                ))}
+              <div className="colour-swatches" aria-label="Main colour suggestions">
+                {ITEM_COLORS.map((colour) => {
+                  const selected = primaryKey === colour.name.toLowerCase()
+                  return (
+                    <button
+                      key={colour.name}
+                      type="button"
+                      className={cn('colour-swatch', selected && 'is-selected')}
+                      style={{ backgroundColor: colour.hex }}
+                      title={colour.name}
+                      aria-label={`Use ${colour.name} as the main colour`}
+                      aria-pressed={selected}
+                      onClick={() => setPrimaryColour(colour.name)}
+                    />
+                  )
+                })}
               </div>
+              {colourNote && <span className="field-hint">{colourNote}</span>}
+            </div>
+
+            <div className="field colour-secondary-field">
+              <span className="field-label">
+                Also has <span className="field-optional">optional</span>
+              </span>
+              <div
+                className="colour-swatches colour-swatches-secondary"
+                aria-label="Additional colour suggestions"
+              >
+                {ITEM_COLORS.map((colour) => {
+                  const isPrimary = primaryKey === colour.name.toLowerCase()
+                  const selected = (draft.secondaryColors ?? []).some(
+                    (entry) => entry.toLowerCase() === colour.name.toLowerCase(),
+                  )
+                  const maxed = secondaryCount >= MAX_SECONDARY_COLOURS && !selected
+                  return (
+                    <button
+                      key={colour.name}
+                      type="button"
+                      className={cn(
+                        'colour-swatch',
+                        'colour-swatch-small',
+                        selected && 'is-selected',
+                        isPrimary && 'is-primary',
+                      )}
+                      style={{ backgroundColor: colour.hex }}
+                      title={
+                        isPrimary
+                          ? `${colour.name} is already the main colour`
+                          : selected
+                            ? `Remove ${colour.name}`
+                            : `Also add ${colour.name}`
+                      }
+                      aria-label={
+                        isPrimary
+                          ? `${colour.name} is already the main colour`
+                          : `${selected ? 'Remove' : 'Add'} ${colour.name} as an extra colour`
+                      }
+                      aria-pressed={selected}
+                      disabled={isPrimary || maxed}
+                      onClick={() => toggleSecondaryColour(colour.name)}
+                    />
+                  )
+                })}
+              </div>
+              <span className="field-hint">
+                {secondaryCount >= MAX_SECONDARY_COLOURS
+                  ? `${secondaryCount} of ${MAX_SECONDARY_COLOURS} extra colours · tap a selected swatch to swap it`
+                  : secondaryCount > 0
+                    ? `${secondaryCount} of ${MAX_SECONDARY_COLOURS} extra colours · the main swatch keeps priority`
+                    : 'Tap any extra colours in this piece — useful for prints, stripes and trims.'}
+              </span>
+            </div>
+
+            <div className="field material-field">
+              <div className="material-field-head">
+                <span className="field-label">
+                  Material <span className="field-optional">optional</span>
+                </span>
+                <button
+                  type="button"
+                  className="colour-detect-button material-guide-button"
+                  onClick={() => setMaterialGuideOpen(true)}
+                >
+                  <ScanSearch size={12} />
+                  Identify material
+                </button>
+              </div>
+              <div className="material-options" role="group" aria-label="Materials">
+                <button
+                  type="button"
+                  className={cn(
+                    'material-option',
+                    'material-option-unsure',
+                    selectedMaterials.length === 0 && 'is-selected',
+                  )}
+                  aria-pressed={selectedMaterials.length === 0}
+                  title="Leave material blank — you can add it later"
+                  onClick={() => update('materials', [])}
+                >
+                  <span className="material-option-thumb is-unsure" aria-hidden="true">
+                    ?
+                  </span>
+                  Not sure
+                </button>
+                {MATERIAL_OPTIONS.map((material) => {
+                  const selected = selectedMaterials.includes(material)
+                  const thumb = materialThumb(material)
+                  return (
+                    <button
+                      key={material}
+                      type="button"
+                      className={cn('material-option', selected && 'is-selected')}
+                      aria-pressed={selected}
+                      onClick={() => toggleMaterial(material)}
+                    >
+                      <span
+                        className={cn('material-option-thumb', !thumb && 'is-other')}
+                        style={thumb ? { backgroundImage: `url(${thumb})` } : undefined}
+                        aria-hidden="true"
+                      />
+                      {material}
+                    </button>
+                  )
+                })}
+              </div>
+              <span className="field-hint">
+                Pick every fabric in this piece — blends can have more than one. If you are not sure,
+                choose Not sure and leave it blank.
+              </span>
             </div>
 
             <div className="form-grid-two">
@@ -611,6 +892,13 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
           notify(`${item.name} removed`)
           onClose()
         }}
+      />
+
+      <MaterialGuideModal
+        open={materialGuideOpen}
+        onClose={() => setMaterialGuideOpen(false)}
+        highlighted={selectedMaterials}
+        highlightLabel="In this piece"
       />
     </>
   )

@@ -2,7 +2,7 @@ import type { WardrobeItem } from '../types'
 import { WARDROBE_ADDITIONS } from './seedWardrobeAdditions'
 import { WARDROBE_UPLOADS } from './seedWardrobeUploads'
 
-export const WARDROBE_SEED_VERSION = 4
+export const WARDROBE_SEED_VERSION = 7
 
 type SeedWardrobeItem = Omit<WardrobeItem, 'image' | 'createdAt' | 'updatedAt'> & {
   file: string
@@ -21,19 +21,6 @@ const BASE_ITEMS: SeedWardrobeItem[] = [
     comfort: 4,
     walking: 4,
     notes: 'Sheer black blouse with white star embroidery and a neat crew neck. Layer a cami underneath.',
-  },
-  {
-    id: 'T3',
-    file: 'T3-red-floral-peplum-top.jpg',
-    name: 'Red Floral Peplum Top',
-    category: 'Tops',
-    color: 'Red',
-    style: 'Feminine',
-    season: 'Spring',
-    warmth: 1,
-    comfort: 4,
-    walking: 4,
-    notes: 'Red floral sleeveless top with a fitted waist and soft peplum hem.',
   },
   {
     id: 'P1',
@@ -86,19 +73,6 @@ const BASE_ITEMS: SeedWardrobeItem[] = [
     comfort: 4,
     walking: 4,
     notes: 'Long white tiered cotton maxi skirt with a modest, breezy shape.',
-  },
-  {
-    id: 'T5',
-    file: 'T5-red-gingham-top.jpg',
-    name: 'Red Gingham Puff-Sleeve Top',
-    category: 'Tops',
-    color: 'Red',
-    style: 'Feminine',
-    season: 'Spring',
-    warmth: 1,
-    comfort: 4,
-    walking: 4,
-    notes: 'Red gingham sweetheart top with puff sleeves and a front tie.',
   },
   {
     id: 'O4',
@@ -255,19 +229,6 @@ const BASE_ITEMS: SeedWardrobeItem[] = [
     comfort: 4,
     walking: 5,
     notes: 'Black canvas low-top sneakers with white laces.',
-  },
-  {
-    id: 'P4',
-    file: 'P4-chocolate-wide-leg-trousers.jpg',
-    name: 'Chocolate Wide-Leg Trousers',
-    category: 'Bottoms',
-    color: 'Brown',
-    style: 'Classic',
-    season: 'All seasons',
-    warmth: 3,
-    comfort: 4,
-    walking: 4,
-    notes: 'Chocolate brown pleated trousers with a fluid wide leg.',
   },
   {
     id: 'D2',
@@ -498,6 +459,7 @@ const seedTimestamp = Date.parse('2026-11-26T15:20:00.000Z')
 
 export const SEEDED_WARDROBE: WardrobeItem[] = ITEMS.map(({ file, ...item }, index) => ({
   ...item,
+  ownership: 'owned',
   image: `/wardrobe/${file.replace(/\.(jpg|jpeg|png)$/i, '.webp')}`,
   createdAt: new Date(seedTimestamp - index * 60_000).toISOString(),
   updatedAt: new Date(seedTimestamp - index * 60_000).toISOString(),

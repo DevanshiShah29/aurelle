@@ -3,11 +3,13 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   CloudSun,
   Flower2,
   Footprints,
   Gem,
+  Heart,
   Layers2,
   MapPin,
   Navigation,
@@ -32,7 +34,7 @@ import {
   type RerollAcceptResult,
 } from '../components/OutfitBits'
 import { RouteMap } from '../components/RouteMap'
-import { EmptyState, FilterChip, Photo } from '../components/ui'
+import { EmptyState, FilterChip, OwnershipBadge, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
 import {
   CATEGORY_META,
@@ -41,7 +43,14 @@ import {
   SELECTION_TO_WARDROBE,
   WARDROBE_CATEGORIES,
 } from '../data/categories'
+import {
+  COLOUR_GROUPS,
+  COLOUR_GROUP_META,
+  itemColourGroups,
+  type ColourGroupKey,
+} from '../data/colourGroups'
 import { ROUTE_TRIP_ID, scenesForDay } from '../data/route'
+import { isWishlist } from '../lib/ownership'
 import { selectionCount } from '../lib/outfit'
 import { SLOT_LABELS, validateSlotAlternative } from '../lib/stylist'
 import { useScrollFade } from '../lib/useScrollFade'
@@ -68,6 +77,7 @@ import type {
   SelectionSectionMeta,
   TripDay,
   WardrobeItem,
+  WardrobeOwnership,
 } from '../types'
 
 const ADD_LABEL: Record<WardrobeItem['category'], string> = {
@@ -85,6 +95,8 @@ interface PickerState {
   search: string
   season: SeasonFilter | null
   warmth: WarmthBand | null
+  colour: ColourGroupKey | null
+  ownership: WardrobeOwnership | null
   favouritesOnly: boolean
   filtersOpen: boolean
 }
@@ -93,6 +105,8 @@ const EMPTY_PICKER: PickerState = {
   search: '',
   season: null,
   warmth: null,
+  colour: null,
+  ownership: null,
   favouritesOnly: false,
   filtersOpen: false,
 }
@@ -255,6 +269,9 @@ function ItemSelectionCard({
           {secondary && <span className="selection-flag flag-secondary">B · Backup</span>}
         </div>
         {reason && <span className="suggestion-ribbon">{reason}</span>}
+        {isWishlist(item) && (
+          <OwnershipBadge compact className="selection-ownership-badge" />
+        )}
       </div>
       <div className="selection-item-body">
         <div className="selection-item-title">
@@ -340,13 +357,30 @@ export function DayPlannerPage() {
   const activeFilterCount =
     (activePicker.season ? 1 : 0) +
     (activePicker.warmth ? 1 : 0) +
+    (activePicker.colour ? 1 : 0) +
+    (activePicker.ownership ? 1 : 0) +
     (activePicker.favouritesOnly ? 1 : 0)
   const filtering = searching || activeFilterCount > 0
   const filterLabels = [
     activePicker.season,
     activePicker.warmth ? WARMTH_BAND_LABELS[activePicker.warmth] : null,
+    activePicker.colour ? COLOUR_GROUP_META[activePicker.colour].label : null,
+    activePicker.ownership === 'owned'
+      ? 'I own this'
+      : activePicker.ownership === 'wishlist'
+        ? 'Wishlist'
+        : null,
     activePicker.favouritesOnly ? 'Favourites' : null,
   ].filter(Boolean)
+
+  const pickerColourGroups = useMemo(() => {
+    const present = new Set<ColourGroupKey>()
+    state.wardrobe.forEach((item) => {
+      itemColourGroups(item).forEach((group) => present.add(group))
+      if (!item.color.trim()) present.add('other')
+    })
+    return COLOUR_GROUPS.filter((group) => present.has(group.key))
+  }, [state.wardrobe])
 
   const updatePicker = <K extends keyof PickerState>(key: K, value: PickerState[K]) => {
     setPicker((current) => ({ ...current, [key]: value }))
@@ -434,6 +468,8 @@ export function DayPlannerPage() {
                   query,
                   season: activePicker.season,
                   warmth: activePicker.warmth,
+                  colour: activePicker.colour,
+                  ownership: activePicker.ownership,
                   favouritesOnly: activePicker.favouritesOnly,
                 }),
             )
@@ -554,6 +590,8 @@ export function DayPlannerPage() {
       ...current,
       season: null,
       warmth: null,
+      colour: null,
+      ownership: null,
       favouritesOnly: false,
     }))
   }
@@ -1020,6 +1058,69 @@ export function DayPlannerPage() {
                     </div>
                   </div>
 
+                  <div className="selection-filter-group" role="group" aria-label="Colour">
+                    <span className="selection-filter-label">Colour</span>
+                    <div className="selection-filter-chips">
+                      <FilterChip
+                        active={!activePicker.colour}
+                        onClick={() => updatePicker('colour', null)}
+                      >
+                        Any
+                      </FilterChip>
+                      {pickerColourGroups.map((group) => (
+                        <FilterChip
+                          key={group.key}
+                          active={activePicker.colour === group.key}
+                          leading={
+                            <i
+                              className="filter-dot"
+                              style={
+                                group.gradient
+                                  ? { backgroundImage: group.gradient }
+                                  : { background: group.swatch }
+                              }
+                              aria-hidden="true"
+                            />
+                          }
+                          onClick={() => updatePicker('colour', group.key)}
+                        >
+                          {group.label}
+                        </FilterChip>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="selection-filter-group" role="group" aria-label="Availability">
+                    <span className="selection-filter-label">Availability</span>
+                    <div className="selection-filter-chips">
+                      <FilterChip
+                        active={!activePicker.ownership}
+                        onClick={() => updatePicker('ownership', null)}
+                      >
+                        Any
+                      </FilterChip>
+                      <FilterChip
+                        active={activePicker.ownership === 'owned'}
+                        leading={<CheckCircle2 size={13} />}
+                        onClick={() => updatePicker('ownership', 'owned')}
+                      >
+                        I own this
+                      </FilterChip>
+                      <FilterChip
+                        active={activePicker.ownership === 'wishlist'}
+                        leading={
+                          <Heart
+                            size={13}
+                            fill={activePicker.ownership === 'wishlist' ? 'currentColor' : 'none'}
+                          />
+                        }
+                        onClick={() => updatePicker('ownership', 'wishlist')}
+                      >
+                        Wishlist
+                      </FilterChip>
+                    </div>
+                  </div>
+
                   <div className="selection-filter-group" role="group" aria-label="Favourites">
                     <span className="selection-filter-label">Show</span>
                     <div className="selection-filter-chips">
@@ -1078,7 +1179,7 @@ export function DayPlannerPage() {
             }
             copy={
               activeFilterCount > 0
-                ? 'Try a different season or warmth — or clear the filters to see everything again.'
+                ? 'Try a different season, availability or warmth — or clear the filters to see everything again.'
                 : 'Try a different name, colour, style or ID — or clear the search to see everything again.'
             }
             action={

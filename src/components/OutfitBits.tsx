@@ -4,6 +4,7 @@ import {
   CloudRain,
   CloudSnow,
   CloudSun,
+  Heart,
   Layers3,
   RefreshCw,
   Shirt,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react'
 import { CATEGORY_META, SELECTION_CATEGORY_ORDER } from '../data/categories'
 import { buildLook } from '../lib/outfit'
+import { isWishlist } from '../lib/ownership'
 import { recommendSlotAlternative, SLOT_LABELS } from '../lib/stylist'
 import { cn, weatherLabel } from '../lib/utils'
 import type {
@@ -24,7 +26,7 @@ import type {
   TripDay,
   WardrobeItem,
 } from '../types'
-import { Photo, StatusDot } from './ui'
+import { OwnershipBadge, Photo, StatusDot } from './ui'
 
 export function WeatherIcon({
   condition,
@@ -92,9 +94,22 @@ export function MiniLookPhotos({
   return (
     <div className={cn('mini-look-photos', `mini-look-${size}`, `mini-count-${Math.min(visible.length, 4)}`)}>
       {visible.map((item) => (
-        <span key={item.id} className="mini-look-photo" title={`${item.name} (${item.id})`}>
-          <Photo src={item.image} alt={item.name} fallback={<Shirt size={14} />} />
+        <span
+          key={item.id}
+          className="mini-look-photo"
+          title={`${item.name} (${item.id})${isWishlist(item) ? ' · Wishlist' : ''}`}
+        >
+          <Photo
+            src={item.image}
+            alt={`${item.name}${isWishlist(item) ? ' (wishlist)' : ''}`}
+            fallback={<Shirt size={14} />}
+          />
           <span className="mini-look-id">{item.id}</span>
+          {isWishlist(item) && (
+            <span className="mini-look-wishlist" aria-hidden="true">
+              ♡
+            </span>
+          )}
         </span>
       ))}
       {hidden > 0 && <span className="mini-look-more">+{hidden}</span>}
@@ -216,6 +231,7 @@ export function OutfitLookCard({
   reroll?: SlotRerollConfig
 }) {
   const evaluation = look.evaluation
+  const wishlistCount = look.pieces.filter((piece) => isWishlist(piece.item)).length
   const isPrimary = look.role === 'primary'
   const roleLabel = isPrimary ? 'Primary look' : 'Backup look'
   const roleCaption = isPrimary ? 'Built from your primary picks' : 'Built from your secondary picks'
@@ -249,6 +265,9 @@ export function OutfitLookCard({
                   className="collage-image"
                   fallback={<Shirt size={26} />}
                 />
+                {isWishlist(piece.item) && (
+                  <OwnershipBadge compact className="collage-ownership-badge" />
+                )}
                 <figcaption>
                   {/* Sits on the dark caption overlay, so keep the pale category tint. */}
                   <span style={{ color: meta.softColor }}>{piece.item.id}</span>
@@ -282,6 +301,13 @@ export function OutfitLookCard({
               <span className="look-warning">{evaluation.warnings[0]}</span>
             )}
           </div>
+          {wishlistCount > 0 && (
+            <p className="look-ownership-note">
+              <Heart size={12} fill="currentColor" aria-hidden="true" />
+              {wishlistCount} wishlist {wishlistCount === 1 ? 'piece' : 'pieces'} in this
+              look — inspiration only, not in your wardrobe yet.
+            </p>
+          )}
           <p className="look-summary">{evaluation.summary}</p>
 
           <div className="metric-grid">
@@ -571,7 +597,11 @@ function SlotRerollTray({
               <div className="look-swap-piece-copy">
                 <span className="look-swap-kicker">Now</span>
                 <strong>{current?.name ?? 'Current piece unavailable'}</strong>
-                <small>{current ? `${current.id} · ${slotLabel}` : 'Unavailable'}</small>
+                <small>
+                  {current
+                    ? `${current.id} · ${slotLabel}${isWishlist(current) ? ' · Wishlist' : ''}`
+                    : 'Unavailable'}
+                </small>
               </div>
             </div>
 
@@ -590,7 +620,10 @@ function SlotRerollTray({
               <div className="look-swap-piece-copy">
                 <span className="look-swap-kicker">Try</span>
                 <strong>{preview.item.name}</strong>
-                <small>{preview.item.id} · {slotLabel}</small>
+                <small>
+                  {preview.item.id} · {slotLabel}
+                  {isWishlist(preview.item) ? ' · Wishlist' : ''}
+                </small>
               </div>
             </div>
           </div>

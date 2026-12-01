@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { createInitialState } from '../data/initialTrip'
 import { WARDROBE_TO_SELECTION } from '../data/categories'
-import { loadState, saveState } from '../lib/storage'
+import { loadState, queueStateSave, flushStateQueue, flushStateOnExit } from '../lib/storage'
 import { createId, createItemId, getInclusiveDates } from '../lib/utils'
 import type {
   AppState,
@@ -80,13 +80,26 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   const [isLoaded, setIsLoaded] = useState(false)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [toast, setToast] = useState<string | null>(null)
-  const saveTimer = useRef<number | null>(null)
   const toastTimer = useRef<number | null>(null)
   const latestState = useRef(state)
 
   useEffect(() => {
     latestState.current = state
   }, [state])
+
+  // Every mutation goes through here: the ref is the source of truth so a
+  // burst of edits never reads a stale snapshot, and each change is written to
+  // SQLite/IndexedDB immediately instead of waiting on a long debounce.
+  const applyState = useCallback((updater: (current: AppState) => AppState) => {
+    const next = updater(latestState.current)
+    latestState.current = next
+    setState(next)
+    setSaveStatus('saving')
+    queueStateSave(next)
+    flushStateQueue()
+      .then(() => setSaveStatus('saved'))
+      .catch(() => setSaveStatus('error'))
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -102,29 +115,19 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (!isLoaded) return
-    setSaveStatus('saving')
-    if (saveTimer.current) window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => {
-      saveState(state)
-        .then(() => setSaveStatus('saved'))
-        .catch(() => setSaveStatus('error'))
-    }, 380)
+    const handleHide = () => {
+      if (document.visibilityState === 'hidden') flushStateOnExit()
+    }
+    const handlePageHide = () => flushStateOnExit()
 
+    document.addEventListener('visibilitychange', handleHide)
+    window.addEventListener('pagehide', handlePageHide)
     return () => {
-      if (saveTimer.current) window.clearTimeout(saveTimer.current)
+      document.removeEventListener('visibilitychange', handleHide)
+      window.removeEventListener('pagehide', handlePageHide)
+      flushStateOnExit()
     }
-  }, [state, isLoaded])
-
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.visibilityState === 'hidden' && isLoaded) {
-        void saveState(latestState.current)
-      }
-    }
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () => document.removeEventListener('visibilitychange', handleVisibility)
-  }, [isLoaded])
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -151,7 +154,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       createdAt: timestamp,
       updatedAt: timestamp,
     }
-    setState((current) => ({
+    applyState((current) => ({
       ...current,
       wardrobe: [item, ...current.wardrobe],
     }))
@@ -159,7 +162,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateItem = useCallback((item: WardrobeItem) => {
-    setState((current) => {
+    applyState((current) => {
       const previous = current.wardrobe.find((existing) => existing.id === item.id)
       let selections = current.selections
 
@@ -205,7 +208,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const deleteItem = useCallback((itemId: string) => {
-    setState((current) => {
+    applyState((current) => {
       const selections: Record<string, DaySelections> = {}
       for (const [dayId, daySelections] of Object.entries(current.selections)) {
         const cleaned: DaySelections = {}
@@ -229,7 +232,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
 
   const setSelection = useCallback(
     (dayId: string, category: SelectionCategory, role: SelectionRole, itemId: string) => {
-      setState((current) => {
+      applyState((current) => {
         const daySelections = current.selections[dayId] ?? {}
         const categorySelection = daySelections[category] ?? {}
         const updatedCategory = { ...categorySelection }
@@ -261,7 +264,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       role: SelectionRole,
       picks: Partial<Record<SelectionCategory, string>>,
     ) => {
-      setState((current) => {
+      applyState((current) => {
         const daySelections = current.selections[dayId] ?? {}
         const nextDay: DaySelections = {}
 
@@ -290,7 +293,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
 
   const clearSelection = useCallback(
     (dayId: string, category: SelectionCategory, role?: SelectionRole) => {
-      setState((current) => {
+      applyState((current) => {
         const daySelections = current.selections[dayId]
         if (!daySelections) return current
         const categorySelection = daySelections[category]
@@ -320,7 +323,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   )
 
   const setActiveTrip = useCallback((tripId: string) => {
-    setState((current) => ({ ...current, activeTripId: tripId }))
+    applyState((current) => ({ ...current, activeTripId: tripId }))
   }, [])
 
   const createTrip = useCallback((input: NewTripInput) => {
@@ -336,7 +339,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       days: dates.map((date, index) => emptyDay(id, index + 1, date)),
       createdAt: new Date().toISOString(),
     }
-    setState((current) => ({
+    applyState((current) => ({
       ...current,
       trips: [...current.trips, trip],
       activeTripId: id,
@@ -345,7 +348,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateTrip = useCallback((tripId: string, input: NewTripInput) => {
-    setState((current) => ({
+    applyState((current) => ({
       ...current,
       trips: current.trips.map((trip) => {
         if (trip.id !== tripId) return trip
@@ -371,7 +374,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const deleteTrip = useCallback((tripId: string) => {
-    setState((current) => {
+    applyState((current) => {
       const trip = current.trips.find((entry) => entry.id === tripId)
       const trips = current.trips.filter((entry) => entry.id !== tripId)
       const selections = { ...current.selections }
@@ -386,7 +389,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateDay = useCallback((tripId: string, dayId: string, patch: Partial<TripDay>) => {
-    setState((current) => ({
+    applyState((current) => ({
       ...current,
       trips: current.trips.map((trip) =>
         trip.id === tripId
@@ -400,7 +403,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const setPreferences = useCallback((preferences: string[]) => {
-    setState((current) => ({ ...current, preferences }))
+    applyState((current) => ({ ...current, preferences }))
   }, [])
 
   const activeTrip = useMemo(

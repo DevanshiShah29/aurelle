@@ -14,6 +14,7 @@ import type {
 } from '../types'
 import { averageTemperature } from './utils'
 import { detectColour, evaluateOutfit } from './outfit'
+import { isOwned } from './ownership'
 
 export interface StylistContext {
   temp: number | null
@@ -232,6 +233,13 @@ function scoreAccessory(item: WardrobeItem, ctx: StylistContext) {
   return score
 }
 
+/**
+ * A wishlist piece can inspire a look, but a piece already in the wardrobe is
+ * the better real-world choice when the two are close. The boost is small, so
+ * an exceptional wishlist match can still win — it will simply be labelled.
+ */
+const OWNED_PREFERENCE = 0.6
+
 function pickBest(
   pool: WardrobeItem[],
   scorer: (item: WardrobeItem) => number,
@@ -241,7 +249,10 @@ function pickBest(
   return [...pool]
     .map((item) => ({
       item,
-      score: scorer(item) - (exclude.has(item.id) ? 3.5 : 0),
+      score:
+        scorer(item) +
+        (isOwned(item) ? OWNED_PREFERENCE : 0) -
+        (exclude.has(item.id) ? 3.5 : 0),
     }))
     .sort((a, b) => b.score - a.score)[0].item
 }

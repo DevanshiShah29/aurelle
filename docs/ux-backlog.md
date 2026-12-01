@@ -31,6 +31,24 @@
 - **Options:** split the day planner and wardrobe routes, or raise the warning limit when a deliberate code-splitting pass is scheduled.
 - **Not a Step 2 or Step 2b blocker.** The advisory alone is not a reason to start optimisation work; leave it for a planned pass.
 
+### B-04 — One-tap wishlist → owned conversion
+
+- **Status:** open, unscheduled.
+- **Context:** ownership is now independent of wardrobe status, and a wishlist piece can already be converted by editing it and choosing **I own this**. That works, but it still takes an edit-form round trip.
+- **Impact:** buying a wishlist piece should feel like a natural end to the shopping loop rather than a separate wardrobe-entry task.
+- **Proposal:** add a single **Mark as owned** action on wishlist cards and/or the item detail, updating the existing piece in place.
+- **Guardrails:** never create a duplicate item or change the piece's ID. Preserve its photo, colours, notes, favourite state and any outfit selections. Keep ownership independent of status. Remove the wishlist marker and update ownership counts immediately.
+- **Added:** 2026-11-30.
+
+### B-05 — Normalise material names across stored data
+
+- **Status:** open, unscheduled.
+- **Context:** the material picker uses a canonical list, and read-time lookup already folds variants such as **Rayon**, **Viscose** and **Rayon/Viscose** into one label. Values imported from future sources could still use blends or vendor spellings such as “Cotton blend” or “Poly/cotton”, which would split one material family across several filter chips.
+- **Impact:** fragmented material counts and filters as the wardrobe grows or is imported.
+- **Proposal:** normalise material values on save, keep a single alias map for common variants, and run a one-off migration for existing stored values.
+- **Guardrail:** never silently discard an unrecognised material — keep it under **Other** until it is explicitly mapped.
+- **Added:** 2026-11-30.
+
 ## Resolved
 
 - **Step 1 mobile sub-nav placement** — moved above the glance card at ≤1024 px while keeping the full editorial hero. The nav is reachable within the first screen; the glance card follows it. (2026-11-30)

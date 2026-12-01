@@ -20,11 +20,42 @@ export type SelectionCategory =
 
 export type SelectionRole = 'primary' | 'secondary'
 
+/**
+ * Whether a saved piece is physically in the wardrobe. This is deliberately
+ * separate from wardrobe status such as `favourite` (and any future archive
+ * state): a wishlist piece can still be favourited or planned.
+ */
+export type WardrobeOwnership = 'owned' | 'wishlist'
+
+/**
+ * Garment materials offered by the wardrobe filters. Kept as a closed set so
+ * the picker, item form and filter chips always agree on the same labels.
+ */
+export type WardrobeMaterial =
+  | 'Cotton'
+  | 'Linen'
+  | 'Silk'
+  | 'Satin'
+  | 'Chiffon'
+  | 'Georgette'
+  | 'Denim'
+  | 'Wool'
+  | 'Knit'
+  | 'Polyester'
+  | 'Rayon / Viscose'
+  | 'Velvet'
+  | 'Leather'
+  | 'Lace'
+  | 'Other'
+
 export interface WardrobeItem {
   id: string
   name: string
   category: WardrobeCategory
+  /** The dominant colour, used for grouping, filtering and styling. */
   color: string
+  /** Additional colours in the piece; the primary colour stays in `color`. */
+  secondaryColors?: string[]
   style: string
   season: string
   warmth: number
@@ -36,6 +67,16 @@ export interface WardrobeItem {
   imageUrl?: string
   /** Optional so existing stored pieces read as not favourite without a migration. */
   favourite?: boolean
+  /**
+   * Optional so older stored pieces read as owned without a migration. This is
+   * not a wardrobe status — favourite and planned selections stay independent.
+   */
+  ownership?: WardrobeOwnership
+  /**
+   * Fabrics in the piece. Optional because older stored pieces predate the
+   * field; the material helper falls back to the words in name/notes.
+   */
+  materials?: WardrobeMaterial[]
   createdAt: string
   updatedAt: string
 }
@@ -189,6 +230,7 @@ export interface ItemDraft {
   name: string
   category: WardrobeCategory
   color: string
+  secondaryColors?: string[]
   style: string
   season: string
   warmth: number
@@ -197,4 +239,6 @@ export interface ItemDraft {
   notes: string
   image: string
   imageUrl?: string
+  materials?: WardrobeMaterial[]
+  ownership: WardrobeOwnership
 }

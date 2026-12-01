@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Check, Footprints, MapPin, Sparkles, Sun } from 'lucide-react'
+import { ArrowRight, Check, Footprints, Heart, MapPin, Sparkles, Sun } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { ROUTE_TRIP_ID, SCENE_META, scenesForDay } from '../data/route'
 import { CATEGORY_META, SELECTION_CATEGORY_ORDER } from '../data/categories'
 import { useWardrobe } from '../context/WardrobeContext'
+import { isWishlist } from '../lib/ownership'
 import { recommendLook, orderedPicks, selectionIdsFromPicks } from '../lib/stylist'
 import { useScrollFade } from '../lib/useScrollFade'
 import { cn, scrollToId, weatherLabel } from '../lib/utils'
 import type { SelectionCategory, SelectionRole, TripDay } from '../types'
-import { Photo } from './ui'
+import { OwnershipBadge, Photo } from './ui'
 
 export function DailyStylist({
   day,
@@ -83,6 +84,7 @@ export function DailyStylist({
   }
 
   const picks = orderedPicks(recommendation.picks)
+  const wishlistPicks = picks.filter((pick) => isWishlist(pick.item))
   const currentSelection = state.selections[day.id]
   const isApplied = picks.every(
     (pick) => currentSelection?.[pick.category]?.[role] === pick.item.id,
@@ -239,6 +241,9 @@ export function DailyStylist({
                 >
                   {pick.item.id}
                 </span>
+                {isWishlist(pick.item) && (
+                  <OwnershipBadge compact className="stylist-pick-ownership-badge" />
+                )}
               </div>
               <figcaption>
                 <span className="stylist-pick-slot" style={{ color: meta.textColor }}>
@@ -251,6 +256,16 @@ export function DailyStylist({
           )
         })}
       </div>
+
+      {wishlistPicks.length > 0 && (
+        <p className="stylist-wishlist-note">
+          <Heart size={12} fill="currentColor" />
+          {wishlistPicks.length === 1
+            ? 'One piece here is on your wishlist'
+            : `${wishlistPicks.length} pieces here are on your wishlist`}
+          {' '}— inspiration only, so swap in something you own before you pack.
+        </p>
+      )}
 
       <div className="stylist-reasons">
         <div className="stylist-why">
@@ -308,7 +323,9 @@ export function DailyStylist({
           {isApplied
             ? `Applied to ${role === 'primary' ? 'primary' : 'backup'}`
             : role === 'primary'
-              ? 'Wear this as primary'
+              ? wishlistPicks.length > 0
+                ? 'Use this as primary'
+                : 'Wear this as primary'
               : 'Save as backup idea'}
         </button>
         {undoState && isApplied && (

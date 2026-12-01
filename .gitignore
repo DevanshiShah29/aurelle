@@ -1,6 +1,9 @@
 node_modules
 dist
 .DS_Store
+
+# Local SQLite wardrobe database (personal data)
+/data/
 *.local
 *.tsbuildinfo
 

@@ -1,13 +1,34 @@
 import { createInitialState, INITIAL_TRIP, TRIP_SEED_VERSION } from '../data/initialTrip'
 import { DEFAULT_PREFERENCES } from '../data/categories'
 import { SEEDED_WARDROBE, WARDROBE_SEED_VERSION } from '../data/seedWardrobe'
+import { withDefaultOwnership } from './ownership'
 import type { AppState } from '../types'
 
 const DB_NAME = 'aurelle-wardrobe'
 const DB_VERSION = 1
 const STORE_NAME = 'app-state'
 const STATE_KEY = 'main'
+const META_KEY = 'main:updatedAt'
 const FALLBACK_KEY = 'aurelle-wardrobe-state-v1'
+const SERVER_STATE_PATH = '/api/state'
+const SERVER_READ_TIMEOUT_MS = 2500
+const SERVER_WRITE_TIMEOUT_MS = 8000
+
+type SaveTarget = 'sqlite' | 'indexeddb' | 'localstorage'
+
+interface StoredState {
+  state: AppState
+  updatedAt: number
+}
+
+function toTimestamp(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value)
+    return Number.isFinite(parsed) ? parsed : 0
+  }
+  return 0
+}
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -104,7 +125,9 @@ function normalizeState(value: unknown): AppState | null {
     version: 1,
     seedVersion,
     tripSeedVersion,
-    wardrobe,
+    // Existing pieces were all real clothes, so anything saved before the
+    // ownership field existed becomes explicitly owned on the next load.
+    wardrobe: wardrobe.map(withDefaultOwnership),
     trips,
     activeTripId:
       candidate.activeTripId && trips.some((trip) => trip.id === candidate.activeTripId)
@@ -118,58 +141,200 @@ function normalizeState(value: unknown): AppState | null {
   }
 }
 
-export async function loadState(): Promise<AppState> {
+async function readLocalState(): Promise<StoredState | null> {
   try {
     const database = await openDatabase()
-    const state = await new Promise<unknown>((resolve, reject) => {
+    const result = await new Promise<{ raw: unknown; meta: unknown }>((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, 'readonly')
-      const request = transaction.objectStore(STORE_NAME).get(STATE_KEY)
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => reject(request.error)
+      const store = transaction.objectStore(STORE_NAME)
+      const stateRequest = store.get(STATE_KEY)
+      const metaRequest = store.get(META_KEY)
+      transaction.oncomplete = () => resolve({ raw: stateRequest.result, meta: metaRequest.result })
+      transaction.onerror = () => reject(transaction.error)
+      transaction.onabort = () => reject(transaction.error)
     })
     database.close()
-    const normalized = normalizeState(state)
-    if (normalized) return normalized
-  } catch {
-    // Fall through to the small local-storage backup.
-  }
 
-  try {
-    const fallback = localStorage.getItem(FALLBACK_KEY)
-    if (fallback) {
-      return normalizeState(JSON.parse(fallback)) ?? createInitialState()
-    }
+    const normalized = normalizeState(result.raw)
+    if (!normalized) return null
+    return { state: normalized, updatedAt: toTimestamp(result.meta) }
   } catch {
-    // The in-memory app still works if local storage is blocked.
+    return null
   }
-
-  return createInitialState()
 }
 
-export async function saveState(state: AppState): Promise<'indexeddb' | 'localstorage'> {
-  let savedToIndexedDb = false
-
+async function writeLocalState(state: AppState, updatedAt: number): Promise<boolean> {
   try {
     const database = await openDatabase()
     await new Promise<void>((resolve, reject) => {
       const transaction = database.transaction(STORE_NAME, 'readwrite')
-      transaction.objectStore(STORE_NAME).put(state, STATE_KEY)
+      const store = transaction.objectStore(STORE_NAME)
+      store.put(state, STATE_KEY)
+      store.put(new Date(updatedAt).toISOString(), META_KEY)
       transaction.oncomplete = () => resolve()
       transaction.onerror = () => reject(transaction.error)
       transaction.onabort = () => reject(transaction.error)
     })
     database.close()
-    savedToIndexedDb = true
+    return true
   } catch {
-    savedToIndexedDb = false
+    return false
+  }
+}
+
+async function readServerState(): Promise<StoredState | null> {
+  try {
+    const response = await fetch(SERVER_STATE_PATH, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(SERVER_READ_TIMEOUT_MS),
+    })
+    if (!response.ok) return null
+    const payload = (await response.json()) as { state?: unknown; updatedAt?: string | null }
+    const normalized = normalizeState(payload.state)
+    if (!normalized) return null
+    return { state: normalized, updatedAt: toTimestamp(payload.updatedAt) }
+  } catch {
+    return null
+  }
+}
+
+async function writeServerState(state: AppState): Promise<boolean> {
+  try {
+    const response = await fetch(SERVER_STATE_PATH, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(state),
+      signal: AbortSignal.timeout(SERVER_WRITE_TIMEOUT_MS),
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+function readFallbackState(): AppState | null {
+  try {
+    const fallback = localStorage.getItem(FALLBACK_KEY)
+    return fallback ? normalizeState(JSON.parse(fallback)) : null
+  } catch {
+    return null
+  }
+}
+
+export async function loadState(): Promise<AppState> {
+  // The SQLite-backed API is the durable copy; IndexedDB is the fast local
+  // cache used when the API is unavailable (static hosting, offline). Whichever
+  // copy was written most recently wins so offline edits are never discarded.
+  const [server, local] = await Promise.all([readServerState(), readLocalState()])
+
+  if (server && (!local || server.updatedAt >= local.updatedAt)) {
+    void writeLocalState(server.state, server.updatedAt || Date.now())
+    return server.state
   }
 
-  if (savedToIndexedDb) return 'indexeddb'
+  if (local) {
+    // This browser has newer (or the only) data: mirror it to the database.
+    if (!server || local.updatedAt > server.updatedAt) {
+      void writeServerState(local.state)
+    }
+    if (local.updatedAt) void writeLocalState(local.state, local.updatedAt)
+    return local.state
+  }
+
+  if (server) return server.state
+
+  const fallback = readFallbackState()
+  if (fallback) {
+    void writeServerState(fallback)
+    void writeLocalState(fallback, Date.now())
+    return fallback
+  }
+
+  const initial = createInitialState()
+  void writeServerState(initial)
+  return initial
+}
+
+export async function saveState(state: AppState): Promise<SaveTarget> {
+  const updatedAt = Date.now()
+  const [localOk, serverOk] = await Promise.all([
+    writeLocalState(state, updatedAt),
+    writeServerState(state),
+  ])
+
+  if (serverOk) return 'sqlite'
+  if (localOk) return 'indexeddb'
 
   try {
     localStorage.setItem(FALLBACK_KEY, JSON.stringify(state))
     return 'localstorage'
   } catch {
     throw new Error('Your changes could not be saved.')
+  }
+}
+
+let pendingState: AppState | null = null
+let pendingTimer: number | null = null
+let flushing: Promise<void> | null = null
+
+/**
+ * Queue a save right after a CRUD action. Writes are coalesced for a few
+ * milliseconds and run one at a time, so the newest state is always the one
+ * left in the database even when several edits happen quickly.
+ */
+export function queueStateSave(state: AppState): void {
+  pendingState = state
+  if (pendingTimer !== null) return
+  pendingTimer = window.setTimeout(() => {
+    pendingTimer = null
+    void flushStateQueue()
+  }, 80)
+}
+
+export function flushStateQueue(): Promise<void> {
+  if (flushing) return flushing
+  if (pendingTimer !== null) {
+    window.clearTimeout(pendingTimer)
+    pendingTimer = null
+  }
+
+  flushing = (async () => {
+    while (pendingState) {
+      const next = pendingState
+      pendingState = null
+      try {
+        await saveState(next)
+      } catch {
+        // Keep going: the local copy may still have been written.
+      }
+    }
+  })().finally(() => {
+    flushing = null
+  })
+
+  return flushing
+}
+
+/**
+ * Best-effort save when the tab is hidden or closed. Large photo data URLs
+ * are too big for keepalive/beacon requests, so the local IndexedDB copy gets
+ * the fresh timestamp and wins the next time the app loads.
+ */
+export function flushStateOnExit(): void {
+  if (pendingTimer !== null) {
+    window.clearTimeout(pendingTimer)
+    pendingTimer = null
+  }
+  const next = pendingState
+  if (!next) return
+  pendingState = null
+
+  void writeLocalState(next, Date.now())
+
+  try {
+    const body = new Blob([JSON.stringify(next)], { type: 'application/json' })
+    navigator.sendBeacon?.(SERVER_STATE_PATH, body)
+  } catch {
+    // The next load reconciles from IndexedDB.
   }
 }

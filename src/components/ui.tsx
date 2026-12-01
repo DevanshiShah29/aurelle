@@ -1,4 +1,4 @@
-import { AlertCircle, X } from 'lucide-react'
+import { AlertCircle, Heart, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useWardrobe } from '../context/WardrobeContext'
@@ -9,6 +9,11 @@ import { cn } from '../lib/utils'
 // original overflow is only restored once the last dialog has closed.
 let scrollLockCount = 0
 let scrollLockOverflow = ''
+
+// Dialogs can stack (a guard guide or confirmation on top of the item editor).
+// Only the topmost dialog should answer Escape or trap Tab, otherwise a single
+// Escape would close both layers at once.
+const modalStack: symbol[] = []
 
 function lockBodyScroll() {
   if (scrollLockCount === 0) {
@@ -59,6 +64,8 @@ export function Modal({
     if (!open) return
     const panel = panelRef.current
     const previouslyFocused = document.activeElement as HTMLElement | null
+    const modalId = Symbol('modal')
+    modalStack.push(modalId)
 
     const getFocusable = () =>
       panel
@@ -77,6 +84,7 @@ export function Modal({
     })
 
     const handleKey = (event: KeyboardEvent) => {
+      if (modalStack[modalStack.length - 1] !== modalId) return
       if (event.key === 'Escape') {
         onCloseRef.current()
         return
@@ -107,6 +115,8 @@ export function Modal({
     document.addEventListener('keydown', handleKey)
     const releaseScrollLock = lockBodyScroll()
     return () => {
+      const index = modalStack.indexOf(modalId)
+      if (index !== -1) modalStack.splice(index, 1)
       window.cancelAnimationFrame(focusFrame)
       document.removeEventListener('keydown', handleKey)
       releaseScrollLock()
@@ -303,6 +313,29 @@ export function StatusLabel({
     <span className={cn('status-label', `status-label-${tone}`, className)}>
       <StatusDot status={tone} />
       {children}
+    </span>
+  )
+}
+
+/**
+ * A quiet, repeated marker for pieces that are saved for inspiration but are
+ * not physically in the wardrobe. Ownership never replaces favourite or any
+ * other wardrobe status, so this badge only ever describes ownership.
+ */
+export function OwnershipBadge({
+  compact = false,
+  className,
+}: {
+  compact?: boolean
+  className?: string
+}) {
+  return (
+    <span
+      className={cn('ownership-badge', compact && 'is-compact', className)}
+      title="Wishlist piece — kept for inspiration, not in your wardrobe yet"
+    >
+      <Heart size={compact ? 9 : 11} fill="currentColor" aria-hidden="true" />
+      Wishlist
     </span>
   )
 }

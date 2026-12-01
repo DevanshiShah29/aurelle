@@ -4,9 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 4173",
+    "dev": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "node scripts/dev.mjs --preview",
+    "api": "node server/index.mjs"
   },
   "dependencies": {
     "@imgly/background-removal": "^1.7.0",
