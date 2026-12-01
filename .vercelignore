@@ -1,0 +1,12 @@
+# Local-only data and build output
+/data/
+.git
+node_modules
+/dist/
+/docs/review/
+.env
+.env.*
+.vercel
+.neon
+.DS_Store
+*.tsbuildinfo
