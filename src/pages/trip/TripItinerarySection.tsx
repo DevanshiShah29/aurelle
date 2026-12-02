@@ -1,8 +1,10 @@
-import { ArrowUpRight, MapPin, Navigation } from 'lucide-react'
+import { ArrowUpRight, BedDouble, MapPin, Navigation } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { MiniLookPhotos, WeatherIcon } from '../../components/OutfitBits'
 import { StatusLabel } from '../../components/ui'
+import { useWardrobe } from '../../context/WardrobeContext'
 import { SCENE_META, legForDay, scenesForDay } from '../../data/route'
+import { stayForDay } from '../../data/stays'
 import { formatDate } from '../../lib/utils'
 import type { DaySelections, TripDay, WardrobeItem } from '../../types'
 
@@ -14,12 +16,15 @@ export interface ItineraryEntry {
 }
 
 export function TripItinerarySection({
+  tripId,
   entries,
   wardrobe,
 }: {
+  tripId: string
   entries: ItineraryEntry[]
   wardrobe: WardrobeItem[]
 }) {
+  const { state } = useWardrobe()
   return (
     <section className="trip-section journey-section">
       <div className="section-heading">
@@ -39,6 +44,7 @@ export function TripItinerarySection({
           const status = bothComplete ? 'Ready' : hasAny ? 'In progress' : 'Not planned'
           const leg = legForDay(day.dayNumber)
           const scenes = scenesForDay(day.dayNumber)
+          const stayEntry = stayForDay(tripId, day.dayNumber, state.stays)
           return (
             <Link to={`/trip/day/${day.id}`} key={day.id} className="journey-day-card">
               <div className="journey-date-column">
@@ -53,6 +59,14 @@ export function TripItinerarySection({
                   <MapPin size={13} />
                   {day.destination || 'Destination not added'}
                 </p>
+                {stayEntry && (
+                  <p className="journey-stay-meta">
+                    <BedDouble size={12} />
+                    <span>
+                      <strong>{stayEntry.stay.name}</strong> · {stayEntry.label}
+                    </span>
+                  </p>
+                )}
                 {leg && (
                   <p className="journey-route-meta">
                     <Navigation size={12} />

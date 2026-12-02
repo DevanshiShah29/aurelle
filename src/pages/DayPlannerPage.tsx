@@ -33,6 +33,7 @@ import {
   type RerollAcceptResult,
 } from '../components/OutfitBits'
 import { StopPhotoModal, StopPhotosStrip, stopPhotosForDay } from '../components/StopPhotos'
+import { StayCard } from '../components/StayCard'
 import { EmptyState, FilterChip, OwnershipBadge, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
 import {
@@ -45,11 +46,12 @@ import {
 import {
   COLOUR_GROUPS,
   COLOUR_GROUP_META,
-  colourHexForName,
+  colourSwatchBackground,
   itemColourGroups,
   type ColourGroupKey,
 } from '../data/colourGroups'
 import { ROUTE_TRIP_ID, scenesForDay } from '../data/route'
+import { stayForDay } from '../data/stays'
 import { isWishlist } from '../lib/ownership'
 import { selectionCount } from '../lib/outfit'
 import { SLOT_LABELS, validateSlotAlternative } from '../lib/stylist'
@@ -84,7 +86,8 @@ const ADD_LABEL: Record<WardrobeItem['category'], string> = {
   'Sweaters & knitwear': 'sweater',
   Bottoms: 'bottom piece',
   Skirts: 'skirt',
-  Dresses: 'dress',
+  'Indian dresses': 'Indian dress',
+  'Western dresses': 'Western dress',
   Outerwear: 'layer',
   Shoes: 'pair of shoes',
   Accessories: 'accessory',
@@ -154,7 +157,8 @@ const SECTION_ICONS: Record<SelectionCategory, typeof Shirt> = {
   knitwear: Layers2,
   bottoms: Layers2,
   skirts: Flower2,
-  dresses: Flower2,
+  indianDresses: Sparkles,
+  westernDresses: Flower2,
   outerwear: Wind,
   shoes: Footprints,
   accessories: Gem,
@@ -186,7 +190,15 @@ function buildHints(day: TripDay, wardrobe: WardrobeItem[]) {
   if (walking) hints.push('Lots of time on your feet — cushioning comes before a heel today.')
   if (travel) hints.push('A travel day calls for soft pieces that feel good through a long drive.')
   if (/rain|drizzle|shower/i.test(day.weather.condition)) hints.push('Keep a compact umbrella close and favour shoes that handle a little rain.')
-  if (!temple && wardrobe.some((item) => item.category === 'Skirts' || item.category === 'Dresses')) {
+  if (
+    !temple &&
+    wardrobe.some(
+      (item) =>
+        item.category === 'Skirts' ||
+        item.category === 'Indian dresses' ||
+        item.category === 'Western dresses',
+    )
+  ) {
     hints.push('A pretty skirt or dress would photograph beautifully here.')
   }
 
@@ -212,7 +224,10 @@ function suggestionReason(item: WardrobeItem, day: TripDay) {
     return 'Cold-weather layer'
   }
   if (isWalkingDay(day) && item.category === 'Shoes' && item.walking >= 4) return 'Walk-friendly'
-  if (item.category === 'Dresses' || item.category === 'Skirts') {
+  if (item.category === 'Indian dresses') {
+    return temple ? 'Temple-friendly' : 'Lovely for today'
+  }
+  if (item.category === 'Western dresses' || item.category === 'Skirts') {
     return temple ? null : 'Lovely for today'
   }
   if (temp != null && temp >= 22 && item.category === 'Tops' && item.warmth <= 2) return 'Light & breezy'
@@ -226,7 +241,8 @@ function suggestionReason(item: WardrobeItem, day: TripDay) {
 function isSectionRelevant(section: SelectionSectionMeta, day: TripDay) {
   const temp = averageTemperature(day.weather)
   if (section.key === 'outerwear') return temp == null || temp < 18
-  if (section.key === 'skirts' || section.key === 'dresses') return !isTempleDay(day)
+  if (section.key === 'indianDresses') return true
+  if (section.key === 'skirts' || section.key === 'westernDresses') return !isTempleDay(day)
   if (section.key === 'accessories') return true
   return true
 }
@@ -288,7 +304,7 @@ function ItemSelectionCard({
             </button>
           </div>
           <span className="selection-item-meta">
-            <i style={{ background: colourHexForName(item.color, meta.color) }} />
+            <i style={{ background: colourSwatchBackground(item.color, meta.color) }} />
             {item.color || 'Colour not set'} · {item.style || 'Personal'}
           </span>
         </div>
@@ -418,8 +434,13 @@ export function DayPlannerPage() {
   )
 
   const stopPhotos = useMemo(
-    () => (day ? stopPhotosForDay(activeTrip?.id, day.dayNumber) : []),
-    [activeTrip?.id, day?.dayNumber],
+    () => (day ? stopPhotosForDay(activeTrip?.id, day.dayNumber, state.sightImages) : []),
+    [activeTrip?.id, day?.dayNumber, state.sightImages],
+  )
+
+  const dayStay = useMemo(
+    () => (day ? stayForDay(activeTrip?.id, day.dayNumber, state.stays) : null),
+    [activeTrip?.id, day?.dayNumber, state.stays],
   )
 
   useEffect(() => {
@@ -799,6 +820,8 @@ export function DayPlannerPage() {
           />
         </section>
       )}
+
+      {dayStay && <StayCard entry={dayStay} dayTitle={day.title} />}
 
       {(day.activities.length > 0 || day.places.length > 0 || day.note) && (
         <section className="day-context" aria-label="Day context">

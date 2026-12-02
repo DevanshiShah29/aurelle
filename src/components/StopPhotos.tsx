@@ -17,13 +17,17 @@ export interface DayStopPhotoEntry {
  * Returns the day's stops that have reference photos, preserving each stop's
  * 1-based sequence number so badges stay aligned with the map and stylist.
  */
-export function stopPhotosForDay(tripId: string | undefined, dayNumber: number): DayStopPhotoEntry[] {
+export function stopPhotosForDay(
+  tripId: string | undefined,
+  dayNumber: number,
+  sightImages?: Record<string, SightImage[]>,
+): DayStopPhotoEntry[] {
   if (tripId !== ROUTE_TRIP_ID) return []
   return scenesForDay(dayNumber)
     .map((scene, index) => ({
       scene,
       sceneNumber: index + 1,
-      images: sightImagesFor(scene.name),
+      images: sightImagesFor(scene.name, sightImages),
     }))
     .filter((entry) => entry.images.length > 0)
 }

@@ -1,5 +1,10 @@
-import { createHash } from 'node:crypto'
 import pg from 'pg'
+import {
+  collectImageIds,
+  extractWebpDimensions,
+  hashImageBytes,
+  parseDataUrl,
+} from './images.mjs'
 
 const { Pool } = pg
 
@@ -21,8 +26,23 @@ CREATE TABLE IF NOT EXISTS aurelle_images (
   mime text NOT NULL,
   bytes bytea NOT NULL,
   byte_size integer NOT NULL,
+  kind text,
+  label text,
+  source_url text,
+  page_url text,
+  credit text,
+  width integer,
+  height integer,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE aurelle_images ADD COLUMN IF NOT EXISTS kind text;
+ALTER TABLE aurelle_images ADD COLUMN IF NOT EXISTS label text;
+ALTER TABLE aurelle_images ADD COLUMN IF NOT EXISTS source_url text;
+ALTER TABLE aurelle_images ADD COLUMN IF NOT EXISTS page_url text;
+ALTER TABLE aurelle_images ADD COLUMN IF NOT EXISTS credit text;
+ALTER TABLE aurelle_images ADD COLUMN IF NOT EXISTS width integer;
+ALTER TABLE aurelle_images ADD COLUMN IF NOT EXISTS height integer;
 
 CREATE TABLE IF NOT EXISTS aurelle_state_history (
   id bigserial PRIMARY KEY,
@@ -65,85 +85,54 @@ export function isAppState(value) {
   )
 }
 
-function parseDataUrl(value) {
-  const match = /^data:([^;,]+);base64,(.*)$/s.exec(value)
-  if (!match) return null
-  try {
-    return { mime: match[1] || 'application/octet-stream', bytes: Buffer.from(match[2], 'base64') }
-  } catch {
-    return null
+/**
+ * Accepts either `{ state, expectedRevision }` or a bare `AppState` payload
+ * (used by legacy callers and `navigator.sendBeacon`).
+ */
+export function parseStateWriteBody(body) {
+  if (body && typeof body === 'object' && 'state' in body && isAppState(body.state)) {
+    const rawExpected = body.expectedRevision
+    const expectedRevision =
+      typeof rawExpected === 'number' && Number.isFinite(rawExpected)
+        ? rawExpected
+        : undefined
+    return { state: body.state, expectedRevision }
   }
+  if (isAppState(body)) {
+    return { state: body, expectedRevision: undefined }
+  }
+  return null
 }
 
-const IMAGE_URL_PATTERN = /^\/api\/images\/([a-f0-9]{16,64})$/
-/** A 1x1 transparent PNG that replaces photos in old recovery snapshots. */
-export const PURGED_IMAGE =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
-
-/** Every uploaded-image id referenced anywhere in a saved state. */
-export function collectImageIds(value) {
-  const ids = new Set()
-
-  const visit = (node) => {
-    if (!node) return
-    if (typeof node === 'string') {
-      const match = IMAGE_URL_PATTERN.exec(node)
-      if (match) ids.add(match[1])
-      return
-    }
-    if (Array.isArray(node)) {
-      for (const entry of node) visit(entry)
-      return
-    }
-    if (typeof node === 'object') {
-      for (const entry of Object.values(node)) visit(entry)
-    }
-  }
-
-  visit(value)
-  return ids
-}
+export { collectImageIds }
 
 /**
- * Delete image bytes that no saved wardrobe state points at any more. Called
- * inside the state-write transaction, so a deleted or replaced photo leaves
- * the database immediately instead of lingering in `aurelle_images`.
+ * Deletes image bytes that are no longer referenced by any current state
+ * (wardrobe items, trips, stays, sightseeing, materials) OR any retained
+ * recovery snapshot in `aurelle_state_history`.
  */
 async function pruneUnreferencedImages(client) {
-  const { rows } = await client.query('SELECT data FROM aurelle_state')
   const referenced = new Set()
-  for (const row of rows) {
-    for (const id of collectImageIds(row.data)) referenced.add(id)
+
+  const stateRows = await client.query('SELECT data FROM aurelle_state')
+  for (const row of stateRows.rows) {
+    collectImageIds(row.data, referenced)
   }
 
-  const deleted =
-    referenced.size === 0
-      ? await client.query('DELETE FROM aurelle_images')
-      : await client.query('DELETE FROM aurelle_images WHERE NOT (id = ANY($1::text[]))', [
-          [...referenced],
-        ])
-
-  if (!deleted.rowCount) return
-
-  // Recovery snapshots may still point at a photo that no longer exists.
-  // Replace those references so the deleted image leaves no trace in the DB.
-  const history = await client.query('SELECT id, data FROM aurelle_state_history')
-  for (const row of history.rows) {
-    const snapshot = row.data
-    let changed = false
-    for (const item of snapshot?.wardrobe ?? []) {
-      if (typeof item?.image !== 'string') continue
-      const match = IMAGE_URL_PATTERN.exec(item.image)
-      if (!match || referenced.has(match[1])) continue
-      item.image = PURGED_IMAGE
-      changed = true
-    }
-    if (!changed) continue
-    await client.query('UPDATE aurelle_state_history SET data = $1::jsonb WHERE id = $2', [
-      JSON.stringify(snapshot),
-      row.id,
-    ])
+  const historyRows = await client.query('SELECT data FROM aurelle_state_history')
+  for (const row of historyRows.rows) {
+    collectImageIds(row.data, referenced)
   }
+
+  if (referenced.size === 0) {
+    await client.query("DELETE FROM aurelle_images WHERE COALESCE(kind, 'upload') = 'upload'")
+    return
+  }
+
+  await client.query(
+    "DELETE FROM aurelle_images WHERE COALESCE(kind, 'upload') = 'upload' AND NOT (id = ANY($1::text[]))",
+    [[...referenced]],
+  )
 }
 
 export async function applySchema(pool) {
@@ -155,43 +144,71 @@ export function createNeonStore(pool, options = {}) {
   const historyLimit = options.historyLimit ?? HISTORY_LIMIT
   const historyIntervalMs = options.historyIntervalMs ?? HISTORY_INTERVAL_MS
 
+  async function ingestDataUrl(client, uploaded, dataUrl, meta = {}) {
+    const cached = uploaded.get(dataUrl)
+    if (cached) return cached
+
+    const parsed = parseDataUrl(dataUrl)
+    if (!parsed) return dataUrl
+
+    const id = hashImageBytes(parsed.bytes)
+    const { width, height } = extractWebpDimensions(parsed.bytes)
+
+    await client.query(
+      `INSERT INTO aurelle_images (id, mime, bytes, byte_size, kind, label, source_url, width, height)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (id) DO UPDATE SET
+         kind = COALESCE(aurelle_images.kind, EXCLUDED.kind),
+         label = COALESCE(aurelle_images.label, EXCLUDED.label),
+         source_url = COALESCE(aurelle_images.source_url, EXCLUDED.source_url),
+         width = COALESCE(aurelle_images.width, EXCLUDED.width),
+         height = COALESCE(aurelle_images.height, EXCLUDED.height)`,
+      [
+        id,
+        parsed.mime,
+        parsed.bytes,
+        parsed.bytes.length,
+        meta.kind ?? 'upload',
+        meta.label ?? null,
+        meta.sourceUrl ?? null,
+        width,
+        height,
+      ],
+    )
+
+    const url = `/api/images/${id}`
+    uploaded.set(dataUrl, url)
+    return url
+  }
+
   async function prepareState(state, client = pool) {
-    if (!Array.isArray(state?.wardrobe)) return state
-
-    const wardrobe = [...state.wardrobe]
     const uploaded = new Map()
-    let changed = false
+    let next = state
 
-    for (let index = 0; index < wardrobe.length; index += 1) {
-      const item = wardrobe[index]
-      const image = item?.image
-      if (typeof image !== 'string' || !image.startsWith('data:image/')) continue
+    if (Array.isArray(state?.wardrobe)) {
+      const wardrobe = [...state.wardrobe]
+      let changed = false
 
-      const cached = uploaded.get(image)
-      if (cached) {
-        wardrobe[index] = { ...item, image: cached }
-        changed = true
-        continue
+      for (let index = 0; index < wardrobe.length; index += 1) {
+        const item = wardrobe[index]
+        const image = item?.image
+        if (typeof image !== 'string' || !image.startsWith('data:image/')) continue
+
+        const url = await ingestDataUrl(client, uploaded, image, {
+          kind: 'upload',
+          label: item.name || item.id || null,
+          sourceUrl: item.imageUrl || null,
+        })
+        if (url !== image) {
+          wardrobe[index] = { ...item, image: url }
+          changed = true
+        }
       }
 
-      const parsed = parseDataUrl(image)
-      if (!parsed) continue
-
-      const id = createHash('sha256').update(parsed.bytes).digest('hex')
-      await client.query(
-        `INSERT INTO aurelle_images (id, mime, bytes, byte_size)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (id) DO NOTHING`,
-        [id, parsed.mime, parsed.bytes, parsed.bytes.length],
-      )
-
-      const url = `/api/images/${id}`
-      uploaded.set(image, url)
-      wardrobe[index] = { ...item, image: url }
-      changed = true
+      if (changed) next = { ...next, wardrobe }
     }
 
-    return changed ? { ...state, wardrobe } : state
+    return next
   }
 
   return {
@@ -222,7 +239,7 @@ export function createNeonStore(pool, options = {}) {
         updatedAt: new Date(rows[0].updated_at).toISOString(),
       }
     },
-    async writeState(state) {
+    async writeState(state, options = {}) {
       const client = await pool.connect()
 
       try {
@@ -230,6 +247,25 @@ export function createNeonStore(pool, options = {}) {
         // Serialise writers so a prune cannot race an image that a concurrent
         // save has inserted but not yet referenced from its state row.
         await client.query('SELECT pg_advisory_xact_lock($1::bigint)', [728198412])
+
+        const expectedRevision = options?.expectedRevision
+        if (typeof expectedRevision === 'number' && Number.isFinite(expectedRevision)) {
+          const current = await client.query(
+            'SELECT revision, updated_at FROM aurelle_state WHERE id = $1',
+            [stateId],
+          )
+          const currentRow = current.rows[0]
+          const currentRevision = currentRow ? Number(currentRow.revision) : 0
+          if (currentRevision !== expectedRevision) {
+            await client.query('ROLLBACK')
+            return {
+              conflict: true,
+              revision: currentRevision,
+              updatedAt: currentRow ? new Date(currentRow.updated_at).toISOString() : null,
+              backend: 'neon',
+            }
+          }
+        }
 
         const prepared = await prepareState(state, client)
         const json = JSON.stringify(prepared)
@@ -316,6 +352,28 @@ export function createNeonStore(pool, options = {}) {
       )
       if (!rows[0]) return null
       return { id: rows[0].id, mime: rows[0].mime, bytes: rows[0].bytes }
+    },
+    async listImages(kind) {
+      const { rows } = kind
+        ? await pool.query(
+            `SELECT id, mime, byte_size, kind, width, height, created_at
+             FROM aurelle_images WHERE kind = $1 ORDER BY created_at DESC`,
+            [kind],
+          )
+        : await pool.query(
+            `SELECT id, mime, byte_size, kind, width, height, created_at
+             FROM aurelle_images ORDER BY created_at DESC`,
+          )
+      return rows.map((row) => ({
+        id: row.id,
+        url: `/api/images/${row.id}`,
+        mime: row.mime,
+        byteSize: row.byte_size,
+        kind: row.kind ?? null,
+        width: row.width ?? null,
+        height: row.height ?? null,
+        createdAt: new Date(row.created_at).toISOString(),
+      }))
     },
     async close() {
       await pool.end()

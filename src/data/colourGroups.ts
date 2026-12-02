@@ -196,6 +196,10 @@ const GROUP_KEYWORDS: Record<Exclude<ColourGroupKey, 'other'>, string[]> = {
   pinks: [
     'baby pink',
     'powder pink',
+    'nude pink',
+    'pearl pink',
+    'oyster pink',
+    'dusty pink',
     'hot pink',
     'rose pink',
     'fuchsia',
@@ -228,7 +232,11 @@ const GROUP_KEYWORDS: Record<Exclude<ColourGroupKey, 'other'>, string[]> = {
     'powder blue',
     'steel blue',
     'light blue',
+    'slate blue',
+    'stone blue',
+    'dusty blue',
     'sky blue',
+    'ice blue',
     'midnight',
     'denim',
     'indigo',
@@ -247,12 +255,17 @@ const GROUP_KEYWORDS: Record<Exclude<ColourGroupKey, 'other'>, string[]> = {
 }
 
 // Match the most specific phrase first so "rose gold" is metallic, not pink,
-// and "tangerine" is orange, not tan.
+// and "tangerine" is orange, not tan. On equal length, prefer colourful
+// families over neutrals so compound shades like "nude pink" stay pink.
 const KEYWORD_ENTRIES = (
   Object.entries(GROUP_KEYWORDS) as Array<[Exclude<ColourGroupKey, 'other'>, string[]]>
 )
   .flatMap(([group, words]) => words.map((word) => ({ group, word })))
-  .sort((a, b) => b.word.length - a.word.length)
+  .sort(
+    (a, b) =>
+      b.word.length - a.word.length ||
+      Number(a.group === 'neutrals') - Number(b.group === 'neutrals'),
+  )
 
 /** The colour family for a free-text colour name. Empty input has no group. */
 export function resolveColourGroup(name?: string | null): ColourGroupKey | null {
@@ -278,12 +291,22 @@ export function itemColourNames(item: WardrobeItem) {
   return names
 }
 
-/** Every colour family a piece belongs to. Multi-colour pieces match each one. */
+/**
+ * Every colour family a piece belongs to for filtering. Secondary colours let
+ * patterned pieces match accent filters (like Pinks, Blues or Gold), while a
+ * white or cream trim never turns a coloured piece into a Neutral.
+ */
 export function itemColourGroups(item: WardrobeItem): ColourGroupKey[] {
   const groups: ColourGroupKey[] = []
-  for (const name of itemColourNames(item)) {
-    const group = resolveColourGroup(name)
-    if (group && !groups.includes(group)) groups.push(group)
+  const primary = resolveColourGroup(item.color)
+  if (primary) groups.push(primary)
+
+  for (const colour of item.secondaryColors ?? []) {
+    const group = resolveColourGroup(colour)
+    if (!group || group === 'neutrals' || group === 'other' || groups.includes(group)) {
+      continue
+    }
+    groups.push(group)
   }
   return groups
 }
@@ -365,20 +388,44 @@ const CORE_COLOUR_HEX: Record<string, string> = {
   'multi color': '#c9a0a8',
 }
 
-const SORTED_ITEM_COLORS = [...ITEM_COLORS].sort((a, b) => b.name.length - a.name.length)
+const SORTED_ITEM_COLORS = [...ITEM_COLORS]
+  .sort((a, b) => b.name.length - a.name.length)
+  .map((entry) => ({
+    ...entry,
+    lower: entry.name.toLowerCase(),
+    pattern: new RegExp(`\\b${escapeRegExp(entry.name.toLowerCase())}\\b`),
+  }))
 
-/** A readable swatch for any colour name, falling back to its colour family. */
+/** A readable hex colour for any colour name, falling back to its colour family. */
 export function colourHexForName(name: string, fallback = COLOUR_GROUP_META.other.swatch) {
   const normalized = name.trim().toLowerCase()
   if (!normalized) return fallback
 
-  const match = SORTED_ITEM_COLORS.find((entry) => normalized.includes(entry.name.toLowerCase()))
-  if (match) return match.hex
+  const exact = SORTED_ITEM_COLORS.find((entry) => entry.lower === normalized)
+  if (exact) return exact.hex
 
   if (CORE_COLOUR_HEX[normalized]) return CORE_COLOUR_HEX[normalized]
 
+  const wordMatch = SORTED_ITEM_COLORS.find((entry) => entry.pattern.test(normalized))
+  if (wordMatch) return wordMatch.hex
+
   const group = resolveColourGroup(name)
   return group && group !== 'other' ? COLOUR_GROUP_META[group].swatch : fallback
+}
+
+/** CSS background value (gradient or solid hex) for a colour swatch. */
+export function colourSwatchBackground(name: string, fallback = COLOUR_GROUP_META.other.swatch) {
+  const normalized = name.trim().toLowerCase()
+  if (!normalized) return fallback
+
+  const exact = SORTED_ITEM_COLORS.find((entry) => entry.lower === normalized)
+  if (exact) return exact.gradient ?? exact.hex
+
+  if (resolveColourGroup(name) === 'multicolour') {
+    return MULTICOLOUR_GRADIENT
+  }
+
+  return colourHexForName(name, fallback)
 }
 
 const COLOUR_WORD_PATTERN = new RegExp(

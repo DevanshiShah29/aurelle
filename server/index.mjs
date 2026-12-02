@@ -7,12 +7,13 @@ import pg from 'pg'
 import {
   HISTORY_INTERVAL_MS,
   HISTORY_LIMIT,
-  PURGED_IMAGE,
   applySchema,
+  collectImageIds,
   createNeonStore,
-  isAppState,
+  parseStateWriteBody,
   poolOptions,
 } from './neon.mjs'
+import { extractWebpDimensions, hashImageBytes, parseDataUrl } from './images.mjs'
 
 const { Pool } = pg
 
@@ -121,6 +122,20 @@ function createSqliteStore() {
       bytes INTEGER NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS aurelle_images (
+      id TEXT PRIMARY KEY,
+      mime TEXT NOT NULL,
+      bytes BLOB NOT NULL,
+      byte_size INTEGER NOT NULL,
+      kind TEXT,
+      label TEXT,
+      source_url TEXT,
+      page_url TEXT,
+      credit TEXT,
+      width INTEGER,
+      height INTEGER,
+      created_at TEXT NOT NULL
+    );
   `)
 
   const selectState = db.prepare('SELECT json, revision, updated_at FROM app_state WHERE id = ?')
@@ -141,6 +156,99 @@ function createSqliteStore() {
   )
   const listHistory = db.prepare('SELECT id, bytes, created_at FROM state_history ORDER BY id DESC LIMIT ?')
   const readRevision = db.prepare('SELECT revision, updated_at FROM app_state WHERE id = ?')
+  const insertImage = db.prepare(`
+    INSERT INTO aurelle_images (id, mime, bytes, byte_size, kind, label, source_url, page_url, credit, width, height, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      kind = COALESCE(aurelle_images.kind, excluded.kind),
+      label = COALESCE(aurelle_images.label, excluded.label),
+      source_url = COALESCE(aurelle_images.source_url, excluded.source_url),
+      width = COALESCE(aurelle_images.width, excluded.width),
+      height = COALESCE(aurelle_images.height, excluded.height)
+  `)
+  const selectImage = db.prepare('SELECT id, mime, bytes FROM aurelle_images WHERE id = ?')
+  const selectAllImages = db.prepare(
+    'SELECT id, mime, byte_size, kind, width, height, created_at FROM aurelle_images ORDER BY created_at DESC',
+  )
+  const selectImagesByKind = db.prepare(
+    'SELECT id, mime, byte_size, kind, width, height, created_at FROM aurelle_images WHERE kind = ? ORDER BY created_at DESC',
+  )
+
+  function prepareState(state, now) {
+    if (!Array.isArray(state?.wardrobe)) return state
+    const uploaded = new Map()
+    const wardrobe = [...state.wardrobe]
+    let changed = false
+
+    for (let index = 0; index < wardrobe.length; index += 1) {
+      const item = wardrobe[index]
+      const image = item?.image
+      if (typeof image !== 'string' || !image.startsWith('data:image/')) continue
+
+      const cached = uploaded.get(image)
+      if (cached) {
+        wardrobe[index] = { ...item, image: cached }
+        changed = true
+        continue
+      }
+
+      const parsed = parseDataUrl(image)
+      if (!parsed) continue
+
+      const id = hashImageBytes(parsed.bytes)
+      const { width, height } = extractWebpDimensions(parsed.bytes)
+      insertImage.run(
+        id,
+        parsed.mime,
+        parsed.bytes,
+        parsed.bytes.length,
+        'upload',
+        item.name || item.id || null,
+        item.imageUrl || null,
+        null,
+        null,
+        width,
+        height,
+        now,
+      )
+
+      const url = `/api/images/${id}`
+      uploaded.set(image, url)
+      wardrobe[index] = { ...item, image: url }
+      changed = true
+    }
+
+    return changed ? { ...state, wardrobe } : state
+  }
+
+  function pruneUnreferencedImages() {
+    const referenced = new Set()
+    for (const row of db.prepare('SELECT json FROM app_state').all()) {
+      try {
+        collectImageIds(JSON.parse(row.json), referenced)
+      } catch {
+        // Ignore malformed state rows.
+      }
+    }
+    for (const row of db.prepare('SELECT json FROM state_history').all()) {
+      try {
+        collectImageIds(JSON.parse(row.json), referenced)
+      } catch {
+        // Ignore malformed history rows.
+      }
+    }
+
+    const existingIds = db
+      .prepare("SELECT id FROM aurelle_images WHERE COALESCE(kind, 'upload') = 'upload'")
+      .all()
+      .map((row) => row.id)
+    const staleIds = existingIds.filter((id) => !referenced.has(id))
+    if (staleIds.length === 0) return 0
+
+    const deleteImage = db.prepare('DELETE FROM aurelle_images WHERE id = ?')
+    for (const id of staleIds) deleteImage.run(id)
+    return staleIds.length
+  }
 
   return {
     backend: 'sqlite',
@@ -160,32 +268,34 @@ function createSqliteStore() {
       if (!row) return null
       return { revision: Number(row.revision), updatedAt: row.updated_at }
     },
-    async writeState(state) {
-      const previousRow = selectState.get(STATE_ID)
-      const previousState = previousRow ? JSON.parse(previousRow.json) : null
-      const json = JSON.stringify(state)
-      const bytes = Buffer.byteLength(json)
+    async writeState(state, options = {}) {
       const now = new Date().toISOString()
-
-      const nextImages = new Set()
-      for (const item of state.wardrobe ?? []) {
-        if (typeof item.image === 'string' && item.image.startsWith('data:image/')) {
-          nextImages.add(item.image)
-        }
-      }
-      const staleImages = new Set()
-      for (const item of previousState?.wardrobe ?? []) {
-        if (
-          typeof item.image === 'string' &&
-          item.image.startsWith('data:image/') &&
-          !nextImages.has(item.image)
-        ) {
-          staleImages.add(item.image)
-        }
-      }
+      let prepared
+      let json
+      let bytes
+      let deletedCount = 0
 
       db.exec('BEGIN IMMEDIATE')
       try {
+        const expectedRevision = options?.expectedRevision
+        if (typeof expectedRevision === 'number' && Number.isFinite(expectedRevision)) {
+          const existing = readRevision.get(STATE_ID)
+          const currentRevision = existing ? Number(existing.revision) : 0
+          if (currentRevision !== expectedRevision) {
+            db.exec('ROLLBACK')
+            return {
+              conflict: true,
+              revision: currentRevision,
+              updatedAt: existing?.updated_at ?? null,
+              backend: 'sqlite',
+            }
+          }
+        }
+
+        prepared = prepareState(state, now)
+        json = JSON.stringify(prepared)
+        bytes = Buffer.byteLength(json)
+
         upsertState.run(STATE_ID, json, bytes, now)
         const latest = latestHistory.get()
         const latestTime = latest ? Date.parse(latest.created_at) : 0
@@ -195,45 +305,25 @@ function createSqliteStore() {
           insertHistory.run(json, bytes, now)
         }
         pruneHistory.run(HISTORY_LIMIT)
-
-        // Remove deleted or replaced photo bytes from older recovery
-        // snapshots too, not only from the current wardrobe state.
-        if (staleImages.size > 0) {
-          const rows = db.prepare('SELECT id, json FROM state_history').all()
-          const updateSnapshot = db.prepare('UPDATE state_history SET json = ?, bytes = ? WHERE id = ?')
-          for (const row of rows) {
-            const snapshot = JSON.parse(row.json)
-            let changed = false
-            for (const item of snapshot.wardrobe ?? []) {
-              if (staleImages.has(item.image)) {
-                item.image = PURGED_IMAGE
-                changed = true
-              }
-            }
-            if (!changed) continue
-            const snapshotJson = JSON.stringify(snapshot)
-            updateSnapshot.run(snapshotJson, Buffer.byteLength(snapshotJson), row.id)
-          }
-        }
-
+        deletedCount = pruneUnreferencedImages()
         db.exec('COMMIT')
       } catch (error) {
         db.exec('ROLLBACK')
         throw error
       }
 
-      if (staleImages.size > 0) {
+      if (deletedCount > 0) {
         try {
           db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
           db.exec('VACUUM')
         } catch {
-          // The rows are already gone; physical compaction can wait.
+          // Physical compaction can wait.
         }
       }
 
       const row = selectState.get(STATE_ID)
       return {
-        state,
+        state: prepared,
         revision: Number(row.revision),
         updatedAt: row.updated_at,
         bytes,
@@ -247,8 +337,27 @@ function createSqliteStore() {
         createdAt: row.created_at,
       }))
     },
-    async readImage() {
-      return null
+    async readImage(id) {
+      const row = selectImage.get(id)
+      if (!row) return null
+      return {
+        id: row.id,
+        mime: row.mime,
+        bytes: Buffer.from(row.bytes),
+      }
+    },
+    async listImages(kind) {
+      const rows = kind ? selectImagesByKind.all(kind) : selectAllImages.all()
+      return rows.map((row) => ({
+        id: row.id,
+        url: `/api/images/${row.id}`,
+        mime: row.mime,
+        byteSize: row.byte_size,
+        kind: row.kind ?? null,
+        width: row.width ?? null,
+        height: row.height ?? null,
+        createdAt: row.created_at,
+      }))
     },
     async close() {
       db.close()
@@ -370,6 +479,13 @@ const server = createServer(async (request, response) => {
       return
     }
 
+    if (url.pathname === '/api/images' && request.method === 'GET') {
+      const kind = url.searchParams.get('kind')?.trim() || undefined
+      const images = await store.listImages(kind)
+      send(response, 200, { count: images.length, images })
+      return
+    }
+
     const imageMatch = /^\/api\/images\/([a-f0-9]{16,64})$/.exec(url.pathname)
     if (imageMatch && request.method === 'GET') {
       const image = await store.readImage(imageMatch[1])
@@ -417,19 +533,31 @@ const server = createServer(async (request, response) => {
 
     if (url.pathname === '/api/state' && (request.method === 'PUT' || request.method === 'POST')) {
       const body = await readBody(request)
-      let parsed
+      let raw
       try {
-        parsed = JSON.parse(body)
+        raw = JSON.parse(body)
       } catch {
         send(response, 400, { error: 'Body must be JSON.' })
         return
       }
-      if (!isAppState(parsed)) {
+      const parsed = parseStateWriteBody(raw)
+      if (!parsed) {
         send(response, 400, { error: 'Body does not look like wardrobe state.' })
         return
       }
 
-      const result = await store.writeState(parsed)
+      const result = await store.writeState(parsed.state, {
+        expectedRevision: parsed.expectedRevision,
+      })
+      if (result.conflict) {
+        send(response, 409, {
+          error: 'State revision conflict',
+          revision: result.revision,
+          updatedAt: result.updatedAt,
+          backend: store.backend,
+        })
+        return
+      }
       broadcastRevision({ revision: result.revision, updatedAt: result.updatedAt })
       send(response, 200, result)
       return

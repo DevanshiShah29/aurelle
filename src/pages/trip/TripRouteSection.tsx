@@ -1,6 +1,8 @@
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, BedDouble } from 'lucide-react'
 import { RouteMap } from '../../components/RouteMap'
+import { useWardrobe } from '../../context/WardrobeContext'
 import { ROUTE_LEGS, SCENE_META, scenesForDay } from '../../data/route'
+import { stayForDay } from '../../data/stays'
 import type { Trip } from '../../types'
 
 export function TripRouteSection({
@@ -10,6 +12,7 @@ export function TripRouteSection({
   trip: Trip
   onSelectDay: (dayId: string) => void
 }) {
+  const { state } = useWardrobe()
   return (
     <section className="trip-section journey-section">
       <div className="section-heading">
@@ -30,6 +33,7 @@ export function TripRouteSection({
           {ROUTE_LEGS.map((leg) => {
             const day = trip.days.find((entry) => entry.dayNumber === leg.dayNumber)
             const scenes = scenesForDay(leg.dayNumber)
+            const stayEntry = stayForDay(trip.id, leg.dayNumber, state.stays)
             return (
               <button
                 key={leg.dayNumber}
@@ -47,6 +51,15 @@ export function TripRouteSection({
                     {leg.travelTime ? ` · ${leg.travelTime}` : ''}
                     {leg.mode === 'daytrip' ? ' · day trip' : ''}
                   </span>
+                  {stayEntry && (
+                    <span className="route-leg-stay">
+                      <BedDouble size={11} />
+                      <span>
+                        {stayEntry.stay.name}
+                        {stayEntry.role === 'check-out' ? ' (check-out)' : ''}
+                      </span>
+                    </span>
+                  )}
                   {scenes.length > 0 && (
                     <span className="route-leg-scenes">
                       {scenes.slice(0, 3).map((scene) => (

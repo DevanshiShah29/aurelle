@@ -1,12 +1,26 @@
 import { createInitialState, INITIAL_TRIP, TRIP_SEED_VERSION } from '../data/initialTrip'
-import { DEFAULT_PREFERENCES } from '../data/categories'
+import { DEFAULT_PREFERENCES, WARDROBE_TO_SELECTION } from '../data/categories'
+import {
+  MEDIA_SEED_VERSION,
+  SEEDED_MATERIAL_IMAGES,
+  SEEDED_SIGHT_IMAGES,
+  SEEDED_STAYS,
+  SEEDED_WARDROBE_IMAGE_BY_FILE,
+  SEEDED_WARDROBE_IMAGE_SET,
+} from '../data/mediaManifest'
 import { SEEDED_WARDROBE, WARDROBE_SEED_VERSION } from '../data/seedWardrobe'
+import { openAurelleDb, STATE_STORE_NAME } from './indexedDb'
+import { extractApiImageHash, putOfflineImageBlob } from './imageCache'
 import { withDefaultOwnership } from './ownership'
-import type { AppState } from '../types'
+import type {
+  AppState,
+  CategorySelection,
+  DaySelections,
+  SelectionCategory,
+  WardrobeCategory,
+  WardrobeItem,
+} from '../types'
 
-const DB_NAME = 'aurelle-wardrobe'
-const DB_VERSION = 1
-const STORE_NAME = 'app-state'
 const STATE_KEY = 'main'
 const META_KEY = 'main:updatedAt'
 const FALLBACK_KEY = 'aurelle-wardrobe-state-v1'
@@ -22,6 +36,8 @@ export interface SaveResult {
   target: SaveTarget
   /** The exact state that was persisted, with inline photos replaced by hosted URLs. */
   state: AppState
+  /** True when the server held a newer revision (409 Conflict) and the latest copy was fetched instead. */
+  conflict?: boolean
 }
 
 interface StoredState {
@@ -29,6 +45,8 @@ interface StoredState {
   updatedAt: number
   /** True only when the cache holds edits that never reached the database. */
   dirty?: boolean
+  /** The server revision this local copy was derived from (used for expectedRevision checks). */
+  baseRevision?: number
 }
 
 interface ServerSnapshot extends StoredState {
@@ -39,6 +57,10 @@ interface ServerSnapshot extends StoredState {
 interface ServerWriteResult extends ServerSnapshot {
   bytes: number
 }
+
+type ServerWriteOutcome =
+  | ({ conflict: false } & ServerWriteResult)
+  | { conflict: true; latest: ServerSnapshot }
 
 /** The newest revision this tab has loaded or written; used to ignore our own SSE echoes. */
 let lastServerRevision = 0
@@ -52,23 +74,72 @@ function toTimestamp(value: unknown): number {
   return 0
 }
 
-function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB is not available'))
-      return
+const isSeededWardrobeImage = (image: unknown): image is string =>
+  typeof image === 'string' &&
+  (image.startsWith('/wardrobe/') || SEEDED_WARDROBE_IMAGE_SET.has(image))
+
+const INDIAN_DRESS_CUES =
+  /\b(anarkali|kurta|kurti|saree|sari|lehenga|sharara|gharara|salwar|kameez|patiala|churidar|dupatta|ethnic|indo[- ]?western|bandhani|chikankari|banarasi|kanjeevaram)\b/i
+
+function classifyLegacyDress(item: WardrobeItem): WardrobeCategory {
+  if (item.style?.trim().toLowerCase() === 'ethnic') return 'Indian dresses'
+  if (INDIAN_DRESS_CUES.test(`${item.name} ${item.notes}`)) return 'Indian dresses'
+  return 'Western dresses'
+}
+
+function migrateLegacyDresses(wardrobe: WardrobeItem[]): WardrobeItem[] {
+  const seedCategoryById = new Map(SEEDED_WARDROBE.map((item) => [item.id, item.category]))
+  return wardrobe.map((item) => {
+    if ((item.category as string) !== 'Dresses') return item
+    const bundled = isSeededWardrobeImage(item.image)
+    const nextCategory = bundled
+      ? (seedCategoryById.get(item.id) ?? classifyLegacyDress(item))
+      : classifyLegacyDress(item)
+    return { ...item, category: nextCategory }
+  })
+}
+
+function migrateLegacyDressSelections(
+  rawSelections: Record<string, DaySelections>,
+  wardrobe: WardrobeItem[],
+): Record<string, DaySelections> {
+  const categoryById = new Map(wardrobe.map((item) => [item.id, item.category]))
+  let changed = false
+  const nextSelections: Record<string, DaySelections> = {}
+
+  for (const [dayId, daySelections] of Object.entries(rawSelections)) {
+    const rawDay = daySelections as Record<string, CategorySelection | undefined>
+    const legacyDresses = rawDay?.dresses
+    if (!legacyDresses) {
+      nextSelections[dayId] = daySelections
+      continue
     }
 
-    const request = indexedDB.open(DB_NAME, DB_VERSION)
-    request.onupgradeneeded = () => {
-      const database = request.result
-      if (!database.objectStoreNames.contains(STORE_NAME)) {
-        database.createObjectStore(STORE_NAME)
+    changed = true
+    const migratedDay: DaySelections = { ...daySelections }
+    delete (migratedDay as Record<string, CategorySelection | undefined>).dresses
+
+    for (const role of ['primary', 'secondary'] as const) {
+      const itemId = legacyDresses[role]
+      if (!itemId) continue
+      const itemCategory = categoryById.get(itemId)
+      const targetSlot: SelectionCategory =
+        itemCategory === 'Indian dresses'
+          ? 'indianDresses'
+          : itemCategory === 'Western dresses'
+            ? 'westernDresses'
+            : itemCategory
+              ? WARDROBE_TO_SELECTION[itemCategory]
+              : 'westernDresses'
+      if (!migratedDay[targetSlot]?.[role]) {
+        migratedDay[targetSlot] = { ...(migratedDay[targetSlot] ?? {}), [role]: itemId }
       }
     }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('Could not open storage'))
-  })
+
+    nextSelections[dayId] = migratedDay
+  }
+
+  return changed ? nextSelections : rawSelections
 }
 
 function normalizeState(value: unknown): AppState | null {
@@ -78,41 +149,61 @@ function normalizeState(value: unknown): AppState | null {
 
   let wardrobe = candidate.wardrobe
   let seedVersion = typeof candidate.seedVersion === 'number' ? candidate.seedVersion : 0
+  const presentIds = new Set(wardrobe.map((item) => item.id))
+  const removedSet = new Set(
+    Array.isArray(candidate.removedItemIds)
+      ? candidate.removedItemIds.filter(
+          (id): id is string => typeof id === 'string' && !presentIds.has(id),
+        )
+      : [],
+  )
 
   if (seedVersion < WARDROBE_SEED_VERSION) {
     const existingById = new Map(wardrobe.map((item) => [item.id, item]))
     const seedIds = new Set(SEEDED_WARDROBE.map((item) => item.id))
     const usedIds = new Set(wardrobe.map((item) => item.id))
+    // Seed v8 only split `Dresses` into `Indian dresses` / `Western dresses`
+    // without adding new items, so missing v7 seeds are user deletions.
+    const isUnexpandedDressSplitUpgrade = seedVersion >= 7 && WARDROBE_SEED_VERSION <= 8
 
-    // A bundled piece points at a file shipped with the app; a personal piece
-    // points at an uploaded/pasted image. Only bundled images are safe to
-    // refresh — personal pieces must never be overwritten by a seed refresh.
-    const isBundledImage = (image: unknown): image is string =>
-      typeof image === 'string' && image.startsWith('/wardrobe/')
+    // A seeded piece points at a curated `/api/images/:hash` (or legacy `/wardrobe/`),
+    // whereas a personal piece points at an uploaded/pasted image. Only seeded images
+    // are safe to refresh — personal pieces must never be overwritten by a seed refresh.
+    const isBundledImage = (image: unknown): image is string => isSeededWardrobeImage(image)
 
     const reserveId = (base: string) => {
-      let candidate = base
+      let candidateId = base
       let suffix = 1
-      while (usedIds.has(candidate)) {
-        candidate = `${base}-${suffix}`
+      while (usedIds.has(candidateId)) {
+        candidateId = `${base}-${suffix}`
         suffix += 1
       }
-      usedIds.add(candidate)
-      return candidate
+      usedIds.add(candidateId)
+      return candidateId
     }
 
     // Keep personal edits on curated pieces and refresh their bundled images.
-    // If a seed id is already owned by a personal piece (e.g. an image-URL
-    // upload that was auto-numbered before this seed existed), keep that piece
-    // intact and give the curated piece a fresh, non-colliding id instead.
-    const curated = SEEDED_WARDROBE.map((seed) => {
+    // Never resurrect pieces the user removed, and never duplicate a curated
+    // piece whose photo was replaced in Neon/IndexedDB.
+    const curated = SEEDED_WARDROBE.map((seed): WardrobeItem | null => {
       const existing = existingById.get(seed.id)
       if (!existing) {
+        if (removedSet.has(seed.id)) return null
+        if (isUnexpandedDressSplitUpgrade) {
+          removedSet.add(seed.id)
+          return null
+        }
         usedIds.add(seed.id)
         return { ...seed }
       }
 
       if (!isBundledImage(existing.image)) {
+        if (
+          isUnexpandedDressSplitUpgrade ||
+          existing.name.trim().toLowerCase() === seed.name.trim().toLowerCase()
+        ) {
+          return null
+        }
         return { ...seed, id: reserveId(seed.id) }
       }
 
@@ -121,7 +212,7 @@ function normalizeState(value: unknown): AppState | null {
         next.notes = seed.notes
       }
       return next
-    })
+    }).filter((item): item is WardrobeItem => item !== null)
 
     // Preserve every non-bundled (personal) piece, including collisions that
     // were renumbered above.
@@ -143,32 +234,55 @@ function normalizeState(value: unknown): AppState | null {
     tripSeedVersion = TRIP_SEED_VERSION
   }
 
+  const migratedWardrobe = migrateLegacyDresses(wardrobe.map(withDefaultOwnership)).map((item) => {
+    const mapped =
+      typeof item.image === 'string' ? SEEDED_WARDROBE_IMAGE_BY_FILE[item.image] : undefined
+    return mapped ? { ...item, image: mapped } : item
+  })
+  const rawSelections =
+    candidate.selections && typeof candidate.selections === 'object' ? candidate.selections : {}
+
+  const mediaSeedVersion =
+    typeof candidate.mediaSeedVersion === 'number' ? candidate.mediaSeedVersion : 0
+  const needsMediaSeed = mediaSeedVersion < MEDIA_SEED_VERSION
+
   return {
     version: 1,
     seedVersion,
     tripSeedVersion,
+    mediaSeedVersion: MEDIA_SEED_VERSION,
     // Existing pieces were all real clothes, so anything saved before the
     // ownership field existed becomes explicitly owned on the next load.
-    wardrobe: wardrobe.map(withDefaultOwnership),
+    wardrobe: migratedWardrobe,
+    ...(removedSet.size > 0 ? { removedItemIds: Array.from(removedSet) } : {}),
     trips,
     activeTripId:
       candidate.activeTripId && trips.some((trip) => trip.id === candidate.activeTripId)
         ? candidate.activeTripId
         : (trips[0]?.id ?? null),
-    selections: candidate.selections && typeof candidate.selections === 'object' ? candidate.selections : {},
+    selections: migrateLegacyDressSelections(rawSelections, migratedWardrobe),
     preferences:
       Array.isArray(candidate.preferences) && candidate.preferences.length > 0
         ? candidate.preferences
         : [...DEFAULT_PREFERENCES],
+    materialImages:
+      !needsMediaSeed && candidate.materialImages
+        ? candidate.materialImages
+        : SEEDED_MATERIAL_IMAGES,
+    sightImages:
+      !needsMediaSeed && candidate.sightImages
+        ? candidate.sightImages
+        : SEEDED_SIGHT_IMAGES,
+    stays: !needsMediaSeed && candidate.stays ? candidate.stays : SEEDED_STAYS,
   }
 }
 
 async function readLocalState(): Promise<StoredState | null> {
   try {
-    const database = await openDatabase()
+    const database = await openAurelleDb()
     const result = await new Promise<{ raw: unknown; meta: unknown }>((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, 'readonly')
-      const store = transaction.objectStore(STORE_NAME)
+      const transaction = database.transaction(STATE_STORE_NAME, 'readonly')
+      const store = transaction.objectStore(STATE_STORE_NAME)
       const stateRequest = store.get(STATE_KEY)
       const metaRequest = store.get(META_KEY)
       transaction.oncomplete = () => resolve({ raw: stateRequest.result, meta: metaRequest.result })
@@ -184,29 +298,48 @@ async function readLocalState(): Promise<StoredState | null> {
     // synced mirrors, not as unsaved offline edits.
     let updatedAt = 0
     let dirty = false
+    let baseRevision: number | undefined
     if (typeof result.meta === 'string') {
       updatedAt = toTimestamp(result.meta)
     } else if (result.meta && typeof result.meta === 'object') {
-      const meta = result.meta as { updatedAt?: unknown; dirty?: unknown }
+      const meta = result.meta as { updatedAt?: unknown; dirty?: unknown; baseRevision?: unknown }
       updatedAt = toTimestamp(meta.updatedAt)
       dirty = meta.dirty === true
+      if (typeof meta.baseRevision === 'number' && Number.isFinite(meta.baseRevision)) {
+        baseRevision = meta.baseRevision
+      }
     }
 
-    return { state: normalized, updatedAt, dirty }
+    return { state: normalized, updatedAt, dirty, baseRevision }
   } catch {
     return null
   }
 }
 
-async function writeLocalState(state: AppState, updatedAt: number, dirty = false): Promise<boolean> {
+async function writeLocalState(
+  state: AppState,
+  updatedAt: number,
+  dirty = false,
+  baseRevision?: number,
+): Promise<boolean> {
   try {
-    const database = await openDatabase()
+    const resolvedBaseRevision =
+      typeof baseRevision === 'number' && Number.isFinite(baseRevision)
+        ? baseRevision
+        : lastServerRevision > 0
+          ? lastServerRevision
+          : undefined
+    const database = await openAurelleDb()
     await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, 'readwrite')
-      const store = transaction.objectStore(STORE_NAME)
+      const transaction = database.transaction(STATE_STORE_NAME, 'readwrite')
+      const store = transaction.objectStore(STATE_STORE_NAME)
       store.put(state, STATE_KEY)
       store.put(
-        { updatedAt: new Date(updatedAt).toISOString(), dirty },
+        {
+          updatedAt: new Date(updatedAt).toISOString(),
+          dirty,
+          ...(resolvedBaseRevision !== undefined ? { baseRevision: resolvedBaseRevision } : {}),
+        },
         META_KEY,
       )
       transaction.oncomplete = () => resolve()
@@ -254,14 +387,27 @@ async function readServerState(): Promise<ServerSnapshot | null> {
   }
 }
 
-async function writeServerState(state: AppState): Promise<ServerWriteResult | null> {
+async function writeServerState(
+  state: AppState,
+  expectedRevision?: number,
+): Promise<ServerWriteOutcome | null> {
   try {
+    const body =
+      typeof expectedRevision === 'number' && Number.isFinite(expectedRevision)
+        ? JSON.stringify({ state, expectedRevision })
+        : JSON.stringify({ state })
+
     const response = await fetch(SERVER_STATE_PATH, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(state),
+      body,
       signal: AbortSignal.timeout(SERVER_WRITE_TIMEOUT_MS),
     })
+
+    if (response.status === 409) {
+      const latest = await readServerState()
+      return latest ? { conflict: true, latest } : null
+    }
     if (!response.ok) return null
 
     const payload = (await response.json()) as {
@@ -278,6 +424,7 @@ async function writeServerState(state: AppState): Promise<ServerWriteResult | nu
     lastServerRevision = Math.max(lastServerRevision, revision)
 
     return {
+      conflict: false,
       state: normalized,
       revision,
       updatedAt: toTimestamp(payload.updatedAt) || Date.now(),
@@ -301,50 +448,129 @@ function readFallbackState(): AppState | null {
 export async function loadState(): Promise<AppState> {
   // The Neon-backed API is the durable copy; IndexedDB is the fast local cache
   // used when the API is unavailable (static hosting, offline). Whichever copy
-  // was written most recently wins so offline edits are never discarded.
+  // was written most recently wins, unless the server has advanced to a newer
+  // revision (409 Conflict), in which case the latest server state is fetched.
   const [server, local] = await Promise.all([readServerState(), readLocalState()])
 
-  // The database wins whenever it has a state. A local cache only overrides it
-  // when it holds explicit unsaved edits (for example edits made while Neon was
-  // unreachable), never merely because its timestamp looks newer.
   if (server && (!local || !local.dirty || server.updatedAt >= local.updatedAt)) {
-    void writeLocalState(server.state, server.updatedAt || Date.now(), false)
+    void writeLocalState(server.state, server.updatedAt || Date.now(), false, server.revision)
     return server.state
   }
 
   if (local) {
     if (!server || local.dirty) {
-      const saved = await writeServerState(local.state)
-      if (saved) {
-        void writeLocalState(saved.state, saved.updatedAt || Date.now(), false)
-        return saved.state
+      const expectedRevision = local.baseRevision ?? server?.revision
+      const outcome = await writeServerState(local.state, expectedRevision)
+      if (outcome) {
+        if (outcome.conflict) {
+          void writeLocalState(
+            outcome.latest.state,
+            outcome.latest.updatedAt || Date.now(),
+            false,
+            outcome.latest.revision,
+          )
+          return outcome.latest.state
+        }
+        void writeLocalState(
+          outcome.state,
+          outcome.updatedAt || Date.now(),
+          false,
+          outcome.revision,
+        )
+        return outcome.state
       }
     }
-    if (local.updatedAt) void writeLocalState(local.state, local.updatedAt, local.dirty)
+    if (local.updatedAt) {
+      void writeLocalState(local.state, local.updatedAt, local.dirty, local.baseRevision)
+    }
     return local.state
   }
 
   const fallback = readFallbackState()
   if (fallback) {
-    const saved = await writeServerState(fallback)
-    void writeLocalState(saved?.state ?? fallback, saved?.updatedAt ?? Date.now(), !saved)
-    return saved?.state ?? fallback
+    const outcome = await writeServerState(fallback, server?.revision)
+    if (outcome) {
+      const next = outcome.conflict ? outcome.latest : outcome
+      void writeLocalState(next.state, next.updatedAt || Date.now(), false, next.revision)
+      return next.state
+    }
+    void writeLocalState(fallback, Date.now(), true)
+    return fallback
   }
 
   const initial = createInitialState()
-  void writeServerState(initial)
+  void writeServerState(initial, server?.revision ?? 0)
   return initial
 }
 
-async function saveState(state: AppState, options?: { cache?: boolean }): Promise<SaveResult> {
-  // Save to Neon first: the server swaps inline data URLs for content-addressed
-  // image URLs and returns the compact copy, which the UI can adopt immediately.
-  const server = await writeServerState(state)
-  if (server) {
-    if (options?.cache !== false) {
-      void writeLocalState(server.state, server.updatedAt || Date.now(), false)
+async function cacheUploadedImageBlobs(original: AppState, persisted: AppState): Promise<void> {
+  if (!Array.isArray(original.wardrobe) || !Array.isArray(persisted.wardrobe)) return
+  const originalById = new Map(original.wardrobe.map((item) => [item.id, item]))
+  for (const item of persisted.wardrobe) {
+    const hash = extractApiImageHash(item.image)
+    if (!hash) continue
+    const prev = originalById.get(item.id)
+    if (!prev || typeof prev.image !== 'string' || !prev.image.startsWith('data:image/')) continue
+    try {
+      const response = await fetch(prev.image)
+      const blob = await response.blob()
+      if (blob.size > 0) await putOfflineImageBlob(hash, blob)
+    } catch {
+      // Best-effort offline cache population.
     }
-    return { target: server.backend, state: server.state }
+  }
+}
+
+export async function syncPendingLocalState(): Promise<{
+  state: AppState
+  conflict: boolean
+} | null> {
+  const local = await readLocalState()
+  if (!local?.dirty) return null
+  const outcome = await writeServerState(local.state, local.baseRevision)
+  if (!outcome) return null
+  if (outcome.conflict) {
+    void writeLocalState(
+      outcome.latest.state,
+      outcome.latest.updatedAt || Date.now(),
+      false,
+      outcome.latest.revision,
+    )
+    return { state: outcome.latest.state, conflict: true }
+  }
+  await cacheUploadedImageBlobs(local.state, outcome.state)
+  void writeLocalState(outcome.state, outcome.updatedAt || Date.now(), false, outcome.revision)
+  return { state: outcome.state, conflict: false }
+}
+
+async function saveState(state: AppState, options?: { cache?: boolean }): Promise<SaveResult> {
+  // Save to Neon first with expectedRevision: if another tab/device advanced
+  // the server revision (409 Conflict), fetch and adopt the latest copy.
+  const expectedRevision = lastServerRevision > 0 ? lastServerRevision : undefined
+  const outcome = await writeServerState(state, expectedRevision)
+  if (outcome) {
+    if (outcome.conflict) {
+      if (options?.cache !== false) {
+        void writeLocalState(
+          outcome.latest.state,
+          outcome.latest.updatedAt || Date.now(),
+          false,
+          outcome.latest.revision,
+        )
+      }
+      return { target: outcome.latest.backend, state: outcome.latest.state, conflict: true }
+    }
+
+    void cacheUploadedImageBlobs(state, outcome.state)
+    if (options?.cache !== false) {
+      void writeLocalState(
+        outcome.state,
+        outcome.updatedAt || Date.now(),
+        false,
+        outcome.revision,
+      )
+    }
+    return { target: outcome.backend, state: outcome.state, conflict: false }
   }
 
   const updatedAt = Date.now()
@@ -407,11 +633,12 @@ export function subscribeToServerState(onState: (state: AppState) => void): () =
 }
 
 let pendingState: AppState | null = null
+let inFlightState: AppState | null = null
 let pendingTimer: number | null = null
-let flushing: Promise<AppState | null> | null = null
+let flushing: Promise<{ state: AppState; conflict: boolean } | null> | null = null
 
 export function hasPendingStateSave(): boolean {
-  return pendingState !== null || flushing !== null
+  return pendingState !== null || inFlightState !== null || flushing !== null
 }
 
 /**
@@ -428,7 +655,7 @@ export function queueStateSave(state: AppState): void {
   }, 80)
 }
 
-export function flushStateQueue(): Promise<AppState | null> {
+export function flushStateQueue(): Promise<{ state: AppState; conflict: boolean } | null> {
   if (flushing) return flushing
   if (pendingTimer !== null) {
     window.clearTimeout(pendingTimer)
@@ -436,17 +663,20 @@ export function flushStateQueue(): Promise<AppState | null> {
   }
 
   flushing = (async () => {
-    let persisted: AppState | null = null
+    let persisted: { state: AppState; conflict: boolean } | null = null
     while (pendingState) {
       const next = pendingState
       pendingState = null
+      inFlightState = next
       try {
         const result = await saveState(next)
-        // The hosted copy may rewrite inline photos as URLs; callers use this
-        // to adopt the compact state when no newer edit arrived meanwhile.
-        persisted = result.state
+        // The hosted copy may rewrite inline photos as URLs or resolve a 409
+        // conflict with the latest server copy.
+        persisted = { state: result.state, conflict: result.conflict === true }
       } catch {
         // Keep going: the local copy may still have been written.
+      } finally {
+        inFlightState = null
       }
     }
     return persisted
@@ -467,7 +697,7 @@ export function flushStateOnExit(): void {
     window.clearTimeout(pendingTimer)
     pendingTimer = null
   }
-  const next = pendingState
+  const next = pendingState ?? inFlightState
   if (!next) return
   pendingState = null
 
@@ -475,7 +705,11 @@ export function flushStateOnExit(): void {
   void writeLocalState(next, Date.now(), true)
 
   try {
-    const body = new Blob([JSON.stringify(next)], { type: 'application/json' })
+    const payload =
+      lastServerRevision > 0
+        ? { state: next, expectedRevision: lastServerRevision }
+        : { state: next }
+    const body = new Blob([JSON.stringify(payload)], { type: 'application/json' })
     navigator.sendBeacon?.(SERVER_STATE_PATH, body)
   } catch {
     // The next load reconciles from IndexedDB.

@@ -51,8 +51,8 @@ const COLOUR_GROUPS: Array<{
   { profile: { name: 'red', hue: 0, neutral: false, light: false, dark: false }, words: ['red', 'scarlet', 'cherry'] },
   { profile: { name: 'burgundy', hue: 348, neutral: false, light: false, dark: true }, words: ['burgundy', 'maroon', 'wine', 'oxblood'] },
   { profile: { name: 'rust', hue: 20, neutral: false, light: false, dark: false }, words: ['rust', 'terracotta', 'burnt orange'] },
-  { profile: { name: 'orange', hue: 28, neutral: false, light: false, dark: false }, words: ['orange', 'apricot', 'peach'] },
-  { profile: { name: 'mustard', hue: 47, neutral: false, light: false, dark: false }, words: ['mustard', 'gold', 'yellow', 'ochre'] },
+  { profile: { name: 'orange', hue: 28, neutral: false, light: false, dark: false }, words: ['orange', 'apricot', 'peach', 'coral'] },
+  { profile: { name: 'mustard', hue: 47, neutral: false, light: false, dark: false }, words: ['mustard', 'gold', 'yellow', 'ochre', 'butter', 'lemon'] },
   { profile: { name: 'olive', hue: 76, neutral: false, light: false, dark: false }, words: ['olive', 'khaki green'] },
   { profile: { name: 'sage', hue: 108, neutral: false, light: true, dark: false }, words: ['sage', 'mint', 'eucalyptus'] },
   { profile: { name: 'green', hue: 132, neutral: false, light: false, dark: false }, words: ['green', 'emerald', 'forest'] },
@@ -134,7 +134,13 @@ function getPieces(selections: DaySelections, role: SelectionRole, wardrobe: War
 function isModest(item: WardrobeItem | undefined) {
   if (!item) return false
   const text = `${item.name} ${item.style} ${item.notes} ${item.color}`.toLowerCase()
-  return /modest|long|midi|maxi|full[- ]?sleeve|covered|kurta|jeans|trouser|wide[- ]?leg|palazzo|shawl|wrap|layered/.test(text)
+  return /modest|long|midi|maxi|full[- ]?sleeve|covered|kurta|anarkali|saree|sari|sharara|lehenga|salwar|jeans|trouser|wide[- ]?leg|palazzo|shawl|wrap|layered/.test(text)
+}
+
+function selectedDressOf(
+  byCategory: Partial<Record<(typeof SELECTION_CATEGORY_ORDER)[number], WardrobeItem>>,
+) {
+  return byCategory.indianDresses ?? byCategory.westernDresses
 }
 
 function hasShortCue(item: WardrobeItem | undefined) {
@@ -155,11 +161,14 @@ function activityScore(
   const isOutdoorDay = /safari|nature|falls|garden|trek|hike|outdoor/.test(text)
   let score = 7.8
 
+  const selectedDress = selectedDressOf(byCategory)
+
   if (isTempleDay) {
-    const base = byCategory.dresses ?? byCategory.bottoms ?? byCategory.skirts
+    const base = selectedDress ?? byCategory.bottoms ?? byCategory.skirts
     if (hasShortCue(base)) score -= 2
     else if (isModest(base)) score += 1.1
-    if (byCategory.outerwear && (byCategory.dresses || byCategory.skirts)) score += 0.4
+    if (byCategory.indianDresses) score += 0.5
+    if (byCategory.outerwear && (selectedDress || byCategory.skirts)) score += 0.4
     if (byCategory.bottoms && /jeans|trouser|palazzo/i.test(`${byCategory.bottoms.name} ${byCategory.bottoms.notes}`)) score += 0.5
     if (metric.walking >= 7.5) score += 0.3
   }
@@ -172,8 +181,9 @@ function activityScore(
 
   if (isTravelDay && metric.comfort >= 8) score += 0.4
   if (isOutdoorDay && byCategory.outerwear) score += 0.3
-  if (byCategory.dresses && byCategory.bottoms) score -= 0.6
-  if (byCategory.dresses && byCategory.skirts) score -= 0.5
+  if (selectedDress && byCategory.bottoms) score -= 0.6
+  if (selectedDress && byCategory.skirts) score -= 0.5
+  if (byCategory.indianDresses && byCategory.westernDresses) score -= 0.7
 
   return clamp(score)
 }
@@ -187,9 +197,10 @@ function styleScore(
   const items = Object.values(byCategory).filter(Boolean) as WardrobeItem[]
   const text = items.map((item) => `${item.style} ${item.name} ${item.notes}`).join(' ').toLowerCase()
   const temp = averageTemperature(day.weather)
+  const hasDress = Boolean(selectedDressOf(byCategory))
   let score = 7.2
 
-  if (byCategory.dresses || byCategory.skirts) score += 0.7
+  if (hasDress || byCategory.skirts) score += 0.7
   if (/feminine|romantic|boho|elegant|chic|pretty|pinterest|classic/.test(text)) score += 0.8
   if (temp != null && temp < 15 && (byCategory.knitwear || byCategory.outerwear)) score += 0.5
   if (colour >= 8.5) score += 0.4
@@ -197,7 +208,7 @@ function styleScore(
   if (items.length > 6) score -= 0.3
 
   const profile = preferences.join(' ').toLowerCase()
-  if (/skirt|dress/.test(profile) && (byCategory.skirts || byCategory.dresses)) score += 0.35
+  if (/skirt|dress/.test(profile) && (byCategory.skirts || hasDress)) score += 0.35
   if (/layering|cold|winter|cosy|cozy/.test(profile) && temp != null && temp < 15 && (byCategory.knitwear || byCategory.outerwear)) {
     score += 0.3
   }
@@ -223,7 +234,7 @@ function weatherScore(
   else if (temp <= 24) target = 2.5
   else target = 1.8
 
-  const base = byCategory.dresses ?? byCategory.tops
+  const base = selectedDressOf(byCategory) ?? byCategory.tops
   if (!base) return 5.8
 
   let load = base.warmth
@@ -265,19 +276,29 @@ function makeSuggestions(
   wardrobe: WardrobeItem[],
 ): string[] {
   const suggestions: string[] = []
-  const hasDress = Boolean(byCategory.dresses)
+  const selectedDress = selectedDressOf(byCategory)
+  const hasDress = Boolean(selectedDress)
+  const hasBothDressTypes = Boolean(byCategory.indianDresses && byCategory.westernDresses)
   const hasTop = Boolean(byCategory.tops)
   const hasBottom = Boolean(byCategory.bottoms || byCategory.skirts)
   const temp = averageTemperature(day.weather)
   const text = `${day.title} ${day.activities.join(' ')} ${day.note}`.toLowerCase()
   const isTempleDay = /temple|aarti|ashram|spiritual|shrine/.test(text)
 
-  if (byCategory.dresses && (byCategory.bottoms || byCategory.skirts)) {
+  if (hasBothDressTypes) {
+    suggestions.push('You have both an Indian and a Western dress selected — choose one so the silhouette stays clean.')
+  } else if (hasDress && (byCategory.bottoms || byCategory.skirts)) {
     suggestions.push('You have a dress plus separates selected — choose one as the base so the silhouette stays clean.')
   }
 
   if (!hasDress && !hasTop) {
-    const dress = rankedAvailable(wardrobe, 'Dresses', (item) => item.comfort + item.warmth)
+    const dress = wardrobe
+      .filter(
+        (item) =>
+          item.category === 'Indian dresses' ||
+          (!isTempleDay && item.category === 'Western dresses'),
+      )
+      .sort((a, b) => b.comfort + b.warmth - (a.comfort + a.warmth))[0]
     suggestions.push(
       dress
         ? `Try ${dress.name} (${dress.id}) as a one-and-done base, or add a top to your bottoms.`
@@ -316,14 +337,18 @@ function makeSuggestions(
   }
 
   if (isTempleDay) {
-    const base = byCategory.dresses ?? byCategory.bottoms ?? byCategory.skirts
-    if (hasShortCue(base) || (!isModest(base) && byCategory.dresses)) {
-      const modestBottom = wardrobe
-        .filter((item) => item.category === 'Bottoms' && isModest(item))
+    const base = selectedDress ?? byCategory.bottoms ?? byCategory.skirts
+    if (hasShortCue(base) || (!isModest(base) && hasDress)) {
+      const modestOption = wardrobe
+        .filter(
+          (item) =>
+            (item.category === 'Indian dresses' || item.category === 'Bottoms') &&
+            isModest(item),
+        )
         .sort((a, b) => b.comfort - a.comfort)[0]
       suggestions.push(
-        modestBottom
-          ? `For the temple, ${modestBottom.name} (${modestBottom.id}) gives you easy, modest coverage.`
+        modestOption
+          ? `For the temple, ${modestOption.name} (${modestOption.id}) gives you easy, modest coverage.`
           : 'For the temple, choose a longer hemline or add a layer for coverage.',
       )
     }
@@ -356,7 +381,8 @@ export function evaluateOutfit(
   preferences: string[] = [],
 ): OutfitLook {
   const { pieces, byCategory } = getPieces(selections, role, wardrobe)
-  const hasDress = Boolean(byCategory.dresses)
+  const hasDress = Boolean(selectedDressOf(byCategory))
+  const hasBothDressTypes = Boolean(byCategory.indianDresses && byCategory.westernDresses)
   const hasTop = Boolean(byCategory.tops)
   const hasBottom = Boolean(byCategory.bottoms || byCategory.skirts)
   const hasShoes = Boolean(byCategory.shoes)
@@ -388,7 +414,10 @@ export function evaluateOutfit(
         weight:
           piece.category === 'shoes'
             ? 1.5
-            : piece.category === 'tops' || piece.category === 'bottoms' || piece.category === 'dresses'
+            : piece.category === 'tops' ||
+                piece.category === 'bottoms' ||
+                piece.category === 'indianDresses' ||
+                piece.category === 'westernDresses'
               ? 1.2
               : 0.8,
       })),
@@ -401,7 +430,9 @@ export function evaluateOutfit(
       weight:
         piece.category === 'shoes'
           ? 3
-          : piece.category === 'bottoms' || piece.category === 'dresses'
+          : piece.category === 'bottoms' ||
+              piece.category === 'indianDresses' ||
+              piece.category === 'westernDresses'
             ? 1.3
             : 0.6,
     })),
@@ -424,6 +455,7 @@ export function evaluateOutfit(
   if (!hasBottom && !hasDress) score -= 1.5
   if (!hasShoes) score -= 0.9
   if (hasDress && (byCategory.bottoms || byCategory.skirts)) score -= 0.4
+  if (hasBothDressTypes) score -= 0.4
   if (pieces.length === 1) score -= 0.8
 
   score = round(clamp(score))
@@ -441,7 +473,8 @@ export function evaluateOutfit(
   if (!hasDress && !hasTop) warnings.push('No top or dress')
   if (!hasBottom && !hasDress) warnings.push('No bottom or dress')
   if (!hasShoes) warnings.push('No shoes')
-  if (hasDress && (byCategory.bottoms || byCategory.skirts)) warnings.push('Dress and separates both selected')
+  if (hasBothDressTypes) warnings.push('Indian and Western dresses both selected')
+  else if (hasDress && (byCategory.bottoms || byCategory.skirts)) warnings.push('Dress and separates both selected')
 
   const ranked = (Object.keys(metrics) as Array<keyof OutfitMetrics>).sort((a, b) => metrics[b] - metrics[a])
   const strongest = ranked[0]

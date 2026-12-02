@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Navigation, Route as RouteIcon } from 'lucide-react'
+import { ArrowRight, BedDouble, Navigation, Route as RouteIcon } from 'lucide-react'
 import {
   ROUTE_LEGS,
   ROUTE_STOPS,
@@ -7,6 +7,8 @@ import {
   scenesForDay,
   type RouteStop,
 } from '../data/route'
+import { useWardrobe } from '../context/WardrobeContext'
+import { stayForDay, stayForStop } from '../data/stays'
 import { cn, formatDate } from '../lib/utils'
 import type { Trip, TripDay } from '../types'
 
@@ -117,7 +119,10 @@ export function RouteMap({ trip, activeDayId, mode = 'full', onSelectDay }: Rout
     .map((number) => trip.days.find((day) => day.dayNumber === number))
     .filter((day): day is TripDay => Boolean(day))
 
+  const { state } = useWardrobe()
   const activeLeg = ROUTE_LEGS.find((leg) => leg.dayNumber === activeDayNumber)
+  const activeStayEntry = activeDayNumber ? stayForDay(trip.id, activeDayNumber, state.stays) : null
+  const stopStay = stayForStop(selectedStop.id, state.stays)
 
   const sceneTrail = useMemo(
     () =>
@@ -441,6 +446,16 @@ export function RouteMap({ trip, activeDayId, mode = 'full', onSelectDay }: Rout
               ? `${activeDay.distanceKm ? `${activeDay.distanceKm} km` : 'Local day'}${activeDay.travelTime ? ` · ${activeDay.travelTime}` : ''} · ${activeDay.places.slice(0, 3).join(' · ')}`
               : selectedStop.note}
           </p>
+          {(mode === 'day' ? activeStayEntry?.stay : stopStay) && (
+            <p className="route-map-stay">
+              <BedDouble size={12} />
+              <span>
+                {mode === 'day' && activeStayEntry
+                  ? `${activeStayEntry.label}: ${activeStayEntry.stay.name}, ${activeStayEntry.stay.location}`
+                  : `Stay: ${stopStay!.name}, ${stopStay!.location}`}
+              </span>
+            </p>
+          )}
         </div>
         {mode === 'full' && onSelectDay && selectedDays[0] && (
           <button

@@ -1,9 +1,9 @@
-import type { WardrobeMaterial } from '../types'
+import type { KnownWardrobeMaterial, WardrobeMaterial } from '../types'
+import { SEEDED_MATERIAL_IMAGES } from './mediaManifest'
 
 /**
- * Texture photographs are compressed local copies of the close-up references
- * supplied for this guide. Keeping them in `public/materials` means the guide
- * works offline and never depends on a third-party hotlink.
+ * Texture photographs are content-addressed WebP images stored in Neon
+ * (`aurelle_images`) and cached offline in IndexedDB via `/api/images/:hash`.
  *
  * Fabric names in the wardrobe mix different kinds of classification: cotton
  * and silk are fibres, satin and denim are weaves, and chiffon, georgette,
@@ -34,13 +34,16 @@ export const MATERIAL_FAMILIES: Array<{
   },
   {
     key: 'hide',
-    label: 'Hides',
-    description: 'Animal hide, not a woven textile.',
+    label: 'Hides & faux',
+    description: 'Animal hide and suede, plus coated leather and plush faux-fur alternatives.',
   },
 ]
 
+export type GuideWardrobeMaterial = Exclude<KnownWardrobeMaterial, 'Other'>
+
 export interface MaterialGuideEntry {
-  material: Exclude<WardrobeMaterial, 'Other'>
+  material: GuideWardrobeMaterial
+  slug: string
   family: MaterialFamilyKey
   /** The more specific label shown on the photo, e.g. "Plant fibre". */
   kind: string
@@ -54,8 +57,9 @@ export interface MaterialGuideEntry {
 }
 
 const texture = (slug: string) => ({
-  image: `/materials/guide/${slug}.webp`,
-  thumb: `/materials/thumbs/${slug}.webp`,
+  slug,
+  image: SEEDED_MATERIAL_IMAGES[slug]?.image ?? '',
+  thumb: SEEDED_MATERIAL_IMAGES[slug]?.thumb ?? '',
 })
 
 /**
@@ -260,14 +264,254 @@ export const MATERIAL_GUIDE_ENTRIES: MaterialGuideEntry[] = [
     identify:
       'Hold it to the light — the pattern is formed by gaps, not printed on. Lace can be made from cotton, nylon, polyester or silk, so the label still matters.',
   },
+  {
+    material: 'Crepe',
+    family: 'construction',
+    kind: 'Twisted-yarn weave',
+    ...texture('crepe'),
+    alt: 'Close-up of cream crepe fabric with a finely pebbled matte surface',
+    summary: 'Finely pebbled matte texture with a fluid, crease-resistant drape.',
+    looksLike:
+      'A subtle crinkled or mossy surface with soft light diffusion rather than sheen. Folds fall smoothly without sharp creases.',
+    feelsLike:
+      'Dry, lightly grainy and springy, with enough weight to skim rather than cling.',
+    identify:
+      'Look for the tiny pebbled twist across the surface and check the care label for the underlying fibre — crepe can be silk, viscose, wool or polyester.',
+  },
+  {
+    material: 'Organza',
+    family: 'weave',
+    kind: 'Crisp sheer weave',
+    ...texture('organza'),
+    alt: 'Close-up of sheer blush-ivory organza with crisp folds',
+    summary: 'Sheer, airy and crisp — holds sculpted volume rather than collapsing.',
+    looksLike:
+      'Translucent plain weave with a glass-like shimmer along the folds and structured pleats that stand away from the body.',
+    feelsLike:
+      'Very light, papery and slightly crisp. Unlike floppy chiffon, it springs back when pinched.',
+    identify:
+      'Hold it up to light: organza is sheer with a fine grid weave and structured stiffness. Care labels typically list silk, nylon or polyester.',
+  },
+  {
+    material: 'Net / Mesh',
+    family: 'construction',
+    kind: 'Openwork mesh',
+    ...texture('net-mesh'),
+    alt: 'Close-up of delicate champagne tulle mesh netting',
+    summary: 'Sheer honeycomb or diamond openwork, from soft tulle to sporty mesh.',
+    looksLike:
+      'Visible open holes formed by knotted or looped threads — delicate and hazy in tulle or structured in net dupattas and sleeves.',
+    feelsLike:
+      'Featherlight and breathable; nylon and polyester tulle feels slightly crisp, while stretch mesh feels soft and elastic.',
+    identify:
+      'Look closely for a repeating hexagonal or diamond grid. Common in layered skirts, embroidered sarees and sheer yoke panels.',
+  },
+  {
+    material: 'Canvas',
+    family: 'weave',
+    kind: 'Heavy plain weave',
+    ...texture('canvas'),
+    alt: 'Close-up of natural unbleached heavy cotton canvas weave',
+    summary: 'Thick, tightly woven plain weave built for structure and everyday wear.',
+    looksLike:
+      'Pronounced, grid-like basket or plain weave with heavy yarns and a matte, textured surface.',
+    feelsLike:
+      'Firm, crisp and durable. It holds boxy shapes cleanly and softens gradually with wear.',
+    identify:
+      'Common in sneakers, tote bags and structured workwear jackets. Care labels usually list 100% cotton or a cotton-linen blend.',
+  },
+  {
+    material: 'Corduroy',
+    family: 'weave',
+    kind: 'Ribbed pile weave',
+    ...texture('corduroy'),
+    alt: 'Close-up of warm beige corduroy with parallel raised wales',
+    summary: 'Velvety vertical ridges (wales) that add warmth and rich texture.',
+    looksLike:
+      'Parallel raised cords separated by flat channels — fine-wale pin cords look sleek, while wide wales look cosy and casual.',
+    feelsLike:
+      'Plush along the ridges, warm and sturdy, with directional nap similar to velvet.',
+    identify:
+      'Run your fingers up and down the vertical ribs. Usually cotton or a cotton-elastane blend for comfortable stretch.',
+  },
+  {
+    material: 'Tweed',
+    family: 'weave',
+    kind: 'Textured twill weave',
+    ...texture('tweed'),
+    alt: 'Close-up of oatmeal and brown slubbed wool tweed fabric',
+    summary: 'Multicoloured, nubby wool-style weave that feels polished and warm.',
+    looksLike:
+      'Interlaced flecks, slubs or herringbone/twill lines blending two or more yarn shades for depth.',
+    feelsLike:
+      'Substantial, softly textured and warm, holding tailored silhouettes effortlessly.',
+    identify:
+      'Check for multi-tone spun yarns and a slightly uneven, nubby surface. Classic tweed is wool, though blends with cotton or acrylic are common.',
+  },
+  {
+    material: 'Cashmere',
+    family: 'fibre',
+    kind: 'Fine animal fibre',
+    ...texture('cashmere'),
+    alt: 'Close-up of soft brushed oatmeal cashmere knit',
+    summary: 'Featherlight, cloud-soft luxury wool with a delicate fuzzy halo.',
+    looksLike:
+      'Very fine knit stitches surrounded by a subtle, airy halo of ultra-thin fibres and a muted matte glow.',
+    feelsLike:
+      'Exceptionally soft, warm without bulk, and gentle directly against bare skin.',
+    identify:
+      'Check the care label for 100% cashmere or a wool-cashmere blend. It feels noticeably silkier and lighter than standard sheep wool.',
+  },
+  {
+    material: 'Crochet',
+    family: 'construction',
+    kind: 'Hooked openwork',
+    ...texture('crochet'),
+    alt: 'Close-up of cream hand-crocheted cotton openwork stitches',
+    summary: 'Textured looped stitches with artisanal cutouts, shells or granny motifs.',
+    looksLike:
+      'Chunkier, sculpted knots and open spaces forming floral, scalloped or geometric patterns.',
+    feelsLike:
+      'Tactile and breathable with gentle weight; cotton crochet feels crisp and cool, while acrylic feels softer and lighter.',
+    identify:
+      'Look for knotted chain loops rather than the flat V-stitches of machine knit or the delicate net of lace.',
+  },
+  {
+    material: 'Fleece',
+    family: 'construction',
+    kind: 'Brushed plush knit',
+    ...texture('fleece'),
+    alt: 'Close-up of plush oatmeal polar fleece nap',
+    summary: 'Lofty, brushed synthetic pile that traps warmth without heavy weight.',
+    looksLike:
+      'Thick, fuzzy, matte nap (smooth polar fleece or curly sherpa) with a softly cloudy surface.',
+    feelsLike:
+      'Warm, cushy, breathable and quick-drying against chilly air.',
+    identify:
+      'Usually 100% polyester or a cotton-poly sweatshirt fleece; look for brushed loft that feels warm immediately to the touch.',
+  },
+  {
+    material: 'Nylon',
+    family: 'fibre',
+    kind: 'Synthetic fibre',
+    ...texture('nylon'),
+    alt: 'Close-up of slate-navy smooth micro-weave nylon',
+    summary: 'Smooth, strong, quick-drying synthetic used in outerwear, tights and blends.',
+    looksLike:
+      'Tight, even micro-weave or sleek knit with a subtle matte-satin sheen and zero stray fuzz.',
+    feelsLike:
+      'Cool, silky and remarkably lightweight yet tough and wind-resistant.',
+    identify:
+      'Often listed as nylon or polyamide on care labels — common in rain jackets, activewear, mesh and stretch blends.',
+  },
+  {
+    material: 'Modal / Lyocell',
+    family: 'fibre',
+    kind: 'Botanical fibre',
+    ...texture('modal-lyocell'),
+    alt: 'Close-up of soft sage-grey draped modal lyocell jersey',
+    summary: 'Silky-soft wood-pulp fibres (including Tencel) with cool, fluid drape.',
+    looksLike:
+      'Fine, even surface with a soft liquid drape and a gentle matte-to-eggshell sheen.',
+    feelsLike:
+      'Cool, buttery-smooth and breathable — softer and more fluid than standard cotton.',
+    identify:
+      'Check the care label for modal, lyocell or Tencel; frequently blended with cotton or elastane in tees, dresses and loungewear.',
+  },
+  {
+    material: 'Elastane / Spandex',
+    family: 'fibre',
+    kind: 'Stretch fibre',
+    ...texture('elastane-spandex'),
+    alt: 'Close-up of smooth taupe stretch interlock jersey with elastane',
+    summary: 'High-recovery stretch fibre (Lycra) blended into jeans, knits and activewear.',
+    looksLike:
+      'Rarely worn alone — makes cotton, denim or nylon fabrics look smooth, sleek and close-fitting.',
+    feelsLike:
+      'Springy and supportive with instant snap-back when stretched.',
+    identify:
+      'Look for 2%–20% elastane, spandex or Lycra on the care label; stretch denim, leggings and fitted bodysuits almost always include it.',
+  },
+  {
+    material: 'Acrylic',
+    family: 'fibre',
+    kind: 'Synthetic wool alternative',
+    ...texture('acrylic'),
+    alt: 'Close-up of dusty-rose spun acrylic knitwear yarn',
+    summary: 'Lightweight, soft spun yarn that mimics wool at an easy-care weight.',
+    looksLike:
+      'Plump, even knit stitches with rich colour saturation and less irregular fuzz than natural wool.',
+    feelsLike:
+      'Warm, lofty and non-scratchy, though less breathable than natural wool or cashmere.',
+    identify:
+      'Check the care label for acrylic or wool-acrylic blends — common in cosy cardigans, sweaters and scarves.',
+  },
+  {
+    material: 'Faux leather',
+    family: 'hide',
+    kind: 'Coated synthetic',
+    ...texture('faux-leather'),
+    alt: 'Close-up of matte charcoal pebbled polyurethane faux leather',
+    summary: 'Uniformly grained vegan/PU leather with a sleek, water-resistant surface.',
+    looksLike:
+      'Very even, repeating pebble or smooth grain across the whole panel, without natural hide variations.',
+    feelsLike:
+      'Smooth, slightly cool and lighter than genuine leather, often backed with woven or brushed fabric.',
+    identify:
+      'Check the inner backing or care label for polyurethane (PU), faux leather or vegan leather.',
+  },
+  {
+    material: 'Suede',
+    family: 'hide',
+    kind: 'Brushed hide',
+    ...texture('suede'),
+    alt: 'Close-up of soft napped warm sand suede leather',
+    summary: 'Velvety, napped finish from the underside of hide (or faux suede).',
+    looksLike:
+      'Soft matte nap with subtle tonal shading wherever the fibres brush in different directions.',
+    feelsLike:
+      'Plush, supple and velvety-dry rather than slick or glossy.',
+    identify:
+      'Brush lightly with a finger to watch the nap shift shade; care labels specify genuine suede, nubuck or faux suede/microsuede.',
+  },
+  {
+    material: 'Faux fur',
+    family: 'hide',
+    kind: 'Synthetic pile',
+    ...texture('faux-fur'),
+    alt: 'Close-up of plush ivory-cream silky faux fur strands',
+    summary: 'Plush, dense synthetic pile for cosy collars, stoles and evening wraps.',
+    looksLike:
+      'Long, silky tapered fibres with a uniform woven backing hidden beneath the pile.',
+    feelsLike:
+      'Cloud-soft, warm and lightweight with smooth synthetic strands.',
+    identify:
+      'Part the strands down to the base: faux fur grows out of a knitted mesh backing, and the label lists acrylic or polyester.',
+  },
 ]
 
 const MATERIAL_GUIDE_BY_MATERIAL = Object.fromEntries(
   MATERIAL_GUIDE_ENTRIES.map((entry) => [entry.material, entry]),
-) as Record<Exclude<WardrobeMaterial, 'Other'>, MaterialGuideEntry>
+) as Record<GuideWardrobeMaterial, MaterialGuideEntry>
+
+export function materialGuideEntries(
+  materialImages?: Record<string, { image: string; thumb: string }>,
+): MaterialGuideEntry[] {
+  if (!materialImages) return MATERIAL_GUIDE_ENTRIES
+  return MATERIAL_GUIDE_ENTRIES.map((entry) => {
+    const dbImages = materialImages[entry.slug]
+    return dbImages ? { ...entry, image: dbImages.image, thumb: dbImages.thumb } : entry
+  })
+}
 
 /** The small texture shown beside a material name in the picker. */
-export function materialThumb(material: WardrobeMaterial): string | null {
-  if (material === 'Other') return null
-  return MATERIAL_GUIDE_BY_MATERIAL[material].thumb
+export function materialThumb(
+  material: WardrobeMaterial,
+  materialImages?: Record<string, { image: string; thumb: string }>,
+): string | null {
+  if (material in MATERIAL_GUIDE_BY_MATERIAL) {
+    const entry = MATERIAL_GUIDE_BY_MATERIAL[material as GuideWardrobeMaterial]
+    return materialImages?.[entry.slug]?.thumb ?? entry.thumb
+  }
+  return null
 }

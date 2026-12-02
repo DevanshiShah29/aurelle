@@ -42,6 +42,7 @@ const DETECTION_COLOURS: Array<{ name: string; hex: string }> = [
 const PALETTE = (() => {
   const byName = new Map<string, { name: string; hex: string }>()
   for (const colour of [...DETECTION_COLOURS, ...ITEM_COLORS]) {
+    if ('gradient' in colour && colour.gradient) continue
     byName.set(colour.name.toLowerCase(), colour)
   }
   return [...byName.values()].map((colour) => ({
@@ -123,7 +124,8 @@ const REGION_BY_CATEGORY: Record<WardrobeCategory, Region> = {
   'Sweaters & knitwear': { top: 0.18, bottom: 0.62, left: 0.15, right: 0.85 },
   Bottoms: { top: 0.42, bottom: 0.88, left: 0.2, right: 0.8 },
   Skirts: { top: 0.42, bottom: 0.88, left: 0.2, right: 0.8 },
-  Dresses: { top: 0.18, bottom: 0.78, left: 0.18, right: 0.82 },
+  'Indian dresses': { top: 0.18, bottom: 0.78, left: 0.18, right: 0.82 },
+  'Western dresses': { top: 0.18, bottom: 0.78, left: 0.18, right: 0.82 },
   Outerwear: { top: 0.18, bottom: 0.78, left: 0.15, right: 0.85 },
   Shoes: { top: 0.66, bottom: 1, left: 0.2, right: 0.8 },
   Accessories: { top: 0.12, bottom: 0.88, left: 0.15, right: 0.85 },

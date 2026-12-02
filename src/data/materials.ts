@@ -1,21 +1,37 @@
 import { escapeRegExp } from '../lib/utils'
-import type { WardrobeItem, WardrobeMaterial } from '../types'
+import type { KnownWardrobeMaterial, WardrobeItem, WardrobeMaterial } from '../types'
 
 /** Order used everywhere materials are listed, so chips never jump around. */
-export const MATERIAL_OPTIONS: WardrobeMaterial[] = [
+export const MATERIAL_OPTIONS: KnownWardrobeMaterial[] = [
   'Cotton',
   'Linen',
   'Silk',
   'Satin',
   'Chiffon',
   'Georgette',
+  'Crepe',
+  'Organza',
+  'Net / Mesh',
   'Denim',
+  'Canvas',
+  'Corduroy',
+  'Tweed',
   'Wool',
+  'Cashmere',
   'Knit',
+  'Crochet',
+  'Fleece',
   'Polyester',
+  'Nylon',
   'Rayon / Viscose',
+  'Modal / Lyocell',
+  'Elastane / Spandex',
+  'Acrylic',
   'Velvet',
   'Leather',
+  'Faux leather',
+  'Suede',
+  'Faux fur',
   'Lace',
   'Other',
 ]
@@ -25,20 +41,36 @@ export const MATERIAL_OPTIONS: WardrobeMaterial[] = [
  * These are read from the piece's own name and notes, so the filter reflects
  * the wardrobe that already exists instead of a separate static list.
  */
-const MATERIAL_ALIASES: Record<WardrobeMaterial, string[]> = {
-  Cotton: ['cotton', 'canvas'],
-  Linen: ['linen'],
+const MATERIAL_ALIASES: Record<KnownWardrobeMaterial, string[]> = {
+  Cotton: ['cotton', 'poplin'],
+  Linen: ['linen', 'flax'],
   Silk: ['silk'],
   Satin: ['satin'],
   Chiffon: ['chiffon'],
   Georgette: ['georgette'],
-  Denim: ['denim', 'jeans', 'jean'],
-  Wool: ['wool', 'woolen', 'woollen', 'merino', 'cashmere'],
-  Knit: ['knit', 'knitted', 'knitwear', 'crochet', 'sweater', 'jumper', 'cardigan', 'pointelle'],
-  Polyester: ['polyester'],
-  'Rayon / Viscose': ['rayon', 'viscose', 'modal'],
+  Crepe: ['crepe'],
+  Organza: ['organza'],
+  'Net / Mesh': ['net', 'mesh', 'tulle'],
+  Denim: ['denim', 'jeans', 'jean', 'chambray'],
+  Canvas: ['canvas'],
+  Corduroy: ['corduroy'],
+  Tweed: ['tweed'],
+  Wool: ['wool', 'woolen', 'woollen', 'merino'],
+  Cashmere: ['cashmere'],
+  Knit: ['knit', 'knitted', 'knitwear', 'sweater', 'jumper', 'cardigan', 'pointelle'],
+  Crochet: ['crochet'],
+  Fleece: ['fleece', 'sherpa'],
+  Polyester: ['polyester', 'poly'],
+  Nylon: ['nylon', 'polyamide'],
+  'Rayon / Viscose': ['rayon', 'viscose'],
+  'Modal / Lyocell': ['modal', 'lyocell', 'tencel'],
+  'Elastane / Spandex': ['elastane', 'spandex', 'lycra'],
+  Acrylic: ['acrylic'],
   Velvet: ['velvet'],
-  Leather: ['leather', 'suede'],
+  Leather: ['leather'],
+  'Faux leather': ['faux leather', 'faux-leather', 'vegan leather', 'pu leather'],
+  Suede: ['suede'],
+  'Faux fur': ['faux fur', 'faux-fur'],
   Lace: ['lace'],
   Other: [],
 }
@@ -50,29 +82,69 @@ function materialKey(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '')
 }
 
-/** Resolve a stored or typed value to the canonical material label. */
-function canonicalMaterial(value: string): WardrobeMaterial | null {
-  const normalized = materialKey(value)
+/** Resolve a stored or typed value to the canonical preset label, or keep custom text. */
+export function canonicalMaterial(value: string): WardrobeMaterial | null {
+  const trimmed = value.trim()
+  const normalized = materialKey(trimmed)
   if (!normalized) return null
 
   for (const [material, aliases] of Object.entries(MATERIAL_ALIASES) as Array<
-    [WardrobeMaterial, string[]]
+    [KnownWardrobeMaterial, string[]]
   >) {
     if (materialKey(material) === normalized) return material
     if (aliases.some((alias) => materialKey(alias) === normalized)) return material
   }
 
-  return null
+  return trimmed
+}
+
+/** Parse a user-typed material or comma-separated blend into clean material labels. */
+export function parseMaterialInput(input: string): WardrobeMaterial[] {
+  const trimmed = input.trim()
+  if (!trimmed) return []
+
+  // Keep percentage strings like "60% Cotton, 40% Linen" together as one blend label.
+  const parts = trimmed.includes('%')
+    ? [trimmed]
+    : trimmed
+        .split(/[,+]/)
+        .map((part) => part.trim())
+        .filter(Boolean)
+
+  const seen = new Set<string>()
+  const result: WardrobeMaterial[] = []
+  for (const part of parts) {
+    const resolved = canonicalMaterial(part)
+    if (!resolved) continue
+    const key = materialKey(resolved)
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push(resolved)
+  }
+  return result
 }
 
 function normalizeStoredMaterials(materials: readonly string[]): WardrobeMaterial[] {
-  const resolved = new Set<WardrobeMaterial>()
+  const presetSet = new Set<KnownWardrobeMaterial>()
+  const custom: WardrobeMaterial[] = []
+  const customKeys = new Set<string>()
+  const presetKeys = new Set(MATERIAL_OPTIONS.map((option) => materialKey(option)))
+
   materials.forEach((value) => {
-    if (!value.trim()) return
-    const material = canonicalMaterial(value)
-    resolved.add(material ?? 'Other')
+    const resolved = canonicalMaterial(value)
+    if (!resolved) return
+    if (presetKeys.has(materialKey(resolved))) {
+      presetSet.add(resolved as KnownWardrobeMaterial)
+      return
+    }
+    const key = materialKey(resolved)
+    if (!customKeys.has(key)) {
+      customKeys.add(key)
+      custom.push(resolved)
+    }
   })
-  return MATERIAL_OPTIONS.filter((material) => resolved.has(material))
+
+  return [...MATERIAL_OPTIONS.filter((material) => presetSet.has(material)), ...custom]
 }
 
 /** Whole-word check so "necklace" never counts as "lace". */
@@ -91,10 +163,10 @@ export function itemMaterials(item: MaterialSource): WardrobeMaterial[] {
   }
 
   const text = `${item.name} ${item.notes ?? ''}`.toLowerCase()
-  const found = new Set<WardrobeMaterial>()
+  const found = new Set<KnownWardrobeMaterial>()
 
   for (const [material, aliases] of Object.entries(MATERIAL_ALIASES) as Array<
-    [WardrobeMaterial, string[]]
+    [KnownWardrobeMaterial, string[]]
   >) {
     if (material === 'Other') continue
 
@@ -102,6 +174,12 @@ export function itemMaterials(item: MaterialSource): WardrobeMaterial[] {
     // so only trust it when the piece's own name says lace fabric.
     if (material === 'Lace') {
       if (item.category !== 'Shoes' && /\blace\b(?!-up)/i.test(item.name)) found.add('Lace')
+      continue
+    }
+
+    // "Faux leather" should not also infer genuine "Leather".
+    if (material === 'Leather') {
+      if (/(?<!faux[\s-])(?<!vegan[\s-])(?<!pu[\s-])\bleather\b/i.test(text)) found.add('Leather')
       continue
     }
 

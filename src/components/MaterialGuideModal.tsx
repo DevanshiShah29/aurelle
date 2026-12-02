@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, CheckCircle2, Info, Ruler, ScanSearch, Tag } from 'lucide-react'
+import { useWardrobe } from '../context/WardrobeContext'
 import {
   MATERIAL_FAMILIES,
-  MATERIAL_GUIDE_ENTRIES,
+  materialGuideEntries,
   type MaterialFamilyKey,
 } from '../data/materialGuide'
 import { cn } from '../lib/utils'
 import type { WardrobeMaterial } from '../types'
-import { Modal } from './ui'
+import { Modal, Photo } from './ui'
 
 type FamilyFilter = 'all' | MaterialFamilyKey
 
@@ -26,19 +27,24 @@ export function MaterialGuideModal({
   highlighted = [],
   highlightLabel = 'In this piece',
 }: MaterialGuideModalProps) {
+  const { state } = useWardrobe()
   const [family, setFamily] = useState<FamilyFilter>('all')
 
   useEffect(() => {
     if (open) setFamily('all')
   }, [open])
 
+  const allEntries = useMemo(
+    () => materialGuideEntries(state.materialImages),
+    [state.materialImages],
+  )
   const highlightedSet = useMemo(() => new Set(highlighted), [highlighted])
   const entries = useMemo(
     () =>
       family === 'all'
-        ? MATERIAL_GUIDE_ENTRIES
-        : MATERIAL_GUIDE_ENTRIES.filter((entry) => entry.family === family),
-    [family],
+        ? allEntries
+        : allEntries.filter((entry) => entry.family === family),
+    [allEntries, family],
   )
 
   return (
@@ -88,10 +94,10 @@ export function MaterialGuideModal({
           onClick={() => setFamily('all')}
         >
           All fabrics
-          <span>{MATERIAL_GUIDE_ENTRIES.length}</span>
+          <span>{allEntries.length}</span>
         </button>
         {MATERIAL_FAMILIES.map((group) => {
-          const count = MATERIAL_GUIDE_ENTRIES.filter((entry) => entry.family === group.key).length
+          const count = allEntries.filter((entry) => entry.family === group.key).length
           return (
             <button
               key={group.key}
@@ -123,11 +129,9 @@ export function MaterialGuideModal({
               className={cn('material-guide-card', isHighlighted && 'is-highlighted')}
             >
               <div className="material-guide-photo">
-                <img
+                <Photo
                   src={entry.image}
                   alt={entry.alt}
-                  loading="lazy"
-                  decoding="async"
                   width={620}
                   height={414}
                 />

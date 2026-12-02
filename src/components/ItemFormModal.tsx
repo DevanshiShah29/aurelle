@@ -6,6 +6,7 @@ import {
   ImagePlus,
   Link2,
   Palette,
+  Plus,
   ScanSearch,
   Sparkles,
   Trash2,
@@ -23,10 +24,11 @@ import {
 } from '../data/categories'
 import {
   MAX_SECONDARY_COLOURS,
+  colourSwatchBackground,
   normalizeSecondaryColours,
 } from '../data/colourGroups'
 import { materialThumb } from '../data/materialGuide'
-import { MATERIAL_OPTIONS, itemMaterials, materialsForSave } from '../data/materials'
+import { MATERIAL_OPTIONS, itemMaterials, materialsForSave, parseMaterialInput } from '../data/materials'
 import { useWardrobe } from '../context/WardrobeContext'
 import { detectDominantColour } from '../lib/colourDetection'
 import { ownershipOf } from '../lib/ownership'
@@ -82,6 +84,7 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
   const [colourNote, setColourNote] = useState('')
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [materialGuideOpen, setMaterialGuideOpen] = useState(false)
+  const [materialInput, setMaterialInput] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
   const suggestedName = useRef('')
   const processing = photoStage !== 'idle'
@@ -119,10 +122,11 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
     setColourNote('')
     setConfirmDeleteOpen(false)
     setMaterialGuideOpen(false)
+    setMaterialInput('')
     suggestedName.current = ''
   }, [open, item, initialCategory])
 
-  const nextId = item?.id ?? createItemId(draft.category, state.wardrobe)
+  const nextId = item?.id ?? createItemId(draft.category, state.wardrobe, state.removedItemIds)
 
   // Find every planned day that uses this piece, so deleting it can warn the
   // person exactly what will be cleared instead of silently changing outfits.
@@ -248,11 +252,26 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
       const existing = current.materials ?? []
       return {
         ...current,
-        materials: existing.includes(material)
-          ? existing.filter((entry) => entry !== material)
+        materials: existing.some((entry) => entry.toLowerCase() === material.toLowerCase())
+          ? existing.filter((entry) => entry.toLowerCase() !== material.toLowerCase())
           : [...existing, material],
       }
     })
+  }
+
+  const addCustomMaterial = () => {
+    const parsed = parseMaterialInput(materialInput)
+    if (parsed.length === 0) return
+    setDraft((current) => {
+      const existing = current.materials ?? []
+      const seen = new Set(existing.map((entry) => entry.toLowerCase()))
+      const additions = parsed.filter((entry) => !seen.has(entry.toLowerCase()))
+      return {
+        ...current,
+        materials: [...existing, ...additions],
+      }
+    })
+    setMaterialInput('')
   }
 
   const attachImage = async (source: File | string) => {
@@ -606,12 +625,23 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
                   {detecting ? 'Detecting…' : 'Detect from photo'}
                 </button>
               </div>
-              <input
-                className="text-input"
-                value={draft.color}
-                onChange={(event) => update('color', event.target.value)}
-                placeholder="e.g. Soft cream"
-              />
+              <div className="colour-input-wrap">
+                <span
+                  className={cn('colour-input-dot', !draft.color.trim() && 'is-empty')}
+                  style={
+                    draft.color.trim()
+                      ? { background: colourSwatchBackground(draft.color) }
+                      : undefined
+                  }
+                  aria-hidden="true"
+                />
+                <input
+                  className="text-input colour-text-input"
+                  value={draft.color}
+                  onChange={(event) => update('color', event.target.value)}
+                  placeholder="e.g. White, Soft cream, Navy…"
+                />
+              </div>
               <div className="colour-swatches" aria-label="Main colour suggestions">
                 {ITEM_COLORS.map((colour) => {
                   const selected = primaryKey === colour.name.toLowerCase()
@@ -619,13 +649,19 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
                     <button
                       key={colour.name}
                       type="button"
-                      className={cn('colour-swatch', selected && 'is-selected')}
-                      style={{ backgroundColor: colour.hex }}
+                      className={cn('colour-swatch-chip', selected && 'is-selected')}
                       title={colour.name}
                       aria-label={`Use ${colour.name} as the main colour`}
                       aria-pressed={selected}
                       onClick={() => setPrimaryColour(colour.name)}
-                    />
+                    >
+                      <span
+                        className="colour-swatch-chip-dot"
+                        style={{ background: colour.gradient ?? colour.hex }}
+                        aria-hidden="true"
+                      />
+                      <span>{colour.name}</span>
+                    </button>
                   )
                 })}
               </div>
@@ -640,6 +676,31 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
                 className="colour-swatches colour-swatches-secondary"
                 aria-label="Additional colour suggestions"
               >
+                {(draft.secondaryColors ?? [])
+                  .filter(
+                    (entry) =>
+                      !ITEM_COLORS.some(
+                        (colour) => colour.name.toLowerCase() === entry.toLowerCase(),
+                      ),
+                  )
+                  .map((customColour) => (
+                    <button
+                      key={`custom-${customColour}`}
+                      type="button"
+                      className="colour-swatch-chip colour-swatch-chip-small is-selected"
+                      title={`Remove ${customColour}`}
+                      aria-label={`Remove ${customColour} as an extra colour`}
+                      aria-pressed={true}
+                      onClick={() => toggleSecondaryColour(customColour)}
+                    >
+                      <span
+                        className="colour-swatch-chip-dot"
+                        style={{ background: colourSwatchBackground(customColour) }}
+                        aria-hidden="true"
+                      />
+                      <span>{customColour}</span>
+                    </button>
+                  ))}
                 {ITEM_COLORS.map((colour) => {
                   const isPrimary = primaryKey === colour.name.toLowerCase()
                   const selected = (draft.secondaryColors ?? []).some(
@@ -651,12 +712,11 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
                       key={colour.name}
                       type="button"
                       className={cn(
-                        'colour-swatch',
-                        'colour-swatch-small',
+                        'colour-swatch-chip',
+                        'colour-swatch-chip-small',
                         selected && 'is-selected',
                         isPrimary && 'is-primary',
                       )}
-                      style={{ backgroundColor: colour.hex }}
                       title={
                         isPrimary
                           ? `${colour.name} is already the main colour`
@@ -672,15 +732,22 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
                       aria-pressed={selected}
                       disabled={isPrimary || maxed}
                       onClick={() => toggleSecondaryColour(colour.name)}
-                    />
+                    >
+                      <span
+                        className="colour-swatch-chip-dot"
+                        style={{ background: colour.gradient ?? colour.hex }}
+                        aria-hidden="true"
+                      />
+                      <span>{colour.name}</span>
+                    </button>
                   )
                 })}
               </div>
               <span className="field-hint">
                 {secondaryCount >= MAX_SECONDARY_COLOURS
-                  ? `${secondaryCount} of ${MAX_SECONDARY_COLOURS} extra colours · tap a selected swatch to swap it`
+                  ? `${secondaryCount} of ${MAX_SECONDARY_COLOURS} extra colours · tap a selected colour to swap it`
                   : secondaryCount > 0
-                    ? `${secondaryCount} of ${MAX_SECONDARY_COLOURS} extra colours · the main swatch keeps priority`
+                    ? `${secondaryCount} of ${MAX_SECONDARY_COLOURS} extra colours · the main colour keeps priority`
                     : 'Tap any extra colours in this piece — useful for prints, stripes and trims.'}
               </span>
             </div>
@@ -689,6 +756,11 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
               <div className="material-field-head">
                 <span className="field-label">
                   Material <span className="field-optional">optional</span>
+                  {selectedMaterials.length >= 2 && (
+                    <span className="material-blend-pill">
+                      Blend · {selectedMaterials.length}
+                    </span>
+                  )}
                 </span>
                 <button
                   type="button"
@@ -717,8 +789,10 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
                   Not sure
                 </button>
                 {MATERIAL_OPTIONS.map((material) => {
-                  const selected = selectedMaterials.includes(material)
-                  const thumb = materialThumb(material)
+                  const selected = selectedMaterials.some(
+                    (entry) => entry.toLowerCase() === material.toLowerCase(),
+                  )
+                  const thumb = materialThumb(material, state.materialImages)
                   return (
                     <button
                       key={material}
@@ -729,17 +803,63 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
                     >
                       <span
                         className={cn('material-option-thumb', !thumb && 'is-other')}
-                        style={thumb ? { backgroundImage: `url(${thumb})` } : undefined}
                         aria-hidden="true"
-                      />
+                      >
+                        {thumb && <Photo src={thumb} alt="" className="material-option-thumb-img" />}
+                      </span>
                       {material}
                     </button>
                   )
                 })}
+                {selectedMaterials
+                  .filter(
+                    (entry) =>
+                      !MATERIAL_OPTIONS.some(
+                        (option) => option.toLowerCase() === entry.toLowerCase(),
+                      ),
+                  )
+                  .map((customMaterial) => (
+                    <button
+                      key={`custom-${customMaterial}`}
+                      type="button"
+                      className="material-option is-selected"
+                      aria-pressed={true}
+                      title={`Remove ${customMaterial}`}
+                      onClick={() => toggleMaterial(customMaterial)}
+                    >
+                      <span className="material-option-thumb is-other" aria-hidden="true" />
+                      {customMaterial}
+                    </button>
+                  ))}
+              </div>
+              <div className="material-custom-row">
+                <input
+                  className="text-input"
+                  value={materialInput}
+                  onChange={(event) => setMaterialInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      addCustomMaterial()
+                    }
+                  }}
+                  placeholder="Add custom fabric or blend (e.g. Bamboo, 60% Cotton / 40% Linen…)"
+                  aria-label="Add custom fabric or blend"
+                />
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  disabled={!materialInput.trim()}
+                  onClick={addCustomMaterial}
+                >
+                  <Plus size={15} />
+                  Add
+                </button>
               </div>
               <span className="field-hint">
-                Pick every fabric in this piece — blends can have more than one. If you are not sure,
-                choose Not sure and leave it blank.
+                {selectedMaterials.length >= 2
+                  ? `Blend: ${selectedMaterials.join(' + ')} · tap any chip to adjust.`
+                  : 'Pick every fabric in this piece — tap multiple for blends, or type a custom fabric/blend above.'}
               </span>
             </div>
 

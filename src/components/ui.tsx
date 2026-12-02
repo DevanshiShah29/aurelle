@@ -2,6 +2,7 @@ import { AlertCircle, Heart, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useWardrobe } from '../context/WardrobeContext'
+import { cacheImageOffline, extractApiImageHash, getOfflineImageObjectUrl } from '../lib/imageCache'
 import { cn } from '../lib/utils'
 
 // Body scroll is locked while any modal is open. Dialogs can stack (e.g. a
@@ -256,17 +257,46 @@ export function Photo({
   alt,
   className,
   fallback,
+  width,
+  height,
 }: {
   src: string
   alt: string
   className?: string
   fallback?: ReactNode
+  width?: number
+  height?: number
 }) {
   const [failed, setFailed] = useState(false)
+  const [resolvedSrc, setResolvedSrc] = useState(src)
+  const triedOffline = useRef(false)
 
   useEffect(() => {
     setFailed(false)
+    setResolvedSrc(src)
+    triedOffline.current = false
   }, [src])
+
+  const handleLoad = () => {
+    if (extractApiImageHash(src)) {
+      void cacheImageOffline(src)
+    }
+  }
+
+  const handleError = () => {
+    if (!triedOffline.current && extractApiImageHash(src)) {
+      triedOffline.current = true
+      void getOfflineImageObjectUrl(src).then((offlineUrl) => {
+        if (offlineUrl) {
+          setResolvedSrc(offlineUrl)
+        } else {
+          setFailed(true)
+        }
+      })
+      return
+    }
+    setFailed(true)
+  }
 
   if (!src || failed) {
     return <div className={cn('photo-fallback', className)}>{fallback ?? <span>No photo</span>}</div>
@@ -274,13 +304,16 @@ export function Photo({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       className={className}
+      width={width}
+      height={height}
       loading="lazy"
       decoding="async"
       draggable={false}
-      onError={() => setFailed(true)}
+      onLoad={handleLoad}
+      onError={handleError}
     />
   )
 }

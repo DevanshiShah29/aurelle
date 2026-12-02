@@ -1,5 +1,9 @@
-import { getNeonStore, isAppState, readJsonBody } from '../server/neon.mjs'
+import { getNeonStore, parseStateWriteBody, readJsonBody } from '../server/neon.mjs'
 
+/**
+ * NOTE: This endpoint is unauthenticated (`auth: false` in neon.ts) and is
+ * acceptable only while deployment access remains private.
+ */
 export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader('Access-Control-Allow-Origin', '*')
@@ -29,12 +33,24 @@ export default async function handler(request, response) {
 
     if (request.method === 'PUT' || request.method === 'POST') {
       const body = await readJsonBody(request)
-      if (!isAppState(body)) {
+      const parsed = parseStateWriteBody(body)
+      if (!parsed) {
         response.status(400).json({ error: 'Body does not look like wardrobe state.' })
         return
       }
 
-      const result = await store.writeState(body)
+      const result = await store.writeState(parsed.state, {
+        expectedRevision: parsed.expectedRevision,
+      })
+      if (result.conflict) {
+        response.status(409).json({
+          error: 'State revision conflict',
+          revision: result.revision,
+          updatedAt: result.updatedAt,
+          backend: 'neon',
+        })
+        return
+      }
       response.status(200).json(result)
       return
     }

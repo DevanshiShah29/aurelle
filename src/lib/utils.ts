@@ -95,16 +95,21 @@ export function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-export function createItemId(category: WardrobeCategory, items: WardrobeItem[]) {
+export function createItemId(
+  category: WardrobeCategory,
+  items: WardrobeItem[],
+  excludedIds: readonly string[] = [],
+) {
   const prefix = CATEGORY_META[category].prefix
   const matcher = new RegExp(`^${prefix}(\\d+)$`)
-  const highest = items.reduce((max, item) => {
-    const match = item.id.match(matcher)
+  const allIds = [...items.map((item) => item.id), ...excludedIds]
+  const highest = allIds.reduce((max, id) => {
+    const match = id.match(matcher)
     return match ? Math.max(max, Number(match[1])) : max
   }, 0)
   let number = highest + 1
   let candidate = `${prefix}${number}`
-  const existing = new Set(items.map((item) => item.id))
+  const existing = new Set(allIds)
   while (existing.has(candidate)) {
     number += 1
     candidate = `${prefix}${number}`

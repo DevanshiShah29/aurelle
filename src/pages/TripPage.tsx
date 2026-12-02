@@ -214,7 +214,7 @@ export function TripPage() {
 
       {view === 'itinerary' && (
         <>
-          <TripItinerarySection entries={dayData} wardrobe={state.wardrobe} />
+          <TripItinerarySection tripId={activeTrip.id} entries={dayData} wardrobe={state.wardrobe} />
           <TripExtras
             preferences={state.preferences}
             wardrobe={state.wardrobe}

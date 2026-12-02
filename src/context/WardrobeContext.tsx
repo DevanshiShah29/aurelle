@@ -17,7 +17,9 @@ import {
   flushStateOnExit,
   hasPendingStateSave,
   subscribeToServerState,
+  syncPendingLocalState,
 } from '../lib/storage'
+import { warmOfflineImageCache } from '../lib/imageCache'
 import { createId, createItemId, getInclusiveDates } from '../lib/utils'
 import type {
   AppState,
@@ -106,11 +108,14 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     flushStateQueue()
       .then((persisted) => {
         setSaveStatus('saved')
-        // The hosted copy may have swapped inline photos for their stable URLs.
-        // Adopt it only when no newer edit has replaced this snapshot.
-        if (persisted && latestState.current === next && persisted !== next) {
-          latestState.current = persisted
-          setState(persisted)
+        // The hosted copy may have swapped inline photos for their stable URLs
+        // or returned the latest copy after a 409 revision conflict.
+        if (persisted && latestState.current === next && persisted.state !== next) {
+          latestState.current = persisted.state
+          setState(persisted.state)
+          if (persisted.conflict) {
+            setToast('Another tab or device updated your wardrobe — loaded the latest version.')
+          }
         }
       })
       .catch(() => setSaveStatus('error'))
@@ -141,6 +146,47 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       setState(remote)
     })
   }, [isLoaded])
+
+  // When connectivity returns after offline edits/uploads, immediately flush
+  // any dirty IndexedDB state to the server without requiring a page reload.
+  useEffect(() => {
+    if (!isLoaded || typeof window === 'undefined') return
+    const handleOnline = () => {
+      if (hasPendingStateSave()) return
+      void syncPendingLocalState().then((synced) => {
+        if (!synced || hasPendingStateSave()) return
+        latestState.current = synced.state
+        setState(synced.state)
+        setSaveStatus('saved')
+        if (synced.conflict) {
+          notify('Another tab or device updated your wardrobe — loaded the latest version.')
+        }
+      })
+    }
+    window.addEventListener('online', handleOnline)
+    return () => window.removeEventListener('online', handleOnline)
+  }, [isLoaded])
+
+  // Warm IndexedDB offline image cache in the background using the browser's
+  // immutable HTTP cache (`force-cache`), so every wardrobe, material, sight
+  // and stay photo stays available offline.
+  useEffect(() => {
+    if (!isLoaded) return
+    const urls: string[] = []
+    for (const item of state.wardrobe) {
+      if (item.image) urls.push(item.image)
+    }
+    for (const entry of Object.values(state.materialImages ?? {})) {
+      urls.push(entry.thumb, entry.image)
+    }
+    for (const list of Object.values(state.sightImages ?? {})) {
+      for (const img of list) urls.push(img.src)
+    }
+    for (const stay of Object.values(state.stays ?? {})) {
+      for (const img of stay.images) urls.push(img.src)
+    }
+    return warmOfflineImageCache(urls)
+  }, [isLoaded, state.wardrobe, state.materialImages, state.sightImages, state.stays])
 
   useEffect(() => {
     const handleHide = () => {
@@ -178,7 +224,11 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     const timestamp = new Date().toISOString()
     const item: WardrobeItem = {
       ...draft,
-      id: createItemId(draft.category, latestState.current.wardrobe),
+      id: createItemId(
+        draft.category,
+        latestState.current.wardrobe,
+        latestState.current.removedItemIds,
+      ),
       createdAt: timestamp,
       updatedAt: timestamp,
     }
@@ -250,9 +300,13 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         }
         if (Object.keys(cleaned).length > 0) selections[dayId] = cleaned
       }
+      const removedItemIds = current.removedItemIds?.includes(itemId)
+        ? current.removedItemIds
+        : [...(current.removedItemIds ?? []), itemId]
       return {
         ...current,
         wardrobe: current.wardrobe.filter((item) => item.id !== itemId),
+        removedItemIds,
         selections,
       }
     })

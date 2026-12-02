@@ -3,7 +3,8 @@ export type WardrobeCategory =
   | 'Sweaters & knitwear'
   | 'Bottoms'
   | 'Skirts'
-  | 'Dresses'
+  | 'Indian dresses'
+  | 'Western dresses'
   | 'Outerwear'
   | 'Shoes'
   | 'Accessories'
@@ -13,7 +14,8 @@ export type SelectionCategory =
   | 'knitwear'
   | 'bottoms'
   | 'skirts'
-  | 'dresses'
+  | 'indianDresses'
+  | 'westernDresses'
   | 'outerwear'
   | 'shoes'
   | 'accessories'
@@ -28,25 +30,45 @@ export type SelectionRole = 'primary' | 'secondary'
 export type WardrobeOwnership = 'owned' | 'wishlist'
 
 /**
- * Garment materials offered by the wardrobe filters. Kept as a closed set so
- * the picker, item form and filter chips always agree on the same labels.
+ * Known garment materials offered as presets in the picker and filters.
  */
-export type WardrobeMaterial =
+export type KnownWardrobeMaterial =
   | 'Cotton'
   | 'Linen'
   | 'Silk'
   | 'Satin'
   | 'Chiffon'
   | 'Georgette'
+  | 'Crepe'
+  | 'Organza'
+  | 'Net / Mesh'
   | 'Denim'
+  | 'Canvas'
+  | 'Corduroy'
+  | 'Tweed'
   | 'Wool'
+  | 'Cashmere'
   | 'Knit'
+  | 'Crochet'
+  | 'Fleece'
   | 'Polyester'
+  | 'Nylon'
   | 'Rayon / Viscose'
+  | 'Modal / Lyocell'
+  | 'Elastane / Spandex'
+  | 'Acrylic'
   | 'Velvet'
   | 'Leather'
+  | 'Faux leather'
+  | 'Suede'
+  | 'Faux fur'
   | 'Lace'
   | 'Other'
+
+/**
+ * Garment materials — built-in presets or custom fabrics/blends entered by the user.
+ */
+export type WardrobeMaterial = KnownWardrobeMaterial | (string & {})
 
 export interface WardrobeItem {
   id: string
@@ -115,13 +137,35 @@ export interface DayScene {
   lng?: number
 }
 
-/** A reference photo for a sightseeing spot (hotlinked from Wikimedia Commons). */
+/** A reference photo for a sightseeing spot stored in Neon (`aurelle_images`). */
 export interface SightImage {
   src: string
-  /** The Commons file page, so the licence and author stay one click away. */
+  /** The source file page, so the licence and author stay one click away. */
   page: string
   title: string
   credit: string
+}
+
+export type DayStayRole = 'check-in' | 'staying' | 'check-out'
+
+/** Accommodation metadata and database-managed photos for a trip day. */
+export interface DayStay {
+  id: string
+  name: string
+  location: string
+  address: string
+  website: string
+  note: string
+  highlights: string[]
+  checkIn?: string
+  checkOut?: string
+  images: SightImage[]
+}
+
+export interface DayStayEntry {
+  stay: DayStay
+  role: DayStayRole
+  label: string
 }
 
 export interface TripDay {
@@ -160,11 +204,18 @@ export interface AppState {
   version: number
   seedVersion?: number
   tripSeedVersion?: number
+  mediaSeedVersion?: number
   wardrobe: WardrobeItem[]
+  /** IDs of items the user explicitly removed so seed updates never restore or reuse them. */
+  removedItemIds?: string[]
   trips: Trip[]
   activeTripId: string | null
   selections: Record<string, DaySelections>
   preferences: string[]
+  /** Database-managed `/api/images/:hash` references for material textures, sightseeing spots & stays. */
+  materialImages?: Record<string, { image: string; thumb: string }>
+  sightImages?: Record<string, SightImage[]>
+  stays?: Record<string, DayStay>
 }
 
 export interface CategoryMeta {

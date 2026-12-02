@@ -27,7 +27,7 @@ import {
 import {
   COLOUR_GROUPS,
   COLOUR_GROUP_META,
-  colourHexForName,
+  colourSwatchBackground,
   itemColourGroups,
   needsColour,
   normalizeSecondaryColours,
@@ -100,7 +100,7 @@ function WardrobeCard({
         </div>
         <div className="wardrobe-meta">
           <span className="colour-meta" title={colourTitle || undefined}>
-            <span className="colour-dot" style={{ background: colourHexForName(item.color) }} />
+            <span className="colour-dot" style={{ background: colourSwatchBackground(item.color) }} />
             {item.color || 'Colour not set'}
             {secondaryColours.length > 0 && (
               <span className="colour-dot-row" aria-label={`Also ${secondaryColours.join(', ')}`}>
@@ -108,7 +108,7 @@ function WardrobeCard({
                   <span
                     key={colour}
                     className="colour-dot colour-dot-secondary"
-                    style={{ background: colourHexForName(colour) }}
+                    style={{ background: colourSwatchBackground(colour) }}
                     title={colour}
                   />
                 ))}
@@ -295,14 +295,16 @@ export function WardrobePage() {
   }, [state.wardrobe, filter, colourFilter, ownershipFilter, favouritesOnly, search])
 
   // Only materials that match the current filters, plus any already selected.
-  const availableMaterials = useMemo(
-    () =>
-      MATERIAL_OPTIONS.filter(
-        (material) =>
-          (materialCounts.get(material) ?? 0) > 0 || materialFilter.includes(material),
-      ),
-    [materialCounts, materialFilter],
-  )
+  const availableMaterials = useMemo(() => {
+    const presetLower = new Set(MATERIAL_OPTIONS.map((option) => option.toLowerCase()))
+    const custom = Array.from(new Set([...materialCounts.keys(), ...materialFilter])).filter(
+      (material) => !presetLower.has(material.toLowerCase()),
+    )
+    return [...MATERIAL_OPTIONS, ...custom].filter(
+      (material) =>
+        (materialCounts.get(material) ?? 0) > 0 || materialFilter.includes(material),
+    )
+  }, [materialCounts, materialFilter])
 
   const uncategorisedItems = useMemo(
     () => state.wardrobe.filter(needsColour),
@@ -956,8 +958,8 @@ export function WardrobePage() {
 
           {sort === 'colour' && (
             <p className="colour-view-hint">
-              Grouped by each piece’s primary colour. Colour filters still match every colour a
-              piece has.
+              Grouped by each piece’s primary colour. Accent colour filters match secondary colours
+              too, while Neutrals shows neutral-base pieces.
             </p>
           )}
 

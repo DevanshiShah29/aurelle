@@ -64,7 +64,7 @@ export const ROUTE_STOPS: RouteStop[] = [
     lng: 79.556,
     days: [3, 4],
     kind: 'stay',
-    note: 'Lake town with an island café; Sattal and Naukuchiatal are close by.',
+    note: "Lake town with an island café and Sattal nearby, based at The Nature's Green Resort.",
   },
   {
     id: 'corbett',
@@ -74,7 +74,7 @@ export const ROUTE_STOPS: RouteStop[] = [
     lng: 78.834,
     days: [4, 5],
     kind: 'stay',
-    note: 'Sal forest and river country, with Corbett Falls and Garjiya Devi nearby.',
+    note: 'Sal forest and river country near Corbett Falls, based at Tiaraa Hotels & Resorts.',
   },
   {
     id: 'rishikesh',
@@ -84,7 +84,7 @@ export const ROUTE_STOPS: RouteStop[] = [
     lng: 78.2676,
     days: [5, 6, 7],
     kind: 'stay',
-    note: 'River ghats, ashrams and suspension bridges at the edge of the Himalayas.',
+    note: 'River ghats, ashrams and suspension bridges, based at Indira Nikunj Rubystone Exotic.',
   },
   {
     id: 'mussoorie',
@@ -94,7 +94,7 @@ export const ROUTE_STOPS: RouteStop[] = [
     lng: 78.0644,
     days: [7, 8, 9],
     kind: 'stay',
-    note: 'Hill-station promenade, waterfalls and the quiet Landour lanes.',
+    note: 'Hill-station promenade, waterfalls and quiet Landour lanes, based at Notting Hill.',
   },
 ]
 

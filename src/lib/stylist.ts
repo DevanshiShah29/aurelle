@@ -30,14 +30,15 @@ export const SLOT_LABELS: Record<SelectionCategory, string> = {
   knitwear: 'Knit layer',
   bottoms: 'Bottom',
   skirts: 'Skirt',
-  dresses: 'Dress',
+  indianDresses: 'Indian dress',
+  westernDresses: 'Western dress',
   outerwear: 'Outer layer',
   shoes: 'Shoes',
   accessories: 'Accessory',
 }
 
 const MODEST_CUES =
-  /modest|long|midi|maxi|full[- ]?sleeve|covered|kurta|anarkali|jeans|trouser|wide[- ]?leg|palazzo|shawl|wrap|layered/
+  /modest|long|midi|maxi|full[- ]?sleeve|covered|kurta|anarkali|saree|sari|sharara|lehenga|salwar|jeans|trouser|wide[- ]?leg|palazzo|shawl|wrap|layered/
 
 function textOf(item: WardrobeItem) {
   return `${item.name} ${item.color} ${item.style} ${item.notes}`.toLowerCase()
@@ -102,7 +103,12 @@ function reasonFor(
   const veryCold = temp != null && temp < 8
 
   switch (category) {
-    case 'dresses':
+    case 'indianDresses':
+      if (ctx.temple) {
+        return `An ethnic silhouette with ${isModest(item) ? 'covered elegance' : 'graceful ease'} that fits right in at ${sceneName}${cold ? ' and layers easily' : ''}.`
+      }
+      return `Rich traditional detail, ${item.comfort >= 4 ? 'comfortable' : 'statement-ready'} and photogenic at ${sceneName}.`
+    case 'westernDresses':
       if (ctx.temple) {
         return `A ${item.warmth >= 3 ? 'warm ' : ''}${isModest(item) ? 'covered hemline' : 'dress'} that stays respectful at ${sceneName}${cold ? ' and layers easily' : ''}.`
       }

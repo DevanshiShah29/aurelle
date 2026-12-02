@@ -1,4 +1,10 @@
 import { DEFAULT_PREFERENCES } from './categories'
+import {
+  MEDIA_SEED_VERSION,
+  SEEDED_MATERIAL_IMAGES,
+  SEEDED_SIGHT_IMAGES,
+  SEEDED_STAYS,
+} from './mediaManifest'
 import { SEEDED_WARDROBE, WARDROBE_SEED_VERSION } from './seedWardrobe'
 import type { AppState, Trip, TripDay } from '../types'
 
@@ -143,7 +149,7 @@ function makeDay(index: number, data: (typeof DAY_DATA)[number]): TripDay {
   }
 }
 
-export const TRIP_SEED_VERSION = 2
+export const TRIP_SEED_VERSION = 3
 
 export const INITIAL_TRIP: Trip = {
   id: 'uttarakhand-road-trip',
@@ -162,10 +168,14 @@ export function createInitialState(): AppState {
     version: 1,
     seedVersion: WARDROBE_SEED_VERSION,
     tripSeedVersion: TRIP_SEED_VERSION,
+    mediaSeedVersion: MEDIA_SEED_VERSION,
     wardrobe: SEEDED_WARDROBE.map((item) => ({ ...item })),
     trips: [INITIAL_TRIP],
     activeTripId: INITIAL_TRIP.id,
     selections: {},
     preferences: [...DEFAULT_PREFERENCES],
+    materialImages: SEEDED_MATERIAL_IMAGES,
+    sightImages: SEEDED_SIGHT_IMAGES,
+    stays: SEEDED_STAYS,
   }
 }

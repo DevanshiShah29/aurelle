@@ -1,8 +1,9 @@
 import type { WardrobeItem } from '../types'
+import { SEEDED_WARDROBE_IMAGE_BY_FILE } from './mediaManifest'
 import { WARDROBE_ADDITIONS } from './seedWardrobeAdditions'
 import { WARDROBE_UPLOADS } from './seedWardrobeUploads'
 
-export const WARDROBE_SEED_VERSION = 7
+export const WARDROBE_SEED_VERSION = 9
 
 type SeedWardrobeItem = Omit<WardrobeItem, 'image' | 'createdAt' | 'updatedAt'> & {
   file: string
@@ -234,7 +235,7 @@ const BASE_ITEMS: SeedWardrobeItem[] = [
     id: 'D2',
     file: 'D2-magenta-floral-coord.jpg',
     name: 'Magenta Floral Co-ord Set',
-    category: 'Dresses',
+    category: 'Western dresses',
     color: 'Magenta',
     style: 'Feminine',
     season: 'Spring',
@@ -299,7 +300,7 @@ const BASE_ITEMS: SeedWardrobeItem[] = [
     id: 'D3',
     file: 'D3-white-floral-midi-dress.jpg',
     name: 'White Floral Midi Dress',
-    category: 'Dresses',
+    category: 'Western dresses',
     color: 'White',
     style: 'Feminine',
     season: 'Spring',
@@ -325,7 +326,7 @@ const BASE_ITEMS: SeedWardrobeItem[] = [
     id: 'D4',
     file: 'D4-burgundy-maxi-dress.jpg',
     name: 'Burgundy Maxi Dress',
-    category: 'Dresses',
+    category: 'Western dresses',
     color: 'Burgundy',
     style: 'Feminine',
     season: 'Autumn',
@@ -338,7 +339,7 @@ const BASE_ITEMS: SeedWardrobeItem[] = [
     id: 'D5',
     file: 'D5-blue-satin-midi-dress.jpg',
     name: 'Blue Satin Midi Dress',
-    category: 'Dresses',
+    category: 'Western dresses',
     color: 'Blue',
     style: 'Feminine',
     season: 'All seasons',
@@ -377,7 +378,7 @@ const BASE_ITEMS: SeedWardrobeItem[] = [
     id: 'D1',
     file: 'D1-black-pleated-slip-dress.jpg',
     name: 'Black Pleated Slip Dress',
-    category: 'Dresses',
+    category: 'Western dresses',
     color: 'Black',
     style: 'Feminine',
     season: 'All seasons',
@@ -457,10 +458,13 @@ const ITEMS: SeedWardrobeItem[] = [...WARDROBE_UPLOADS, ...WARDROBE_ADDITIONS, .
 
 const seedTimestamp = Date.parse('2026-11-26T15:20:00.000Z')
 
-export const SEEDED_WARDROBE: WardrobeItem[] = ITEMS.map(({ file, ...item }, index) => ({
-  ...item,
-  ownership: 'owned',
-  image: `/wardrobe/${file.replace(/\.(jpg|jpeg|png)$/i, '.webp')}`,
-  createdAt: new Date(seedTimestamp - index * 60_000).toISOString(),
-  updatedAt: new Date(seedTimestamp - index * 60_000).toISOString(),
-}))
+export const SEEDED_WARDROBE: WardrobeItem[] = ITEMS.map(({ file, ...item }, index) => {
+  const legacyPath = `/wardrobe/${file.replace(/\.(jpg|jpeg|png)$/i, '.webp')}`
+  return {
+    ...item,
+    ownership: 'owned',
+    image: SEEDED_WARDROBE_IMAGE_BY_FILE[legacyPath] ?? '',
+    createdAt: new Date(seedTimestamp - index * 60_000).toISOString(),
+    updatedAt: new Date(seedTimestamp - index * 60_000).toISOString(),
+  }
+})
