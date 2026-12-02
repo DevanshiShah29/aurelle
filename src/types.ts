@@ -200,6 +200,15 @@ export interface CategorySelection {
 
 export type DaySelections = Partial<Record<SelectionCategory, CategorySelection>>
 
+export interface SavedLook {
+  id: string
+  name: string
+  notes: string
+  picks: Partial<Record<SelectionCategory, string>>
+  createdAt: string
+  updatedAt: string
+}
+
 export interface AppState {
   version: number
   seedVersion?: number
@@ -211,6 +220,7 @@ export interface AppState {
   trips: Trip[]
   activeTripId: string | null
   selections: Record<string, DaySelections>
+  looks?: SavedLook[]
   preferences: string[]
   /** Database-managed `/api/images/:hash` references for material textures, sightseeing spots & stays. */
   materialImages?: Record<string, { image: string; thumb: string }>

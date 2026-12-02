@@ -3,6 +3,7 @@ import {
   Check,
   CloudOff,
   Ellipsis,
+  Layers3,
   Map,
   Plus,
   Route,
@@ -27,6 +28,13 @@ const navItems = [
     shortLabel: 'Trip',
     icon: Map,
     match: (path: string) => path.startsWith('/trip'),
+  },
+  {
+    to: '/looks',
+    label: 'Looks',
+    shortLabel: 'Looks',
+    icon: Layers3,
+    match: (path: string) => path.startsWith('/looks'),
   },
   {
     to: '/wardrobe',
@@ -92,6 +100,9 @@ export function AppShell() {
                 <span>{item.label}</span>
                 {item.to === '/wardrobe' && state.wardrobe.length > 0 && (
                   <span className="nav-count">{state.wardrobe.length}</span>
+                )}
+                {item.to === '/looks' && (state.looks?.length ?? 0) > 0 && (
+                  <span className="nav-count">{state.looks?.length}</span>
                 )}
               </NavLink>
             )

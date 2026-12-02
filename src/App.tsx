@@ -3,6 +3,7 @@ import { AppShell } from './components/AppShell'
 import { Toast } from './components/ui'
 import { WardrobeProvider, useWardrobe } from './context/WardrobeContext'
 import { DayPlannerPage } from './pages/DayPlannerPage'
+import { LooksPage } from './pages/LooksPage'
 import { TripPage } from './pages/TripPage'
 import { WardrobePage } from './pages/WardrobePage'
 
@@ -33,6 +34,7 @@ function AppRoutes() {
           <Route index element={<Navigate to="/trip" replace />} />
           <Route path="/trip" element={<TripPage />} />
           <Route path="/trip/day/:dayId" element={<DayPlannerPage />} />
+          <Route path="/looks" element={<LooksPage />} />
           <Route path="/wardrobe" element={<WardrobePage />} />
           <Route path="*" element={<Navigate to="/trip" replace />} />
         </Route>

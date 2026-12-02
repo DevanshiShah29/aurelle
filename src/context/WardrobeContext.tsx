@@ -25,6 +25,7 @@ import type {
   AppState,
   DaySelections,
   ItemDraft,
+  SavedLook,
   SelectionCategory,
   SelectionRole,
   Trip,
@@ -65,6 +66,13 @@ interface StoreValue {
   deleteTrip: (tripId: string) => void
   updateDay: (tripId: string, dayId: string, patch: Partial<TripDay>) => void
   setPreferences: (preferences: string[]) => void
+  createLook: (input: {
+    name: string
+    notes: string
+    picks: Partial<Record<SelectionCategory, string>>
+  }) => SavedLook
+  updateLook: (look: SavedLook) => void
+  deleteLook: (lookId: string) => void
   activeTrip: Trip | null
 }
 
@@ -243,6 +251,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     applyState((current) => {
       const previous = current.wardrobe.find((existing) => existing.id === item.id)
       let selections = current.selections
+      let looks = current.looks
 
       if (previous && previous.category !== item.category) {
         const from = WARDROBE_TO_SELECTION[previous.category]
@@ -272,6 +281,16 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
 
             selections[dayId] = nextDay
           }
+
+          if (current.looks && current.looks.length > 0) {
+            looks = current.looks.map((look) => {
+              if (look.picks[from] !== item.id) return look
+              const nextPicks = { ...look.picks }
+              delete nextPicks[from]
+              if (!nextPicks[to]) nextPicks[to] = item.id
+              return { ...look, picks: nextPicks }
+            })
+          }
         }
       }
 
@@ -281,6 +300,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
           existing.id === item.id ? { ...item, updatedAt: new Date().toISOString() } : existing,
         ),
         selections,
+        ...(looks !== undefined ? { looks } : {}),
       }
     })
   }, [])
@@ -303,11 +323,26 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       const removedItemIds = current.removedItemIds?.includes(itemId)
         ? current.removedItemIds
         : [...(current.removedItemIds ?? []), itemId]
+      const looks = current.looks?.map((look) => {
+        const nextPicks: Partial<Record<SelectionCategory, string>> = {}
+        let changed = false
+        for (const [category, id] of Object.entries(look.picks) as Array<
+          [SelectionCategory, string | undefined]
+        >) {
+          if (id === itemId) {
+            changed = true
+          } else if (id) {
+            nextPicks[category] = id
+          }
+        }
+        return changed ? { ...look, picks: nextPicks } : look
+      })
       return {
         ...current,
         wardrobe: current.wardrobe.filter((item) => item.id !== itemId),
         removedItemIds,
         selections,
+        ...(looks !== undefined ? { looks } : {}),
       }
     })
   }, [])
@@ -488,6 +523,53 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     applyState((current) => ({ ...current, preferences }))
   }, [])
 
+  const createLook = useCallback(
+    (input: {
+      name: string
+      notes: string
+      picks: Partial<Record<SelectionCategory, string>>
+    }) => {
+      const timestamp = new Date().toISOString()
+      const look: SavedLook = {
+        id: createId('look'),
+        name: input.name.trim(),
+        notes: input.notes.trim(),
+        picks: { ...input.picks },
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      }
+      applyState((current) => ({
+        ...current,
+        looks: [look, ...(current.looks ?? [])],
+      }))
+      return look
+    },
+    [],
+  )
+
+  const updateLook = useCallback((look: SavedLook) => {
+    applyState((current) => ({
+      ...current,
+      looks: (current.looks ?? []).map((existing) =>
+        existing.id === look.id
+          ? {
+              ...look,
+              name: look.name.trim(),
+              notes: look.notes.trim(),
+              updatedAt: new Date().toISOString(),
+            }
+          : existing,
+      ),
+    }))
+  }, [])
+
+  const deleteLook = useCallback((lookId: string) => {
+    applyState((current) => ({
+      ...current,
+      looks: (current.looks ?? []).filter((look) => look.id !== lookId),
+    }))
+  }, [])
+
   const activeTrip = useMemo(
     () => state.trips.find((trip) => trip.id === state.activeTripId) ?? null,
     [state.trips, state.activeTripId],
@@ -513,6 +595,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       deleteTrip,
       updateDay,
       setPreferences,
+      createLook,
+      updateLook,
+      deleteLook,
       activeTrip,
     }),
     [
@@ -534,6 +619,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       deleteTrip,
       updateDay,
       setPreferences,
+      createLook,
+      updateLook,
+      deleteLook,
       activeTrip,
     ],
   )

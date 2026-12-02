@@ -16,6 +16,7 @@ import type {
   AppState,
   CategorySelection,
   DaySelections,
+  SavedLook,
   SelectionCategory,
   WardrobeCategory,
   WardrobeItem,
@@ -261,6 +262,17 @@ function normalizeState(value: unknown): AppState | null {
         ? candidate.activeTripId
         : (trips[0]?.id ?? null),
     selections: migrateLegacyDressSelections(rawSelections, migratedWardrobe),
+    looks: Array.isArray(candidate.looks)
+      ? candidate.looks.filter(
+          (look): look is SavedLook =>
+            Boolean(look) &&
+            typeof look === 'object' &&
+            typeof look.id === 'string' &&
+            typeof look.name === 'string' &&
+            Boolean(look.picks) &&
+            typeof look.picks === 'object',
+        )
+      : [],
     preferences:
       Array.isArray(candidate.preferences) && candidate.preferences.length > 0
         ? candidate.preferences

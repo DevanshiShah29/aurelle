@@ -173,6 +173,7 @@ export function createInitialState(): AppState {
     trips: [INITIAL_TRIP],
     activeTripId: INITIAL_TRIP.id,
     selections: {},
+    looks: [],
     preferences: [...DEFAULT_PREFERENCES],
     materialImages: SEEDED_MATERIAL_IMAGES,
     sightImages: SEEDED_SIGHT_IMAGES,
