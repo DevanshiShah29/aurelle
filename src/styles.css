@@ -856,12 +856,14 @@ textarea:focus-visible,
   padding: 4px 30px 28px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  min-height: 0;
 }
 
 .modal-footer {
   padding: 18px 30px 24px;
   border-top: 1px solid var(--line);
   background: rgba(250, 244, 236, 0.7);
+  flex-shrink: 0;
 }
 
 .modal-footer-split {
@@ -1081,6 +1083,7 @@ textarea:focus-visible,
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 
@@ -9714,8 +9717,30 @@ input[type='range'] {
     padding-inline: 14px;
   }
 
+  .modal-footer-split {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .modal-footer-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .modal-footer-actions .button {
+    width: 100%;
+    flex: none;
+  }
+
   .assign-day-row {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .assign-preview {
+    grid-template-columns: 1fr;
   }
 }
