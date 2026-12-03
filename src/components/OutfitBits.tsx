@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  BookmarkPlus,
   Cloud,
   CloudRain,
   CloudSnow,
@@ -201,12 +202,14 @@ export function OutfitLookCard({
   look,
   day,
   onJumpToSelections,
+  onCapture,
   compact = false,
   reroll,
 }: {
   look: OutfitLook
   day: TripDay
   onJumpToSelections?: () => void
+  onCapture?: () => void
   compact?: boolean
   reroll?: SlotRerollConfig
 }) {
@@ -281,6 +284,12 @@ export function OutfitLookCard({
               <span className="look-warning">{evaluation.warnings[0]}</span>
             )}
           </div>
+          {onCapture && (
+            <button type="button" className="look-capture" onClick={onCapture}>
+              <BookmarkPlus size={13} />
+              Save to lookbook
+            </button>
+          )}
           {wishlistCount > 0 && (
             <p className="look-ownership-note">
               <Heart size={12} fill="currentColor" aria-hidden="true" />

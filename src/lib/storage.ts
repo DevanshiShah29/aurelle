@@ -11,6 +11,7 @@ import {
 import { SEEDED_WARDROBE, WARDROBE_SEED_VERSION } from '../data/seedWardrobe'
 import { openAurelleDb, STATE_STORE_NAME } from './indexedDb'
 import { extractApiImageHash, putOfflineImageBlob } from './imageCache'
+import { normalizeAssignments } from './lookAssignments'
 import { withDefaultOwnership } from './ownership'
 import type {
   AppState,
@@ -273,6 +274,7 @@ function normalizeState(value: unknown): AppState | null {
             typeof look.picks === 'object',
         )
       : [],
+    lookAssignments: normalizeAssignments(candidate.lookAssignments),
     preferences:
       Array.isArray(candidate.preferences) && candidate.preferences.length > 0
         ? candidate.preferences
@@ -373,6 +375,7 @@ async function readServerState(): Promise<ServerSnapshot | null> {
   try {
     const response = await fetch(SERVER_STATE_PATH, {
       headers: { Accept: 'application/json' },
+      cache: 'no-store',
       signal: AbortSignal.timeout(SERVER_READ_TIMEOUT_MS),
     })
     if (!response.ok) return null
@@ -397,6 +400,12 @@ async function readServerState(): Promise<ServerSnapshot | null> {
   } catch {
     return null
   }
+}
+
+/** Fresh server state for actions that must not act on a stale snapshot. */
+export async function fetchLatestState(): Promise<AppState | null> {
+  const snapshot = await readServerState()
+  return snapshot?.state ?? null
 }
 
 async function writeServerState(

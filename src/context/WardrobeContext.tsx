@@ -18,13 +18,22 @@ import {
   hasPendingStateSave,
   subscribeToServerState,
   syncPendingLocalState,
+  fetchLatestState,
 } from '../lib/storage'
 import { warmOfflineImageCache } from '../lib/imageCache'
+import {
+  findAssignment,
+  roleSelections,
+  samePicks,
+  upsertAssignment,
+} from '../lib/lookAssignments'
 import { createId, createItemId, getInclusiveDates } from '../lib/utils'
 import type {
   AppState,
   DaySelections,
   ItemDraft,
+  LookAssignment,
+  LookAssignmentResult,
   SavedLook,
   SelectionCategory,
   SelectionRole,
@@ -59,6 +68,20 @@ interface StoreValue {
     role: SelectionRole,
     picks: Partial<Record<SelectionCategory, string>>,
   ) => void
+  assignLook: (
+    dayId: string,
+    role: SelectionRole,
+    picks: Partial<Record<SelectionCategory, string>>,
+    lookId: string,
+  ) => LookAssignmentResult
+  undoLookAssignment: (
+    dayId: string,
+    role: SelectionRole,
+    expectedRecordId: string,
+    expectedPicks: Partial<Record<SelectionCategory, string>>,
+    previousPicks: Partial<Record<SelectionCategory, string>>,
+    previousRecord: LookAssignment | null,
+  ) => Promise<boolean>
   clearSelection: (dayId: string, category: SelectionCategory, role?: SelectionRole) => void
   setActiveTrip: (tripId: string) => void
   createTrip: (input: NewTripInput) => string
@@ -90,6 +113,29 @@ function emptyDay(tripId: string, dayNumber: number, date: string): TripDay {
     weather: { low: null, high: null, condition: '', note: '' },
     note: '',
   }
+}
+
+/** Replace one role across a day's categories, leaving the other role intact. */
+function applyRolePicks(
+  daySelections: DaySelections,
+  role: SelectionRole,
+  picks: Partial<Record<SelectionCategory, string>>,
+): DaySelections {
+  const next: DaySelections = {}
+
+  for (const [category, selection] of Object.entries(daySelections) as Array<
+    [SelectionCategory, NonNullable<DaySelections[SelectionCategory]>]
+  >) {
+    const nextSelection = { ...selection }
+    delete nextSelection[role]
+    if (nextSelection.primary || nextSelection.secondary) next[category] = nextSelection
+  }
+
+  for (const [category, itemId] of Object.entries(picks) as Array<[SelectionCategory, string]>) {
+    next[category] = { ...(next[category] ?? {}), [role]: itemId }
+  }
+
+  return next
 }
 
 export function WardrobeProvider({ children }: { children: ReactNode }) {
@@ -383,27 +429,110 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     ) => {
       applyState((current) => {
         const daySelections = current.selections[dayId] ?? {}
-        const nextDay: DaySelections = {}
+        return {
+          ...current,
+          selections: {
+            ...current.selections,
+            [dayId]: applyRolePicks(daySelections, role, picks),
+          },
+        }
+      })
+    },
+    [],
+  )
 
-        for (const [category, selection] of Object.entries(daySelections) as Array<
-          [SelectionCategory, NonNullable<DaySelections[SelectionCategory]>]
-        >) {
-          const next = { ...selection }
-          delete next[role]
-          if (next.primary || next.secondary) nextDay[category] = next
+  const assignLook = useCallback(
+    (
+      dayId: string,
+      role: SelectionRole,
+      picks: Partial<Record<SelectionCategory, string>>,
+      lookId: string,
+    ): LookAssignmentResult => {
+      let result: LookAssignmentResult | null = null
+
+      applyState((current) => {
+        const daySelections = current.selections[dayId] ?? {}
+        const records = current.lookAssignments ?? []
+        const previousRecord = findAssignment(records, dayId, role)
+        const record: LookAssignment = {
+          id: createId('assignment'),
+          lookId,
+          dayId,
+          role,
+          assignedAt: new Date().toISOString(),
         }
 
-        for (const [category, itemId] of Object.entries(picks) as Array<
-          [SelectionCategory, string]
-        >) {
-          nextDay[category] = { ...(nextDay[category] ?? {}), [role]: itemId }
+        result = {
+          record,
+          previousPicks: roleSelections(daySelections, role),
+          previousRecord,
         }
 
         return {
           ...current,
-          selections: { ...current.selections, [dayId]: nextDay },
+          selections: {
+            ...current.selections,
+            [dayId]: applyRolePicks(daySelections, role, picks),
+          },
+          lookAssignments: upsertAssignment(records, record),
         }
       })
+
+      // applyState runs its updater synchronously against the latest ref.
+      return result!
+    },
+    [],
+  )
+
+  const undoLookAssignment = useCallback(
+    async (
+      dayId: string,
+      role: SelectionRole,
+      expectedRecordId: string,
+      expectedPicks: Partial<Record<SelectionCategory, string>>,
+      previousPicks: Partial<Record<SelectionCategory, string>>,
+      previousRecord: LookAssignment | null,
+    ): Promise<boolean> => {
+      if (hasPendingStateSave()) return false
+
+      // Revalidate against the freshest server copy so an edit in another tab
+      // cannot be overwritten by an undo based on a stale snapshot.
+      const latest = await fetchLatestState()
+      if (!latest) return false
+
+      const latestRecord = findAssignment(latest.lookAssignments ?? [], dayId, role)
+      const latestPicks = roleSelections(latest.selections[dayId], role)
+      if (
+        !latestRecord ||
+        latestRecord.id !== expectedRecordId ||
+        !samePicks(latestPicks, expectedPicks)
+      ) {
+        return false
+      }
+
+      let applied = false
+      latestState.current = latest
+      applyState((current) => {
+        const records = current.lookAssignments ?? []
+        const currentRecord = findAssignment(records, dayId, role)
+        if (!currentRecord || currentRecord.id !== expectedRecordId) return current
+        const daySelections = current.selections[dayId] ?? {}
+        if (!samePicks(roleSelections(daySelections, role), expectedPicks)) return current
+
+        applied = true
+        const nextRecords = records.filter((record) => record.id !== currentRecord.id)
+        return {
+          ...current,
+          selections: {
+            ...current.selections,
+            [dayId]: applyRolePicks(daySelections, role, previousPicks),
+          },
+          lookAssignments: previousRecord
+            ? upsertAssignment(nextRecords, previousRecord)
+            : nextRecords,
+        }
+      })
+      return applied
     },
     [],
   )
@@ -465,9 +594,10 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateTrip = useCallback((tripId: string, input: NewTripInput) => {
-    applyState((current) => ({
-      ...current,
-      trips: current.trips.map((trip) => {
+    applyState((current) => {
+      const removedDayIds = new Set<string>()
+
+      const trips = current.trips.map((trip) => {
         if (trip.id !== tripId) return trip
         const dates = getInclusiveDates(input.startDate, input.endDate)
         const byDate = new Map(trip.days.map((day) => [day.date, day]))
@@ -476,6 +606,10 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
           return existing
             ? { ...existing, dayNumber: index + 1 }
             : emptyDay(trip.id, index + 1, date)
+        })
+        const keptDayIds = new Set(days.map((day) => day.id))
+        trip.days.forEach((day) => {
+          if (!keptDayIds.has(day.id)) removedDayIds.add(day.id)
         })
         return {
           ...trip,
@@ -486,8 +620,20 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
           description: input.description.trim(),
           days,
         }
-      }),
-    }))
+      })
+
+      return {
+        ...current,
+        trips,
+        ...(removedDayIds.size > 0
+          ? {
+              lookAssignments: (current.lookAssignments ?? []).filter(
+                (record) => !removedDayIds.has(record.dayId),
+              ),
+            }
+          : {}),
+      }
+    })
   }, [])
 
   const deleteTrip = useCallback((tripId: string) => {
@@ -496,10 +642,18 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       const trips = current.trips.filter((entry) => entry.id !== tripId)
       const selections = { ...current.selections }
       trip?.days.forEach((day) => delete selections[day.id])
+      const removedDayIds = new Set(trip?.days.map((day) => day.id) ?? [])
       return {
         ...current,
         trips,
         selections,
+        ...(removedDayIds.size > 0
+          ? {
+              lookAssignments: (current.lookAssignments ?? []).filter(
+                (record) => !removedDayIds.has(record.dayId),
+              ),
+            }
+          : {}),
         activeTripId: current.activeTripId === tripId ? (trips[0]?.id ?? null) : current.activeTripId,
       }
     })
@@ -567,6 +721,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     applyState((current) => ({
       ...current,
       looks: (current.looks ?? []).filter((look) => look.id !== lookId),
+      lookAssignments: (current.lookAssignments ?? []).filter(
+        (record) => record.lookId !== lookId,
+      ),
     }))
   }, [])
 
@@ -588,6 +745,8 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       deleteItem,
       setSelection,
       applyLook,
+      assignLook,
+      undoLookAssignment,
       clearSelection,
       setActiveTrip,
       createTrip,
@@ -612,6 +771,8 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       deleteItem,
       setSelection,
       applyLook,
+      assignLook,
+      undoLookAssignment,
       clearSelection,
       setActiveTrip,
       createTrip,

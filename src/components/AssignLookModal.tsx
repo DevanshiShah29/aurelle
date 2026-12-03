@@ -3,39 +3,46 @@ import { CalendarDays, Check, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useWardrobe } from '../context/WardrobeContext'
 import { SELECTION_CATEGORY_ORDER } from '../data/categories'
+import {
+  buildIncomingSelections,
+  dayFitNote,
+  roleSelections,
+  samePicks,
+  summariseAssignment,
+  wishlistPickCount,
+  type AssignmentSummary,
+} from '../lib/lookAssignments'
+import { evaluateOutfit } from '../lib/outfit'
 import { cn, formatDate, weatherLabel } from '../lib/utils'
-import type { SelectionCategory, SelectionRole } from '../types'
+import type { LookAssignmentResult, SelectionCategory, SelectionRole } from '../types'
 import { MiniLookPhotos, WeatherIcon } from './OutfitBits'
 import { EmptyState, Modal } from './ui'
 
-function picksMatchDay(
-  picks: Partial<Record<SelectionCategory, string>>,
-  daySelections: Record<string, { primary?: string; secondary?: string }> | undefined,
-  role: SelectionRole,
-) {
-  const pickEntries = SELECTION_CATEGORY_ORDER.filter((cat) => Boolean(picks[cat]))
-  if (pickEntries.length === 0) return false
-  return SELECTION_CATEGORY_ORDER.every((cat) => {
-    const expected = picks[cat]
-    const actual = daySelections?.[cat]?.[role]
-    return (expected ?? undefined) === (actual ?? undefined)
-  })
+function summaryLabel(summary: AssignmentSummary) {
+  const parts: string[] = []
+  if (summary.added) parts.push(`Adds ${summary.added}`)
+  if (summary.replaced) parts.push(`Replaces ${summary.replaced}`)
+  if (summary.cleared) parts.push(`Clears ${summary.cleared}`)
+  if (summary.kept) parts.push(`Keeps ${summary.kept}`)
+  return parts.join(' · ') || 'No change'
 }
 
 export function AssignLookModal({
   open,
   onClose,
+  lookId,
   lookName,
   picks,
   onAssigned,
 }: {
   open: boolean
   onClose: () => void
+  lookId: string
   lookName: string
   picks: Partial<Record<SelectionCategory, string>>
-  onAssigned?: (dayId: string, role: SelectionRole) => void
+  onAssigned?: (dayId: string, role: SelectionRole, result: LookAssignmentResult) => void
 }) {
-  const { state, activeTrip, applyLook, notify } = useWardrobe()
+  const { state, activeTrip, assignLook, notify } = useWardrobe()
   const [selectedTripId, setSelectedTripId] = useState<string>('')
   const [role, setRole] = useState<SelectionRole>('primary')
   const [selectedDayId, setSelectedDayId] = useState<string>('')
@@ -78,14 +85,37 @@ export function AssignLookModal({
   const selectedDay = selectedTrip?.days.find((d) => d.id === selectedDayId) ?? null
   const pieceCount = SELECTION_CATEGORY_ORDER.filter((cat) => Boolean(picks[cat])).length
 
+  const daySelections = selectedDay ? state.selections[selectedDay.id] : undefined
+  const summary = useMemo(
+    () => summariseAssignment(picks, daySelections, role),
+    [picks, daySelections, role],
+  )
+  const incomingSelections = useMemo(() => buildIncomingSelections(picks, role), [picks, role])
+  const incoming = useMemo(
+    () =>
+      selectedDay
+        ? evaluateOutfit(selectedDay, incomingSelections, role, state.wardrobe, state.preferences)
+        : null,
+    [selectedDay, incomingSelections, role, state.wardrobe, state.preferences],
+  )
+  const fitNote = selectedDay && incoming ? dayFitNote(incoming, selectedDay) : null
+  const wishlistCount = wishlistPickCount(picks, state.wardrobe)
+  const warning = incoming?.evaluation.warnings[0] ?? null
+
   const handleAssign = () => {
     if (!selectedDay || pieceCount === 0) return
-    applyLook(selectedDay.id, role, picks)
+    const result = assignLook(selectedDay.id, role, picks, lookId)
     const roleLabel = role === 'primary' ? 'Primary look' : 'Backup look'
     notify(`Assigned “${lookName}” as ${roleLabel} for Day ${selectedDay.dayNumber} · ${selectedDay.title}.`)
-    onAssigned?.(selectedDay.id, role)
+    onAssigned?.(selectedDay.id, role, result)
     onClose()
   }
+
+  const confirmLabel = !selectedDay
+    ? 'Assign'
+    : summary.currentCount > 0
+      ? `Replace ${role === 'primary' ? 'primary' : 'backup'} look on Day ${selectedDay.dayNumber}`
+      : `Assign to Day ${selectedDay.dayNumber}`
 
   return (
     <Modal
@@ -119,7 +149,7 @@ export function AssignLookModal({
                 onClick={handleAssign}
               >
                 <Check size={16} />
-                Assign to Day {selectedDay?.dayNumber ?? ''}
+                {confirmLabel}
               </button>
             </div>
           </div>
@@ -177,13 +207,47 @@ export function AssignLookModal({
             </div>
           </div>
 
+          {selectedDay && (
+            <div className="assign-preview" aria-label="Assignment preview">
+              <div className="assign-preview-side">
+                <span className="assign-preview-label">Current</span>
+                <MiniLookPhotos
+                  selections={daySelections}
+                  role={role}
+                  wardrobe={state.wardrobe}
+                  size="small"
+                />
+              </div>
+              <div className="assign-preview-side">
+                <span className="assign-preview-label">Incoming</span>
+                <MiniLookPhotos
+                  selections={incomingSelections}
+                  role={role}
+                  wardrobe={state.wardrobe}
+                  size="small"
+                />
+              </div>
+              <div className="assign-preview-notes">
+                <p className="assign-preview-summary">{summaryLabel(summary)}</p>
+                {fitNote && <p className="assign-preview-fit">{fitNote}</p>}
+                {wishlistCount > 0 && (
+                  <p>
+                    Includes {wishlistCount} wishlist {wishlistCount === 1 ? 'piece' : 'pieces'}.
+                  </p>
+                )}
+                {warning && <p className="assign-preview-warning">{warning}</p>}
+              </div>
+            </div>
+          )}
+
           <div className="assign-day-list" role="radiogroup" aria-label="Choose a trip day">
             {selectedTrip.days.map((day) => {
-              const daySelections = state.selections[day.id]
+              const daySel = state.selections[day.id]
               const existingCount = SELECTION_CATEGORY_ORDER.filter((cat) =>
-                Boolean(daySelections?.[cat]?.[role]),
+                Boolean(daySel?.[cat]?.[role]),
               ).length
-              const isMatch = picksMatchDay(picks, daySelections, role)
+              const isMatch =
+                pieceCount > 0 && samePicks(picks, roleSelections(daySel, role))
               const isSelected = day.id === selectedDayId
 
               return (
@@ -219,12 +283,12 @@ export function AssignLookModal({
                     <p className="assign-day-status">
                       {existingCount === 0
                         ? `No ${role === 'primary' ? 'primary' : 'backup'} look yet`
-                        : `${existingCount} ${existingCount === 1 ? 'piece' : 'pieces'} currently planned — will be replaced`}
+                        : `${existingCount} ${existingCount === 1 ? 'piece' : 'pieces'} currently planned`}
                     </p>
                   </div>
                   <div className="assign-day-preview">
                     <MiniLookPhotos
-                      selections={daySelections}
+                      selections={daySel}
                       role={role}
                       wardrobe={state.wardrobe}
                       size="small"

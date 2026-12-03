@@ -4589,6 +4589,27 @@ input[type='range'] {
   margin-top: 14px;
 }
 
+.look-capture {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.look-capture:hover {
+  color: var(--rose-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .look-status {
   display: inline-flex;
   align-items: center;
@@ -9031,6 +9052,20 @@ input[type='range'] {
   color: var(--sage-700);
 }
 
+.looks-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--sage-200);
+  border-radius: var(--radius-md);
+  background: var(--sage-soft);
+  color: var(--sage-700);
+  font-size: var(--text-xs);
+}
+
 .looks-form-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -9425,6 +9460,19 @@ input[type='range'] {
   color: var(--sage-700);
   font-size: var(--text-2xs);
   font-weight: 600;
+  text-decoration: none;
+}
+
+.saved-look-day-pill.is-edited {
+  background: var(--surface-muted);
+  color: var(--ink-soft);
+}
+
+.saved-look-edited-note {
+  margin: 0;
+  font-size: var(--text-2xs);
+  color: var(--muted);
+  line-height: 1.4;
 }
 
 .saved-look-collage {
@@ -9455,6 +9503,52 @@ input[type='range'] {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.assign-preview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--cream-50);
+}
+
+.assign-preview-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.assign-preview-label {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.assign-preview-notes {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+.assign-preview-notes p {
+  margin: 0;
+}
+
+.assign-preview-fit {
+  color: var(--sage-700);
+}
+
+.assign-preview-warning {
+  color: var(--gold-700);
 }
 
 .assign-look-controls {

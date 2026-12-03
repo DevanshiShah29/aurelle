@@ -34,7 +34,7 @@ import {
 } from '../components/OutfitBits'
 import { StopPhotoModal, StopPhotosStrip, stopPhotosForDay } from '../components/StopPhotos'
 import { StayCard } from '../components/StayCard'
-import { EmptyState, FilterChip, OwnershipBadge, Photo } from '../components/ui'
+import { ConfirmDialog, EmptyState, FilterChip, OwnershipBadge, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
 import {
   CATEGORY_META,
@@ -54,6 +54,7 @@ import { ROUTE_TRIP_ID, scenesForDay } from '../data/route'
 import { stayForDay } from '../data/stays'
 import { isWishlist } from '../lib/ownership'
 import { selectionCount } from '../lib/outfit'
+import { roleSelections, samePicks } from '../lib/lookAssignments'
 import { SLOT_LABELS, validateSlotAlternative } from '../lib/stylist'
 import { useScrollFade } from '../lib/useScrollFade'
 import {
@@ -337,7 +338,8 @@ function ItemSelectionCard({
 
 export function DayPlannerPage() {
   const { dayId } = useParams()
-  const { state, activeTrip, setSelection, clearSelection, updateItem, notify } = useWardrobe()
+  const { state, activeTrip, setSelection, clearSelection, updateItem, createLook, notify } =
+    useWardrobe()
   const [editDayOpen, setEditDayOpen] = useState(false)
   const [addItemOpen, setAddItemOpen] = useState(false)
   const [addCategory, setAddCategory] = useState<WardrobeItem['category']>('Tops')
@@ -353,6 +355,12 @@ export function DayPlannerPage() {
     category: SelectionCategory
   } | null>(null)
   const [rerollUndo, setRerollUndo] = useState<RerollUndoState | null>(null)
+  const [captureTarget, setCaptureTarget] = useState<{
+    role: SelectionRole
+    picks: Partial<Record<SelectionCategory, string>>
+    duplicateName: string
+  } | null>(null)
+  const captureLock = useRef(false)
   const [stopModal, setStopModal] = useState<{ sceneNumber: number; imageIndex: number } | null>(null)
   const [toolbarStopsOpen, setToolbarStopsOpen] = useState(false)
   const searchInput = useRef<HTMLInputElement>(null)
@@ -720,6 +728,36 @@ export function DayPlannerPage() {
     setAddItemOpen(true)
   }
 
+  const saveCapture = (
+    role: SelectionRole,
+    picks: Partial<Record<SelectionCategory, string>>,
+  ) => {
+    if (captureLock.current) return
+    captureLock.current = true
+    const created = createLook({
+      name: `Day ${day.dayNumber} · ${day.title}`,
+      notes: '',
+      picks,
+    })
+    notify(`Saved “${created.name}” to your lookbook.`)
+    // Guard against an accidental double click, not against intentional duplicates.
+    window.setTimeout(() => {
+      captureLock.current = false
+    }, 800)
+  }
+
+  const captureLook = (role: SelectionRole) => {
+    if (captureLock.current) return
+    const picks = roleSelections(daySelections ?? {}, role)
+    if (Object.keys(picks).length === 0) return
+    const duplicate = (state.looks ?? []).find((look) => samePicks(look.picks, picks))
+    if (duplicate) {
+      setCaptureTarget({ role, picks, duplicateName: duplicate.name })
+      return
+    }
+    saveCapture(role, picks)
+  }
+
   const clearRole = (role: 'primary' | 'secondary') => {
     SELECTION_SECTIONS.forEach((section) => {
       section.blocks.forEach((block) => clearSelection(day.id, block.key, role))
@@ -893,6 +931,7 @@ export function DayPlannerPage() {
             look={looks.primary}
             day={day}
             onJumpToSelections={scrollToSelections}
+            onCapture={() => captureLook('primary')}
             reroll={{
               openCategory: rerollTarget?.role === 'primary' ? rerollTarget.category : null,
               wardrobe: state.wardrobe,
@@ -910,6 +949,7 @@ export function DayPlannerPage() {
             look={looks.secondary}
             day={day}
             onJumpToSelections={scrollToSelections}
+            onCapture={() => captureLook('secondary')}
             reroll={{
               openCategory: rerollTarget?.role === 'secondary' ? rerollTarget.category : null,
               wardrobe: state.wardrobe,
@@ -1418,6 +1458,19 @@ export function DayPlannerPage() {
         initialImageIndex={stopModal?.imageIndex ?? 0}
         dayTitle={`Day ${String(day.dayNumber).padStart(2, '0')} · ${day.title}`}
         onClose={() => setStopModal(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(captureTarget)}
+        title="Already in your lookbook"
+        message={`Same pieces as “${captureTarget?.duplicateName ?? ''}”. Save another look?`}
+        confirmLabel="Save anyway"
+        cancelLabel="Keep one"
+        tone="neutral"
+        onClose={() => setCaptureTarget(null)}
+        onConfirm={() => {
+          if (captureTarget) saveCapture(captureTarget.role, captureTarget.picks)
+          setCaptureTarget(null)
+        }}
       />
     </div>
   )

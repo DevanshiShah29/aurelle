@@ -209,6 +209,20 @@ export interface SavedLook {
   updatedAt: string
 }
 
+export interface LookAssignment {
+  id: string
+  lookId: string
+  dayId: string
+  role: SelectionRole
+  assignedAt: string
+}
+
+export interface LookAssignmentResult {
+  record: LookAssignment
+  previousPicks: Partial<Record<SelectionCategory, string>>
+  previousRecord: LookAssignment | null
+}
+
 export interface AppState {
   version: number
   seedVersion?: number
@@ -221,6 +235,8 @@ export interface AppState {
   activeTripId: string | null
   selections: Record<string, DaySelections>
   looks?: SavedLook[]
+  /** Which saved look was last assigned to each day/role. Metadata only. */
+  lookAssignments?: LookAssignment[]
   preferences: string[]
   /** Database-managed `/api/images/:hash` references for material textures, sightseeing spots & stays. */
   materialImages?: Record<string, { image: string; thumb: string }>

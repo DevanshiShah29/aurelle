@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarPlus,
   Check,
+  Clock3,
   Heart,
   Layers3,
   Pencil,
@@ -13,6 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { AssignLookModal } from '../components/AssignLookModal'
 import { ConfirmDialog, EmptyState, FilterChip, OwnershipBadge, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
@@ -21,10 +23,26 @@ import {
   SELECTION_CATEGORY_ORDER,
   SELECTION_TO_WARDROBE,
 } from '../data/categories'
+import {
+  assignmentsForLook,
+  findAssignment,
+  formatAssignmentDate,
+  lookAssignmentState,
+  roleSelections,
+  samePicks,
+} from '../lib/lookAssignments'
 import { isWishlist } from '../lib/ownership'
 import { cn } from '../lib/utils'
 import { matchesWardrobeFilters, normalizeWardrobeQuery } from '../lib/wardrobeFilter'
-import type { SavedLook, SelectionCategory, WardrobeItem, WardrobeOwnership } from '../types'
+import type {
+  LookAssignment,
+  LookAssignmentResult,
+  SavedLook,
+  SelectionCategory,
+  SelectionRole,
+  WardrobeItem,
+  WardrobeOwnership,
+} from '../types'
 
 const CATEGORY_SHORT_LABEL: Record<SelectionCategory, string> = {
   tops: 'Tops',
@@ -38,49 +56,24 @@ const CATEGORY_SHORT_LABEL: Record<SelectionCategory, string> = {
   accessories: 'Accessories',
 }
 
-function getAssignedDayLabels(
-  picks: Partial<Record<SelectionCategory, string>>,
-  tripDays: Array<{ id: string; dayNumber: number; title: string }>,
-  selections: Record<string, Record<string, { primary?: string; secondary?: string }>>,
-) {
-  const activeCategories = SELECTION_CATEGORY_ORDER.filter((cat) => Boolean(picks[cat]))
-  if (activeCategories.length === 0) return []
-
-  const labels: Array<{ dayId: string; label: string }> = []
-  for (const day of tripDays) {
-    const daySel = selections[day.id]
-    if (!daySel) continue
-    for (const role of ['primary', 'secondary'] as const) {
-      const matches = SELECTION_CATEGORY_ORDER.every(
-        (cat) => (picks[cat] ?? undefined) === (daySel[cat]?.[role] ?? undefined),
-      )
-      if (matches) {
-        labels.push({
-          dayId: day.id,
-          label: `Day ${day.dayNumber} · ${role === 'primary' ? 'Primary' : 'Backup'}`,
-        })
-      }
-    }
-  }
-  return labels
-}
-
-function samePicks(
-  a: Partial<Record<SelectionCategory, string>>,
-  b: Partial<Record<SelectionCategory, string>>,
-) {
-  return SELECTION_CATEGORY_ORDER.every(
-    (category) => (a[category] ?? undefined) === (b[category] ?? undefined),
-  )
-}
-
 type DraftGuard =
   | { kind: 'new' }
   | { kind: 'cancel' }
   | { kind: 'edit'; look: SavedLook }
 
+type AssignmentUndo = {
+  dayId: string
+  dayNumber: number
+  role: SelectionRole
+  lookName: string
+  recordId: string
+  appliedPicks: Partial<Record<SelectionCategory, string>>
+  previousPicks: Partial<Record<SelectionCategory, string>>
+  previousRecord: LookAssignment | null
+}
+
 export function LooksPage() {
-  const { state, activeTrip, createLook, updateLook, deleteLook, notify } = useWardrobe()
+  const { state, createLook, updateLook, deleteLook, undoLookAssignment, notify } = useWardrobe()
   const savedLooks = state.looks ?? []
   const studioRef = useRef<HTMLElement>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
@@ -96,6 +89,7 @@ export function LooksPage() {
   const [favouritesOnly, setFavouritesOnly] = useState(false)
 
   const [assignTarget, setAssignTarget] = useState<{
+    id: string
     name: string
     picks: Partial<Record<SelectionCategory, string>>
   } | null>(null)
@@ -103,7 +97,20 @@ export function LooksPage() {
   const [draftGuard, setDraftGuard] = useState<DraftGuard | null>(null)
   const [savedNote, setSavedNote] = useState<string | null>(null)
   const [assignFromStudio, setAssignFromStudio] = useState(false)
+  const [assignmentUndo, setAssignmentUndo] = useState<AssignmentUndo | null>(null)
   const assignedInModalRef = useRef(false)
+  const assignTriggerRef = useRef<HTMLElement | null>(null)
+  const newLookRef = useRef<HTMLButtonElement>(null)
+
+  const dayById = useMemo(() => {
+    const map = new Map<string, { dayNumber: number; title: string; tripName: string }>()
+    for (const trip of state.trips) {
+      for (const day of trip.days) {
+        map.set(day.id, { dayNumber: day.dayNumber, title: day.title, tripName: trip.name })
+      }
+    }
+    return map
+  }, [state.trips])
 
   const itemById = useMemo(
     () => new Map(state.wardrobe.map((item) => [item.id, item])),
@@ -259,9 +266,73 @@ export function LooksPage() {
     setEditingLookId(saved.id)
     setName(saved.name)
     setNotes(saved.notes)
-    setAssignTarget({ name: saved.name, picks: saved.picks })
+    setAssignTarget({ id: saved.id, name: saved.name, picks: saved.picks })
     setAssignFromStudio(true)
   }
+
+  const handleAssigned = (
+    dayId: string,
+    role: SelectionRole,
+    result: LookAssignmentResult,
+  ) => {
+    const day = dayById.get(dayId)
+    setAssignmentUndo({
+      dayId,
+      dayNumber: day?.dayNumber ?? 0,
+      role,
+      lookName: assignTarget?.name ?? '',
+      recordId: result.record.id,
+      appliedPicks: { ...(assignTarget?.picks ?? {}) },
+      previousPicks: result.previousPicks,
+      previousRecord: result.previousRecord,
+    })
+  }
+
+  const handleUndoAssignment = async () => {
+    const undo = assignmentUndo
+    if (!undo) return
+    const restored = await undoLookAssignment(
+      undo.dayId,
+      undo.role,
+      undo.recordId,
+      undo.appliedPicks,
+      undo.previousPicks,
+      undo.previousRecord,
+    )
+    setAssignmentUndo(null)
+    if (!restored) {
+      notify('That assignment changed — undo is no longer available.')
+      return
+    }
+    notify('Restored the previous look.')
+    window.setTimeout(() => {
+      const trigger = assignTriggerRef.current
+      if (trigger?.isConnected) trigger.focus()
+      else newLookRef.current?.focus()
+    }, 0)
+  }
+
+  // Undo survives only while the role still holds exactly what was assigned.
+  // Cross-tab edits arrive through the server subscription and invalidate it.
+  useEffect(() => {
+    if (!assignmentUndo) return
+    const record = findAssignment(
+      state.lookAssignments ?? [],
+      assignmentUndo.dayId,
+      assignmentUndo.role,
+    )
+    const currentPicks = roleSelections(
+      state.selections[assignmentUndo.dayId],
+      assignmentUndo.role,
+    )
+    if (
+      !record ||
+      record.id !== assignmentUndo.recordId ||
+      !samePicks(currentPicks, assignmentUndo.appliedPicks)
+    ) {
+      setAssignmentUndo(null)
+    }
+  }, [state.lookAssignments, state.selections, assignmentUndo])
 
   const wishlistInDraft = selectedPieces.filter((p) => isWishlist(p.item)).length
 
@@ -443,7 +514,10 @@ export function LooksPage() {
               type="button"
               className="button button-secondary"
               disabled={selectedPieces.length === 0}
-              onClick={handleSaveAndAssign}
+              onClick={(event) => {
+                assignTriggerRef.current = event.currentTarget
+                handleSaveAndAssign()
+              }}
             >
               <CalendarPlus size={16} />
               {editingLookId ? 'Update & assign to day' : 'Save & assign to day'}
@@ -580,9 +654,31 @@ export function LooksPage() {
                 const item = itemId ? itemById.get(itemId) : undefined
                 return item ? [{ category, item }] : []
               })
-              const assignedDays = activeTrip
-                ? getAssignedDayLabels(look.picks, activeTrip.days, state.selections)
-                : []
+              const assignments = assignmentsForLook(state.lookAssignments ?? [], look.id)
+                .map((record) => {
+                  const day = dayById.get(record.dayId)
+                  if (!day) return null
+                  return {
+                    record,
+                    day,
+                    state: lookAssignmentState(
+                      record,
+                      look.picks,
+                      state.selections[record.dayId],
+                      record.role,
+                    ),
+                  }
+                })
+                .filter(
+                  (
+                    entry,
+                  ): entry is {
+                    record: LookAssignment
+                    day: { dayNumber: number; title: string; tripName: string }
+                    state: 'wearing' | 'edited'
+                  } => Boolean(entry),
+                )
+              const editedAssignments = assignments.filter((entry) => entry.state === 'edited')
 
               return (
                 <article key={look.id} className="saved-look-card">
@@ -617,15 +713,41 @@ export function LooksPage() {
 
                   {look.notes && <p className="saved-look-notes">{look.notes}</p>}
 
-                  {assignedDays.length > 0 && (
+                  {assignments.length > 0 && (
                     <div className="saved-look-assigned">
-                      {assignedDays.map((entry) => (
-                        <span key={`${entry.dayId}-${entry.label}`} className="saved-look-day-pill">
-                          <Check size={11} />
-                          {entry.label}
-                        </span>
+                      {assignments.map((entry) => (
+                        <Link
+                          key={entry.record.id}
+                          to={`/trip/day/${entry.record.dayId}`}
+                          className={cn(
+                            'saved-look-day-pill',
+                            entry.state === 'edited' && 'is-edited',
+                          )}
+                          title={`${entry.day.tripName} · Day ${entry.day.dayNumber} · ${entry.day.title}`}
+                        >
+                          {entry.state === 'wearing' ? (
+                            <Check size={11} />
+                          ) : (
+                            <Clock3 size={11} />
+                          )}
+                          {entry.state === 'wearing'
+                            ? `Wearing now · Day ${entry.day.dayNumber} ${entry.record.role}`
+                            : `Last worn Day ${entry.day.dayNumber} · assigned ${formatAssignmentDate(entry.record.assignedAt)}`}
+                        </Link>
                       ))}
                     </div>
+                  )}
+
+                  {editedAssignments.length > 0 && (
+                    <p className="saved-look-edited-note">
+                      Edited since —{' '}
+                      {editedAssignments.length === 1
+                        ? `Day ${editedAssignments[0].day.dayNumber} still wears`
+                        : `Days ${editedAssignments
+                            .map((entry) => entry.day.dayNumber)
+                            .join(', ')} still wear`}{' '}
+                      the earlier version.
+                    </p>
                   )}
 
                   {pieces.length > 0 ? (
@@ -667,7 +789,10 @@ export function LooksPage() {
                       type="button"
                       className="button button-primary button-small"
                       disabled={pieces.length === 0}
-                      onClick={() => setAssignTarget({ name: look.name, picks: look.picks })}
+                      onClick={(event) => {
+                        assignTriggerRef.current = event.currentTarget
+                        setAssignTarget({ id: look.id, name: look.name, picks: look.picks })
+                      }}
                     >
                       <CalendarPlus size={15} />
                       Assign to day
@@ -692,12 +817,38 @@ export function LooksPage() {
           </p>
         </div>
         <div className="page-header-actions">
-          <button type="button" className="button button-primary" onClick={requestNewLook}>
+          <button
+            ref={newLookRef}
+            type="button"
+            className="button button-primary"
+            onClick={requestNewLook}
+          >
             <Plus size={16} />
             New look
           </button>
         </div>
       </header>
+
+      {assignmentUndo && (
+        <div className="looks-undo" role="status">
+          <span>
+            {Object.keys(assignmentUndo.previousPicks).length > 0 ? (
+              <>
+                Replaced Day {assignmentUndo.dayNumber} {assignmentUndo.role} with “
+                {assignmentUndo.lookName}”.
+              </>
+            ) : (
+              <>
+                Assigned “{assignmentUndo.lookName}” to Day {assignmentUndo.dayNumber}{' '}
+                {assignmentUndo.role}.
+              </>
+            )}
+          </span>
+          <button type="button" className="text-link" onClick={handleUndoAssignment}>
+            Undo
+          </button>
+        </div>
+      )}
 
       {hasSavedLooks ? (
         <>
@@ -728,9 +879,11 @@ export function LooksPage() {
           }
           setAssignTarget(null)
         }}
-        onAssigned={() => {
+        onAssigned={(dayId, role, result) => {
           assignedInModalRef.current = true
+          handleAssigned(dayId, role, result)
         }}
+        lookId={assignTarget?.id ?? ''}
         lookName={assignTarget?.name ?? ''}
         picks={assignTarget?.picks ?? {}}
       />
