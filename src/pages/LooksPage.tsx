@@ -295,24 +295,9 @@ export function LooksPage() {
     return 'Discard and open'
   })()
 
-  return (
-    <div className="page looks-page">
-      <header className="page-header">
-        <div>
-          <p className="eyebrow">Lookbook studio</p>
-          <h1>Create &amp; assign looks</h1>
-          <p className="page-subtitle">
-            Compose complete outfits from your wardrobe and assign any saved look straight to a trip day.
-          </p>
-        </div>
-        <div className="page-header-actions">
-          <button type="button" className="button button-primary" onClick={requestNewLook}>
-            <Plus size={16} />
-            New look
-          </button>
-        </div>
-      </header>
+  const hasSavedLooks = savedLooks.length > 0
 
+  const studioSection = (
       <section ref={studioRef} className="looks-studio" aria-label="Look builder">
         <div className="looks-canvas-card">
           <div className="looks-canvas-head">
@@ -420,7 +405,7 @@ export function LooksPage() {
             </p>
           )}
 
-          <div className="looks-slot-strip" aria-label="Selected categories">
+          <div className="looks-slot-strip" role="group" aria-label="Look categories">
             {SELECTION_CATEGORY_ORDER.map((category) => {
               const itemId = picks[category]
               const item = itemId ? itemById.get(itemId) : undefined
@@ -428,6 +413,8 @@ export function LooksPage() {
                 <button
                   key={category}
                   type="button"
+                  aria-current={activeCategory === category ? 'true' : undefined}
+                  aria-label={`${CATEGORY_SHORT_LABEL[category]}${item ? `, ${item.name}` : ', empty'}`}
                   className={cn(
                     'looks-slot-pill',
                     Boolean(item) && 'is-filled',
@@ -475,27 +462,14 @@ export function LooksPage() {
         </div>
 
         <div className="looks-picker-card">
-          <div className="looks-picker-tabs" role="tablist" aria-label="Wardrobe categories">
-            {SELECTION_CATEGORY_ORDER.map((category) => {
-              const isSelected = Boolean(picks[category])
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeCategory === category}
-                  className={cn(
-                    'looks-category-tab',
-                    activeCategory === category && 'is-active',
-                    isSelected && 'has-pick',
-                  )}
-                  onClick={() => setActiveCategory(category)}
-                >
-                  <span>{CATEGORY_SHORT_LABEL[category]}</span>
-                  {isSelected && <span className="looks-tab-dot" aria-hidden="true" />}
-                </button>
-              )
-            })}
+          <div className="looks-picker-head">
+            <h3 id="looks-picker-heading">
+              {CATEGORY_SHORT_LABEL[activeCategory]}
+              <span> · pick one</span>
+            </h3>
+            <span className="looks-picker-count">
+              {categoryItems.length} {categoryItems.length === 1 ? 'piece' : 'pieces'}
+            </span>
           </div>
 
           <div className="looks-picker-toolbar">
@@ -540,7 +514,7 @@ export function LooksPage() {
               <p>No {activeCategoryLabel} match your current filter.</p>
             </div>
           ) : (
-            <div className="looks-picker-grid">
+            <div className="looks-picker-grid" role="group" aria-labelledby="looks-picker-heading">
               {categoryItems.map((item) => {
                 const isPicked = picks[activeCategory] === item.id
                 const meta = CATEGORY_META[item.category]
@@ -578,7 +552,9 @@ export function LooksPage() {
           )}
         </div>
       </section>
+  )
 
+  const lookbookSection = (
       <section className="looks-saved-section" aria-label="Saved looks">
         <div className="looks-saved-head">
           <div>
@@ -703,6 +679,37 @@ export function LooksPage() {
           </div>
         )}
       </section>
+  )
+
+  return (
+    <div className="page looks-page">
+      <header className="page-header">
+        <div>
+          <p className="eyebrow">Lookbook studio</p>
+          <h1>Create &amp; assign looks</h1>
+          <p className="page-subtitle">
+            Compose complete outfits from your wardrobe and assign any saved look straight to a trip day.
+          </p>
+        </div>
+        <div className="page-header-actions">
+          <button type="button" className="button button-primary" onClick={requestNewLook}>
+            <Plus size={16} />
+            New look
+          </button>
+        </div>
+      </header>
+
+      {hasSavedLooks ? (
+        <>
+          {lookbookSection}
+          {studioSection}
+        </>
+      ) : (
+        <>
+          {studioSection}
+          {lookbookSection}
+        </>
+      )}
 
       <AssignLookModal
         open={Boolean(assignTarget)}
