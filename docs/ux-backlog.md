@@ -83,6 +83,15 @@
 - **Guardrails:** do not regress Escape, Tab/Shift+Tab wrapping, focus restore to the trigger, or `autoFocus`-first behaviour. Verify with the discard dialogs and the assign modal.
 - **Added:** 2026-12-03.
 
+### B-10 — Clearing a look leaves empty selection shells
+
+- **Status:** open, unscheduled. Found during the 2026-12-03 test-data cleanup; pre-existing.
+- **Context:** `clearSelection` deletes the role from a category but keeps the category object and the day key. Clearing a day that only had `tops.primary` leaves `uttarakhand-day-N: { tops: {} }` in persisted state. The four days cleared during cleanup now hold empty shells instead of no entry.
+- **Impact:** data hygiene, not user-visible — the days render as empty looks. It makes “was this day ever styled?” ambiguous, makes state diffs noisy, and lets empty objects accumulate over time.
+- **Proposal:** prune empty category and day objects when the last role is cleared (write-time), or normalise them on load before persisting.
+- **Guardrails:** never drop a category or day that still holds any role; keep the Step 3 clear-look undo restoring the exact prior look; no migration needed if pruning happens on the next write or load.
+- **Added:** 2026-12-03.
+
 ## Resolved
 
 - **Step 1 mobile sub-nav placement** — moved above the glance card at ≤1024 px while keeping the full editorial hero. The nav is reachable within the first screen; the glance card follows it. (2026-11-30)

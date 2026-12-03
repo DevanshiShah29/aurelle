@@ -1,7 +1,7 @@
 # Looks smoke-test data recovery — analysis and plan
 
-> Status: **ANALYSIS ONLY. NO WRITES EXECUTED. Awaiting approval.** Read-only comparison of the live Neon state against snapshot 32, performed 2026-12-03.
-> Scope: undo the Track 0 smoke-test writes without rolling back any legitimate work. This is a data operation, not an application change.
+> Status: **EXECUTED 2026-12-03 through the app UI (Option A). Verified with two residuals, both recorded below. No full-state restore was used.**
+> Read-only comparison of the live Neon state against snapshot 32 was performed first; the cleanup then ran through the normal save pipeline.
 
 ---
 
@@ -59,10 +59,62 @@ Target state = current state **minus** the five look ids above **minus** the fou
 
 **Verification after recovery:** the `looks` array returns to five entries, `selections` returns to the five pre-existing day keys, and every other key still matches snapshot 32.
 
-## 4. Guardrails
+## 4. Execution & verification (2026-12-03)
 
+Executed **Option A** only, through the app UI, via the normal save pipeline:
+
+- Deleted the five test looks by name (trash → “Delete look”), one at a time.
+- Cleared the primary look on Days 1, 5, 7 and 9 (each day contained only `tops.primary = T22`).
+- No snapshot restore, no full-state replacement, no SQL writes.
+
+### 4.1 Result
+
+| Check | Result |
+| --- | --- |
+| Looks | **Exact match with snapshot 32** (`md5 b2ce5ab0…`), five entries: “Look 1”–“Look 5”, order preserved |
+| Wardrobe, trips, preferences, stays, sight/material images, `removedItemIds` | Byte-identical |
+| Days 2, 3, 6, 8 | Byte-identical |
+| Revision / timestamp | `156 → 162`, `updated_at` 06:16:29Z — metadata only |
+
+### 4.2 Residual 1 — empty shells on the four cleared days
+
+The UI clear writes `{ tops: {} }` and keeps the day key, because `clearSelection` removes the role but does not prune empty category or day objects. The four days therefore read:
+
+```
+uttarakhand-day-1: { tops: {} }
+uttarakhand-day-5: { tops: {} }
+uttarakhand-day-7: { tops: {} }
+uttarakhand-day-9: { tops: {} }
+```
+
+They contain **no item ids** and render as empty looks, but they are not byte-identical to “no entry”. Two ways to close this:
+
+- **Accept** them as the app’s normal cleared representation (user-visible state is correct), or
+- **Targeted prune** of those four keys via one API write with `expectedRevision` — not a full-state replacement. Requires separate approval.
+
+Logged as B-10 so a future change can prune at the source.
+
+### 4.3 Residual 2 — Day 4 changed concurrently
+
+Snapshot 35 (06:13:56Z, still holding all ten looks) shows Day 4 changing from:
+
+```
+skirts.primary SK12, bottoms.secondary P21
+```
+
+to:
+
+```
+bottoms.primary P21, bottoms.secondary P21, shoes.primary SH3
+```
+
+This is a standalone edit from another client, written **before** the cleanup landed, and no clear operation can add shoes. It is not a test artifact and was preserved. It is the only remaining non-metadata difference from snapshot 32 and should be confirmed as legitimate work.
+
+## 5. Guardrails
+
+- Cleanup is complete; do not re-run it.
 - Do not delete or modify “Look 1”–“Look 5”.
-- Do not touch Days 2, 3, 4, 6 or 8.
-- Do not restore snapshot 32 wholesale unless Option A/B are rejected.
+- Do not touch Day 4 or Days 2, 3, 6, 8.
+- Do not restore snapshot 32.
 - No application code change is part of this recovery.
 - Future smoke tests that persist, assign or delete must run against a throwaway database/branch, never this state.
