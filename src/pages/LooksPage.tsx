@@ -296,7 +296,7 @@ export function LooksPage() {
   })()
 
   return (
-    <div className="looks-page">
+    <div className="page looks-page">
       <header className="page-header">
         <div>
           <p className="eyebrow">Lookbook studio</p>
