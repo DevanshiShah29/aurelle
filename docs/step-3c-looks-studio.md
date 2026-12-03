@@ -1,7 +1,7 @@
 # Step 3c — Looks Studio: Create & Assign Looks UX
 
-> Status: **D-1–D-10 APPROVED 2026-12-03. TRACK 0 SIGNED OFF (`5c5eb4f`). UX PHASES PROPOSED — NOT AUTHORISED.** This is a retrofit plan: the Looks Studio shipped at `b587c2f` without an approved scope, so this document supplies the missing review and scope before any further looks-page work.
-> Approvals: D-1–D-4 with Phase 2 conditions; D-5–D-10 as recommended, each with the nuance recorded in §7. Decision approval is **not** implementation authority: each of the four phases needs its own explicit authorisation (§9.1).
+> Status: **D-1–D-10 APPROVED 2026-12-03. TRACK 0 SIGNED OFF (`5c5eb4f`). PHASE 1 IMPLEMENTED (`2425768`) — AWAITING SIGN-OFF. PHASES 2–4 NOT AUTHORISED.** This is a retrofit plan: the Looks Studio shipped at `b587c2f` without an approved scope, so this document supplies the missing review and scope before any further looks-page work.
+> Approvals: D-1–D-4 with Phase 2 conditions; D-5–D-10 as recommended, each with the nuance recorded in §7. Decision approval is **not** implementation authority: each of the four phases needs its own explicit authorisation (§9.1). Only Phase 1 has been authorised so far.
 > Track 0 shipped as `5c5eb4f`: the two draft-loss paths plus the same-class "edit another look" path. Conditional sign-off passed all four follow-up checks — refresh, repeated modal cancels, keyboard/focus, and unchanged card assignment. Evidence in §9.
 > Parent roadmap: `docs/ux-roadmap.md` · Frozen audit: `docs/app-ux-audit.md` (predates this page)
 > Baseline: Looks Studio at `b587c2f`, on top of the Neon persistence migration (`bd587c2f`, `8ebdc2e`) and the Step 3 Phase 1 reorder (`d96ca99`).
@@ -380,9 +380,11 @@ Sign-off checks (2026-12-03, against a live dev instance):
 
 Post-sign-off note: the live-instance smoke tests added five test looks and four day selections to the seeded trip. The cleanup ran through the UI on 2026-12-03 and the user-visible state is restored: the test looks are gone and Days 1/5/7/9 show no look. The four days keep empty `{tops:{}}` shells (accepted, B-10), and a Day 4 edit of unresolved origin is preserved unchanged. The live state is **not** certified byte-identical to snapshot 32. Full detail: `docs/looks-smoke-test-recovery.md`. Future persistence or destructive smoke tests run against a throwaway database/branch.
 
-**Phase 1 — Hierarchy (E1 + targets).** *(gated by D-5, D-7)*
+**Phase 1 — Hierarchy (E1 + targets). Status: IMPLEMENTED 2026-12-03 (`2425768`) — awaiting sign-off.** *(gated by D-5, D-7)*
 Reorder sections, remove the tab row, wire the picker heading, extend the ≤640 px target bump to looks-specific classes.
 *Regressions:* lookbook-first with looks, studio-first empty; nav count badge unchanged; keyboard path through slots; 390/768/1000/1440 clean.
+
+*Evidence (656 px viewport, live app, console clean):* the lookbook renders before the studio and the “Saved looks” heading sits at ~346 px; “New look” scrolls the studio to the top and focuses the name field; no picker tab row remains; the picker heading reads “Tops · pick one — 40 pieces” and follows the slot selection (“Shoes · pick one — 6 pieces”); the collage remove button measures 44×44; the grid is labelled by the heading. The empty-lookbook branch is a pure section swap and is code-verified; the four-width visual pass remains for sign-off.
 
 **Phase 2 — Assignment decision model (E2).** *(gated by D-1–D-4, D-9)*
 Preview panel with changed/retained/cleared summary, wishlist and completeness lines, the D-4 day-fit note, stateful confirm, the `assignLook` write path, `lookAssignments` + `normalizeState` and validator support, pruning on look/trip/range changes, the D-3 card states, one-level undo, and day-planner capture.
@@ -401,7 +403,7 @@ All ten decisions are closed, but **no phase is authorised**. Each phase is prop
 
 | Phase | Scope | Decisions | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| 1 — Hierarchy | Lookbook-first order (studio first only when empty), one slot navigator, picker heading, touch targets | D-5, D-7 | — | **Proposed — not authorised** |
+| 1 — Hierarchy | Lookbook-first order (studio first only when empty), one slot navigator, picker heading, touch targets | D-5, D-7 | — | **Implemented `2425768` — awaiting sign-off** |
 | 2 — Assignment | Preview (changed/retained/cleared), day-fit note, stateful confirm, records + `normalizeState`, pruning, card states, full-role undo, day-planner capture | D-1–D-4, D-9 | Independent of Phase 1 | **Proposed — not authorised** |
 | 3 — Workspace | Sticky desktop picker, mobile draft strip, single scroll context, announcements, radiogroup keys | — | Phase 1 (single navigator) | **Proposed — not authorised** |
 | 4 — Guidance & QA | Completeness/mixing chips, card status, naming, duplicate hint, copy, lazy `/looks` route, full regression pack | D-6, D-8, D-10 | Phases 1–3 | **Proposed — not authorised** |
