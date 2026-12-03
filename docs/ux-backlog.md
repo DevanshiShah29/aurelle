@@ -74,6 +74,15 @@
 - **Guardrails:** never rewrite a day without an explicit preview; never touch the day's other role; decline leaves every day unchanged; lower-fit results remain allowed.
 - **Deferred because:** it adds a second lookbook-to-days write path and its own undo burden; Step 3c ships the honest record state first.
 
+### B-09 — Modal focus lands one frame after open
+
+- **Status:** open, unscheduled. Found during the Track 0 keyboard checks (2026-12-03); pre-existing, not introduced by Track 0.
+- **Context:** `Modal` moves focus to its panel inside `requestAnimationFrame` after opening. A `Tab` pressed in that same frame runs before focus lands, so the key can move focus into the page behind the dialog; the trap only protects once focus is inside. Reproduced once while opening the discard dialog and pressing Tab immediately.
+- **Impact:** very narrow race. Keyboard users who open with `Enter` rarely reach `Tab` within one frame, and `Escape` still works because the key handler is document-level. No data loss observed.
+- **Proposal:** focus the panel in a layout effect (or focus the first focusable element on mount) so the dialog owns focus before the next paint; keep the existing trap, restore and `autoFocus` precedence.
+- **Guardrails:** do not regress Escape, Tab/Shift+Tab wrapping, focus restore to the trigger, or `autoFocus`-first behaviour. Verify with the discard dialogs and the assign modal.
+- **Added:** 2026-12-03.
+
 ## Resolved
 
 - **Step 1 mobile sub-nav placement** — moved above the glance card at ≤1024 px while keeping the full editorial hero. The nav is reachable within the first screen; the glance card follows it. (2026-11-30)

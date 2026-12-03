@@ -372,6 +372,8 @@ Sign-off checks (2026-12-03, against a live dev instance):
 
 *Regressions:* guards never fire on a pristine studio; Escape or backdrop dismissal keeps the draft; layout and sizing are untouched, so the existing four-width checks stand — re-run at 390/768/1000/1440 during sign-off. Scope is one component file; no design decisions, no storage change, no new dependency.
 
+Post-sign-off note: the live-instance smoke tests added five test looks and four day selections to the seeded trip. A read-only comparison against snapshot 32 and a minimal recovery plan are recorded in `docs/looks-smoke-test-recovery.md`; no recovery has been executed and none is part of Track 0. Future persistence or destructive smoke tests run against a throwaway database/branch.
+
 **Phase 1 — Hierarchy (E1 + targets).** *(gated by D-5, D-7)*
 Reorder sections, remove the tab row, wire the picker heading, extend the ≤640 px target bump to looks-specific classes.
 *Regressions:* lookbook-first with looks, studio-first empty; nav count badge unchanged; keyboard path through slots; 390/768/1000/1440 clean.
