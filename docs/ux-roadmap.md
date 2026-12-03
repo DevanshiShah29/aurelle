@@ -1,6 +1,7 @@
 # Aurelle — UX Enhancement Roadmap
 
 > Status: **Step 1 approved and closed. Step 2 approved and closed. Step 2b approved, implemented and signed off 2026-11-30. Day Planner experience review approved as the basis for Step 3. Step 3 scope approved 2026-11-30 with refinements to whole-look apply and clear-look undo; implementation not started. B-01–B-03 unscheduled. Steps 4–6 not started.**
+> **Baseline drift, recorded 2026-12-03:** the Looks Studio shipped at `b587c2f` without an approved scope (the nav is now Trip / Looks / Wardrobe and the `/calendar` route is gone), the Step 3 Phase 1 reorder is already in the tree (`d96ca99`), and persistence moved to Neon Postgres (`8ebdc2e`, `bd587c2f`). The looks retrofit direction was approved on 2026-12-03; D-1–D-4 closed the same day; **Track 0 (draft-loss correctness) is signed off in `5c5eb4f`**. UX phases remain unauthorised until D-5–D-10 close. Details: `docs/step-3c-looks-studio.md`. Reconcile this document's status lines when it is approved or amended.
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -38,6 +39,8 @@ In practice, that principle becomes these guardrails:
 **Step 2 — Day planner.** Local search and filters inside the picker, plus favourites. Keep the manual picker as the default; filters are a disclosure above the grid, not a permanent toolbar. Per-slot reroll is scoped separately in `docs/step-2b-reroll.md`. Scope: `docs/step-2-day-planner.md`.
 
 **Step 3 — Day Planner hierarchy & unified outfit workspace.** Make the current look the centre of the page, merge choosing and refining into one workspace, and turn the stylist into an assistant with explicit current-vs-suggested previews. Group the review findings into four experience changes rather than eleven isolated fixes. Scope approved 2026-11-30: `docs/step-3-day-planner-workflow.md`.
+
+**Step 3c — Looks Studio retrofit (draft).** The Create & assign looks page shipped without a scope; the retrofit plan reviews it and proposes lookbook-first hierarchy, a previewed and remembered assignment model, one continuous workspace, and quiet guidance. Fourteen findings, four experience changes, ten decisions to resolve. Open for review: `docs/step-3c-looks-studio.md`.
 
 **Step 4 — Wardrobe.** Batch upload with a queue and per-item progress; multi-select behind an explicit "Manage" mode; bulk category/season/warmth edits. The default grid stays single-purpose and uncluttered.
 
@@ -94,6 +97,12 @@ Every step follows the same gate:
 | 2026-11-30 | Whole Day Planner experience review completed. | `docs/day-planner-experience-review.md` records 11 findings with evidence and severity. The highest-priority themes are the buried current look, ambiguous recommended-vs-current scoring, the separated picker and look workspaces, and the one-up tablet picker. Review only: no Step 3 scope and no source changes. Approved as the basis for Step 3 the same day. |
 | 2026-11-30 | Day Planner review approved as the basis for Step 3. | The user's current look is the source of truth; the stylist is an assistant, not a competing authority. Step 3 is re-scoped around the Day Planner hierarchy and a unified outfit-building workflow. The scope proposed moving Wardrobe, Trip utilities and Polish to Steps 4–6. The 11 findings are grouped into four experience changes; no code until the scope was approved. |
 | 2026-11-30 | Step 3 scope approved with two refinements. | All eight decisions resolved. Whole-look apply must show changed slots, retained pieces, current vs suggested score and better/worse; lower-scoring suggestions remain selectable and declining changes nothing. Clear-look undo precedence: slot swap, then clear invalidates it, then any other selection change invalidates clear-look undo; restore exactly the cleared look; one undo at a time. Product direction approved; technical details remain subject to build/review gates. No source changes made. |
+| 2026-12-03 | Looks Studio shipped ahead of the planning gate. | `b587c2f` added `/looks`, the Looks nav tab (replacing Outfits) and removed the `/calendar` route without an approved scope. `docs/step-3c-looks-studio.md` is the retrofit review and plan, open for approval; no looks-page source changes until it is approved. |
+| 2026-12-03 | Persistence moved to Neon Postgres. | `8ebdc2e` and `bd587c2f` moved wardrobe storage behind `/api` with IndexedDB caching. The "local-first, no backend" non-goal is recorded as stale rather than silently rewritten; a deliberate reconciliation is a separate decision. |
+| 2026-12-03 | Looks direction approved; decision review open. | The retrofit direction (lookbook-first, previewed and remembered assignment, one workspace) is approved. Implementation is **not** authorised: D-1–D-4 are reviewed first, the other six close individually. Track 0 (two draft-loss bugs) is separated as a correctness fix because it needs no product decision; it may be authorised on its own. |
+| 2026-12-03 | D-1–D-4 approved; Track 0 implemented. | Records (D-1), preview + full-role undo (D-2), immutable history (D-3) and the day-fit note (D-4) are approved. Conditions bind Phase 2: `normalizeState` round-trip plus pruning on every trip/look/date deletion path with backward-compatible loading (D-1), and one shared "wearing now / edited since" derivation (D-3). Track 0 implemented the two draft-loss fixes plus the same-class "edit another look" path, verified in the running app; it contains no UX, storage or hierarchy changes. UX phases remain gated on D-5–D-10. |
+| 2026-12-03 | Track 0 signed off and committed. | `5c5eb4f` is the isolated patch: draft guards, draft retention through a cancelled assign, the edit-another guard and focus restoration. Conditional sign-off passed refresh, repeated-cancel, keyboard/focus and card-assignment checks. UX phases still gated; no assignment-record or storage work entered this commit. |
+| 2026-12-03 | Roadmap status lags the repo. | Step 3 Phase 1 work (`d96ca99`, look-first reorder) and its review pack are already in the tree while the status line above still says implementation has not started. Reconcile status lines at the next approval boundary. |
 
 ---
 
@@ -125,6 +134,9 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Begin Step 3 implementation in the approved phase order, starting with Phase 1 — look-first hierarchy. The approved scope is `docs/step-3-day-planner-workflow.md`; the review evidence is `docs/day-planner-experience-review.md`.
+Two tracks, in this order:
 
-No source changes were made during the documentation and approval pass. B-01, B-02 and B-03 stay unscheduled; the 515.78 kB bundle advisory is recorded for a future deliberate optimisation pass, not a reason to start one now.
+1. **Close the remaining Step 3c decisions.** Track 0 is signed off (`5c5eb4f`) and needs nothing further. D-1–D-4 are approved with conditions; D-5–D-10 remain open and gate the UX phases individually. No UX phase begins until its decisions close and the phase is approved.
+2. **Continue Step 3 implementation** in the approved phase order, resuming after the look-first reorder already in the tree (`d96ca99`). The approved scope is `docs/step-3-day-planner-workflow.md`; the review evidence is `docs/day-planner-experience-review.md`.
+
+No UX source changes were made in the Track 0 pass; the looks-page work was confined to draft-loss correctness. B-01, B-02 and B-03 stay unscheduled; the 515.78 kB bundle advisory is recorded for a future deliberate optimisation pass, not a reason to start one now.

@@ -65,6 +65,15 @@
 - **Proposal:** defer modal focus by a frame (`requestAnimationFrame`) or guard against the opening `Enter` key, and reveal `.photo-replace` on `.photo-dropzone:focus-visible` (and `:focus-within`) as well as `:hover`.
 - **Added:** 2026-12-01.
 
+### B-08 — Update assigned days after editing a saved look
+
+- **Status:** open, unscheduled. Candidate from the Step 3c decision review (D-3 option C).
+- **Context:** assignment records keep an honest "Last worn / edited since" state when a look is edited (Step 3c D-3 option A). Fixing a typo in a look therefore leaves its assigned days wearing the earlier version, with no way to propagate the correction from the lookbook.
+- **Impact:** a user who edits a look to fix one piece must open each assigned day and swap the piece by hand.
+- **Proposal:** an explicit "Update N assigned days to match" action on the saved look, with a per-day preview of changed slots, the same replace confirmation and one-level undo as assignment, and the same manual-choice protections. Never automatic.
+- **Guardrails:** never rewrite a day without an explicit preview; never touch the day's other role; decline leaves every day unchanged; lower-fit results remain allowed.
+- **Deferred because:** it adds a second lookbook-to-days write path and its own undo burden; Step 3c ships the honest record state first.
+
 ## Resolved
 
 - **Step 1 mobile sub-nav placement** — moved above the glance card at ≤1024 px while keeping the full editorial hero. The nav is reachable within the first screen; the glance card follows it. (2026-11-30)
