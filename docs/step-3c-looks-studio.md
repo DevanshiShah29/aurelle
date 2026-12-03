@@ -161,8 +161,8 @@ The assign modal becomes the Step 3 decision model, applied to looks — with on
   }
   ```
 
-  One record per look/day/role (upsert). Records are metadata only: day selections remain the single source of truth, a record never rewrites a day, and deleting a look removes its records. The saved card derives the D-3 states: record + equality → "Wearing now · Day 3 primary" (sage); record + inequality → "Last worn Day 3 · assigned 2 Dec" (muted, links to the day), with "Edited since — Day 3 still wears the earlier version." `getAssignedDayLabels` is retired.
-  A new context method `assignLook(look, dayId, role)` wraps `applyLook` + record write + returning the prior role picks for undo, so there is exactly one write path.
+  One record per (day, role) — a day's role can only wear one look — upserted on assignment. Records are metadata only: day selections remain the single source of truth, a record never rewrites a day, and deleting a look removes its records. The saved card derives the D-3 states: record + equality → "Wearing now · Day 3 primary" (sage); record + inequality → "Last worn Day 3 · assigned 2 Dec" (muted, links to the day), with "Edited since — Day 3 still wears the earlier version." `getAssignedDayLabels` is retired.
+  A new context method `assignLook(dayId, role, picks, lookId)` writes the role and its record atomically and returns the prior role picks and record for undo, so there is exactly one write path.
 - **Capture, the other direction.** Each look card on the Day Planner gains a quiet "Save to lookbook" action. It calls `createLook` from the day's current role selections, defaulting the name to "Day 3 · Almora", with the guard: if a look with identical picks exists, notify "Already in your lookbook as 'X'" and create nothing. Never auto-overwrite.
 
 **Modal shape:**
@@ -238,7 +238,7 @@ interface LookAssignment {
 // state.lookAssignments?: LookAssignment[]
 ```
 
-One record per look/day/role, upserted on re-assign. Records are metadata only: day selections remain the single source of truth, a record never rewrites a day.
+One record per (day, role) — a day's role can only wear one look — upserted on assignment. Records are metadata only: day selections remain the single source of truth, a record never rewrites a day.
 
 **Why.** Equality inference is fragile by construction: `getAssignedDayLabels` compares picks to selections including empty categories, so any edit to the look erases its history while the day keeps wearing the old outfit. Storing the relationship is the only way to answer "where has this look been?" honestly.
 
@@ -418,6 +418,77 @@ All ten decisions are closed, but **no phase is authorised**. Each phase is prop
 | 4 — Guidance & QA | Completeness/mixing chips, card status, naming, duplicate hint, copy, lazy `/looks` route, full regression pack | D-6, D-8, D-10 | Phases 1–3 | **Proposed — not authorised** |
 
 Sequencing recommendation: **1 → 2 → 3 → 4**. Phase 2 is independent of Phase 1 and may run in parallel if capacity allows; Phase 3 requires the tab-row removal from Phase 1; Phase 4's QA pack needs the final layout. D-8 is a constraint on every phase (no season/warmth filters in the studio), not a work item. Phase 2 is the only phase that touches storage, and it carries the D-1 and D-3 conditions from §7.
+
+### 9.2 Phase 2 implementation plan (pre-authorisation)
+
+**Status: proposed. Not authorised; no code written.** This confirms the exact files, write paths and test plan requested before Phase 2 begins.
+
+#### Files
+
+| File | Change |
+| --- | --- |
+| `src/types.ts` | `LookAssignment` interface; `AppState.lookAssignments?: LookAssignment[]` |
+| `src/lib/lookAssignments.ts` *(new)* | Pure helpers: `samePicks`, `buildIncomingSelections`, `summariseAssignment`, `lookAssignmentState`, `wishlistPickCount`, `dayFitNote` |
+| `src/lib/storage.ts` | `normalizeState`: validate and dedupe `lookAssignments`; no version bump |
+| `src/context/WardrobeContext.tsx` | `assignLook`, `undoLookAssignment`; pruning in `deleteLook`, `deleteTrip`, `updateTrip`; shared role-write helper |
+| `src/components/AssignLookModal.tsx` | Preview panel (current vs incoming, changed/kept/cleared, wishlist, warnings, day-fit note); calls `assignLook`; returns the prior role and record to the page |
+| `src/pages/LooksPage.tsx` | Card states from records; inline undo strip; retire `getAssignedDayLabels`; remove the local `samePicks` |
+| `src/components/OutfitBits.tsx` | `onCapture` prop and a quiet “Save to lookbook” action on `OutfitLookCard` |
+| `src/pages/DayPlannerPage.tsx` | Capture handler (`createLook`) with identical-picks dedupe |
+| `src/styles.css` | Preview panel, undo strip, record pills, capture link |
+| `server/*` | **No change** — `prepareState` spreads unknown keys; `isAppState` accepts them |
+
+#### Write paths
+
+| Path | Writes | Atomic |
+| --- | --- | --- |
+| `assignLook(dayId, role, picks, lookId)` | selections (full-role replace) + records: remove any record for (dayId, role), insert the new one; returns `{ previousPicks, previousRecord }` | one `applyState` |
+| `undoLookAssignment(dayId, role, previousPicks, previousRecord)` | restores the prior role selections; restores the prior record (or removes the new one) | one `applyState` |
+| `deleteLook` | removes records with `lookId` | one `applyState` |
+| `deleteTrip` | removes records whose `dayId` belongs to the trip | one `applyState` |
+| `updateTrip` | removes records for day IDs dropped by a shorter range; other trips untouched | one `applyState` |
+| `createLook` (capture) | looks only; no records | existing |
+| `updateLook`, `setSelection`, `clearSelection`, `applyLook` | unchanged | — |
+
+**Clarification to confirm:** at most **one record per (day, role)** — a day's role can only wear one look. Assigning a second look replaces the first look's record on that day; undo restores it. This refines §6's wording without changing intent.
+
+**Storage round-trip.** `normalizeState` rebuilds the state key by key, so `lookAssignments` must be added there or it is dropped on every load. Validation mirrors `looks`; dedupe per (day, role), keep newest; absent → `[]`; no version bump. Read paths ignore records whose look or day no longer resolves. The server preserves the field (`prepareState` only rewrites wardrobe images; `isAppState` checks wardrobe/trips/selections only).
+
+#### Derivation contract (D-3)
+
+`lookAssignmentState(record, lookPicks, daySelections, role)` returns `'wearing' | 'edited'`:
+
+- no record → no label;
+- `samePicks(lookPicks, roleSelections(daySelections, role))` → “Wearing now · Day N role”;
+- otherwise → “Last worn Day N · assigned {date}” plus “Edited since — Day N still wears the earlier version.”
+
+One helper serves the card and the modal's “Current look” chip; the modal's `picksMatchDay` is replaced, not duplicated.
+
+#### Capture contract
+
+`OutfitLookCard` gains `onCapture?`, shown only when the role has pieces. The handler builds picks from the day's role selections; if an existing look has identical picks (`samePicks`), notify “Already in your lookbook as ‘X’.” and create nothing; otherwise `createLook({ name: 'Day N · Title', notes: '', picks })`. It never writes day selections.
+
+#### Test plan
+
+All persistence tests run against an in-memory fixture server that serves the built app with a cloned state — writes stay in memory, Neon is untouched. Build/typecheck first, then:
+
+1. **Legacy load:** fixture without `lookAssignments` → app loads, field defaults `[]`, console clean.
+2. **Assign to empty role:** preview shows added pieces only; confirm reads “Assign to Day N”; record written; card shows “Wearing now”.
+3. **Replace:** summary shows replaced/kept/cleared; confirm reads “Replace …”; undo restores the exact prior selections and prior record.
+4. **Edit after assign:** card shows “Last worn … edited since”; editing back restores “Wearing now”.
+5. **Re-assign another look** to the same day/role: prior record replaced, first card loses its pill; undo restores it.
+6. **Pruning:** delete look / delete temp trip / shrink temp range → only the affected records removed.
+7. **Persistence:** reload the fixture → records survive; a second tab sees them.
+8. **Capture:** creates a look; a repeat is blocked as a duplicate; day selections unchanged.
+9. **Undo invalidation:** a later day/role change hides undo; a second assign replaces it.
+10. **Fit note:** warm and cold days read in words; no numeric delta; an incomplete look shows “Missing shoes”.
+11. **A11y/focus:** preview text, undo label, focus after modal close and undo; the modal trap is unchanged.
+12. **Data safety:** live Neon revision and md5s unchanged after the whole run.
+13. **Regression:** Track 0 guards, Phase 1 order and navigator, and the Day Planner's clear/swap/undo.
+
+#### Out of scope
+
+Phase 3 (sticky picker, mobile draft strip, announcements, arrow keys), Phase 4 (completeness chips, naming, duplicate hint, lazy route), any new scoring engine, and any server change.
 
 ---
 
