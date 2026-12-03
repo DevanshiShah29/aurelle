@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { CalendarDays, Check, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useWardrobe } from '../context/WardrobeContext'
@@ -46,6 +46,15 @@ export function AssignLookModal({
   const [selectedTripId, setSelectedTripId] = useState<string>('')
   const [role, setRole] = useState<SelectionRole>('primary')
   const [selectedDayId, setSelectedDayId] = useState<string>('')
+  const dayRefs = useRef(new Map<string, HTMLButtonElement>())
+  const pendingDayFocus = useRef<string | null>(null)
+
+  useEffect(() => {
+    const dayId = pendingDayFocus.current
+    if (!dayId) return
+    pendingDayFocus.current = null
+    dayRefs.current.get(dayId)?.focus()
+  }, [selectedDayId])
 
   const selectedTrip = useMemo(
     () =>
@@ -109,6 +118,23 @@ export function AssignLookModal({
     notify(`Assigned “${lookName}” as ${roleLabel} for Day ${selectedDay.dayNumber} · ${selectedDay.title}.`)
     onAssigned?.(selectedDay.id, role, result)
     onClose()
+  }
+
+  const handleDayKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (!selectedTrip) return
+    const days = selectedTrip.days
+    if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+
+    let nextIndex = index
+    if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = days.length - 1
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = (index + 1) % days.length
+    else nextIndex = (index - 1 + days.length) % days.length
+
+    const nextDay = days[nextIndex]
+    pendingDayFocus.current = nextDay.id
+    setSelectedDayId(nextDay.id)
   }
 
   const confirmLabel = !selectedDay
@@ -208,7 +234,7 @@ export function AssignLookModal({
           </div>
 
           {selectedDay && (
-            <div className="assign-preview" aria-label="Assignment preview">
+            <div className="assign-preview" id="assign-preview" aria-label="Assignment preview">
               <div className="assign-preview-side">
                 <span className="assign-preview-label">Current</span>
                 <MiniLookPhotos
@@ -240,8 +266,14 @@ export function AssignLookModal({
             </div>
           )}
 
-          <div className="assign-day-list" role="radiogroup" aria-label="Choose a trip day">
-            {selectedTrip.days.map((day) => {
+          <div
+            className="assign-day-list"
+            role="radiogroup"
+            aria-label="Choose a trip day"
+            aria-controls="assign-preview"
+            aria-orientation="vertical"
+          >
+            {selectedTrip.days.map((day, index) => {
               const daySel = state.selections[day.id]
               const existingCount = SELECTION_CATEGORY_ORDER.filter((cat) =>
                 Boolean(daySel?.[cat]?.[role]),
@@ -256,8 +288,14 @@ export function AssignLookModal({
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
+                  ref={(node) => {
+                    if (node) dayRefs.current.set(day.id, node)
+                    else dayRefs.current.delete(day.id)
+                  }}
                   className={cn('assign-day-row', isSelected && 'is-selected')}
                   onClick={() => setSelectedDayId(day.id)}
+                  onKeyDown={(event) => handleDayKeyDown(event, index)}
                 >
                   <div className="assign-day-main">
                     <div className="assign-day-head">

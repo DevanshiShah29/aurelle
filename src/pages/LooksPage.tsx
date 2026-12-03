@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
   CalendarPlus,
   Check,
@@ -56,6 +56,112 @@ const CATEGORY_SHORT_LABEL: Record<SelectionCategory, string> = {
   accessories: 'Accessories',
 }
 
+function LookSlotNavigator({
+  variant,
+  picks,
+  itemById,
+  activeCategory,
+  onSelect,
+}: {
+  variant: 'canvas' | 'draft'
+  picks: Partial<Record<SelectionCategory, string>>
+  itemById: Map<string, WardrobeItem>
+  activeCategory: SelectionCategory
+  onSelect: (category: SelectionCategory) => void
+}) {
+  const refs = useRef(new Map<SelectionCategory, HTMLButtonElement>())
+  const stripRef = useRef<HTMLDivElement>(null)
+  const pendingFocus = useRef<SelectionCategory | null>(null)
+  const isDraft = variant === 'draft'
+  const total = SELECTION_CATEGORY_ORDER.length
+
+  useEffect(() => {
+    const category = pendingFocus.current
+    if (!category) return
+    pendingFocus.current = null
+    refs.current.get(category)?.focus()
+  }, [activeCategory])
+
+  useEffect(() => {
+    if (!isDraft) return
+    const strip = stripRef.current
+    const button = refs.current.get(activeCategory)
+    if (!strip || !button) return
+    const stripRect = strip.getBoundingClientRect()
+    const buttonRect = button.getBoundingClientRect()
+    if (buttonRect.left < stripRect.left || buttonRect.right > stripRect.right) {
+      strip.scrollTo({
+        left: strip.scrollLeft + (buttonRect.left - stripRect.left) - 8,
+        behavior: 'smooth',
+      })
+    }
+  }, [activeCategory, isDraft])
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const { key } = event
+    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(key)) return
+    event.preventDefault()
+
+    let nextIndex = index
+    if (key === 'Home') nextIndex = 0
+    else if (key === 'End') nextIndex = total - 1
+    else if (key === 'ArrowRight' || key === 'ArrowDown') nextIndex = (index + 1) % total
+    else nextIndex = (index - 1 + total) % total
+
+    const nextCategory = SELECTION_CATEGORY_ORDER[nextIndex]
+    pendingFocus.current = nextCategory
+    onSelect(nextCategory)
+  }
+
+  return (
+    <div
+      ref={stripRef}
+      className={isDraft ? 'looks-draft-strip' : 'looks-slot-strip'}
+      role="group"
+      aria-label={isDraft ? 'Draft categories' : 'Look categories'}
+    >
+      {SELECTION_CATEGORY_ORDER.map((category, index) => {
+        const itemId = picks[category]
+        const item = itemId ? itemById.get(itemId) : undefined
+        const active = activeCategory === category
+        return (
+          <button
+            key={category}
+            ref={(node) => {
+              if (node) refs.current.set(category, node)
+              else refs.current.delete(category)
+            }}
+            type="button"
+            tabIndex={active ? 0 : -1}
+            aria-current={active ? 'true' : undefined}
+            aria-controls="looks-picker-panel"
+            aria-label={`${CATEGORY_SHORT_LABEL[category]}${item ? `, ${item.name}` : ', empty'}`}
+            className={cn(
+              isDraft ? 'looks-draft-pill' : 'looks-slot-pill',
+              Boolean(item) && 'is-filled',
+              active && 'is-active',
+            )}
+            onClick={() => onSelect(category)}
+            onKeyDown={(event) => handleKeyDown(event, index)}
+          >
+            {isDraft && (
+              <span className="looks-draft-thumb" aria-hidden="true">
+                {item ? (
+                  <Photo src={item.image} alt="" fallback={<Shirt size={12} />} />
+                ) : (
+                  <span className="looks-draft-dot" />
+                )}
+              </span>
+            )}
+            <span>{CATEGORY_SHORT_LABEL[category]}</span>
+            {item && <Check size={12} aria-hidden="true" />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 type DraftGuard =
   | { kind: 'new' }
   | { kind: 'cancel' }
@@ -96,6 +202,7 @@ export function LooksPage() {
   const [deleteTarget, setDeleteTarget] = useState<SavedLook | null>(null)
   const [draftGuard, setDraftGuard] = useState<DraftGuard | null>(null)
   const [savedNote, setSavedNote] = useState<string | null>(null)
+  const [announcement, setAnnouncement] = useState('')
   const [assignFromStudio, setAssignFromStudio] = useState(false)
   const [assignmentUndo, setAssignmentUndo] = useState<AssignmentUndo | null>(null)
   const assignedInModalRef = useRef(false)
@@ -156,6 +263,7 @@ export function LooksPage() {
     setNotes('')
     setPicks({})
     setSavedNote(null)
+    setAnnouncement('')
   }
 
   const beginNewLook = () => {
@@ -210,6 +318,18 @@ export function LooksPage() {
 
   const togglePiece = (category: SelectionCategory, item: WardrobeItem) => {
     setSavedNote(null)
+    const label = CATEGORY_SHORT_LABEL[category]
+    const currentId = picks[category]
+    const currentItem = currentId ? itemById.get(currentId) : undefined
+
+    if (currentId === item.id) {
+      setAnnouncement(`Removed ${item.name} from ${label}.`)
+    } else if (currentItem) {
+      setAnnouncement(`Replaced ${currentItem.name} with ${item.name} in ${label}.`)
+    } else {
+      setAnnouncement(`Added ${item.name} to ${label}.`)
+    }
+
     setPicks((current) => {
       const next = { ...current }
       if (next[category] === item.id) {
@@ -370,6 +490,9 @@ export function LooksPage() {
 
   const studioSection = (
       <section ref={studioRef} className="looks-studio" aria-label="Look builder">
+        <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+          {announcement}
+        </p>
         <div className="looks-canvas-card">
           <div className="looks-canvas-head">
             <div>
@@ -446,29 +569,13 @@ export function LooksPage() {
             </p>
           )}
 
-          <div className="looks-slot-strip" role="group" aria-label="Look categories">
-            {SELECTION_CATEGORY_ORDER.map((category) => {
-              const itemId = picks[category]
-              const item = itemId ? itemById.get(itemId) : undefined
-              return (
-                <button
-                  key={category}
-                  type="button"
-                  aria-current={activeCategory === category ? 'true' : undefined}
-                  aria-label={`${CATEGORY_SHORT_LABEL[category]}${item ? `, ${item.name}` : ', empty'}`}
-                  className={cn(
-                    'looks-slot-pill',
-                    Boolean(item) && 'is-filled',
-                    activeCategory === category && 'is-active',
-                  )}
-                  onClick={() => setActiveCategory(category)}
-                >
-                  <span>{CATEGORY_SHORT_LABEL[category]}</span>
-                  {item && <Check size={12} />}
-                </button>
-              )
-            })}
-          </div>
+          <LookSlotNavigator
+            variant="canvas"
+            picks={picks}
+            itemById={itemById}
+            activeCategory={activeCategory}
+            onSelect={setActiveCategory}
+          />
 
           <div className="looks-canvas-actions">
             <button
@@ -496,7 +603,10 @@ export function LooksPage() {
               <button
                 type="button"
                 className="button button-ghost"
-                onClick={() => setPicks({})}
+                onClick={() => {
+                  setAnnouncement('Cleared the draft look.')
+                  setPicks({})
+                }}
               >
                 <RotateCcw size={15} />
                 Clear
@@ -506,6 +616,13 @@ export function LooksPage() {
         </div>
 
         <div className="looks-picker-card">
+          <LookSlotNavigator
+            variant="draft"
+            picks={picks}
+            itemById={itemById}
+            activeCategory={activeCategory}
+            onSelect={setActiveCategory}
+          />
           <div className="looks-picker-head">
             <h3 id="looks-picker-heading">
               {CATEGORY_SHORT_LABEL[activeCategory]}
@@ -552,48 +669,50 @@ export function LooksPage() {
             </div>
           </div>
 
-          {categoryItems.length === 0 ? (
-            <div className="looks-picker-empty">
-              <Shirt size={24} />
-              <p>No {activeCategoryLabel} match your current filter.</p>
-            </div>
-          ) : (
-            <div className="looks-picker-grid" role="group" aria-labelledby="looks-picker-heading">
-              {categoryItems.map((item) => {
-                const isPicked = picks[activeCategory] === item.id
-                const meta = CATEGORY_META[item.category]
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={cn('looks-pick-item', isPicked && 'is-selected')}
-                    onClick={() => togglePiece(activeCategory, item)}
-                    aria-pressed={isPicked}
-                  >
-                    <div className="looks-pick-thumb" style={{ background: meta.softColor }}>
-                      <Photo
-                        src={item.image}
-                        alt={item.name}
-                        fallback={<Shirt size={20} />}
-                      />
-                      {isPicked && (
-                        <span className="looks-pick-check" aria-hidden="true">
-                          <Check size={13} />
-                        </span>
-                      )}
-                      {isWishlist(item) && (
-                        <OwnershipBadge compact className="looks-pick-wishlist" />
-                      )}
-                    </div>
-                    <div className="looks-pick-meta">
-                      <strong>{item.name}</strong>
-                      <span>{item.color} · {item.style}</span>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          )}
+          <div id="looks-picker-panel" className="looks-picker-results">
+            {categoryItems.length === 0 ? (
+              <div className="looks-picker-empty">
+                <Shirt size={24} />
+                <p>No {activeCategoryLabel} match your current filter.</p>
+              </div>
+            ) : (
+              <div className="looks-picker-grid" role="group" aria-labelledby="looks-picker-heading">
+                {categoryItems.map((item) => {
+                  const isPicked = picks[activeCategory] === item.id
+                  const meta = CATEGORY_META[item.category]
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={cn('looks-pick-item', isPicked && 'is-selected')}
+                      onClick={() => togglePiece(activeCategory, item)}
+                      aria-pressed={isPicked}
+                    >
+                      <div className="looks-pick-thumb" style={{ background: meta.softColor }}>
+                        <Photo
+                          src={item.image}
+                          alt={item.name}
+                          fallback={<Shirt size={20} />}
+                        />
+                        {isPicked && (
+                          <span className="looks-pick-check" aria-hidden="true">
+                            <Check size={13} />
+                          </span>
+                        )}
+                        {isWishlist(item) && (
+                          <OwnershipBadge compact className="looks-pick-wishlist" />
+                        )}
+                      </div>
+                      <div className="looks-pick-meta">
+                        <strong>{item.name}</strong>
+                        <span>{item.color} · {item.style}</span>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </section>
   )
