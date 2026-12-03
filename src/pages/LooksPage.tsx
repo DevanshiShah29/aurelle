@@ -12,10 +12,10 @@ import {
   Shirt,
   Sparkles,
   Trash2,
-  X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AssignLookModal } from '../components/AssignLookModal'
+import { LookMannequin } from '../components/LookMannequin'
 import { ConfirmDialog, EmptyState, FilterChip, OwnershipBadge, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
 import {
@@ -423,42 +423,12 @@ export function LooksPage() {
           </div>
 
           {selectedPieces.length > 0 ? (
-            <div className={cn('outfit-collage', `collage-${Math.min(selectedPieces.length, 8)}`)}>
-              {selectedPieces.map(({ category, item }, index) => {
-                const meta = CATEGORY_META[item.category]
-                return (
-                  <figure
-                    key={`${category}-${item.id}`}
-                    className={cn('collage-piece', index === 0 && 'collage-feature')}
-                    style={{ background: meta.softColor }}
-                  >
-                    <Photo
-                      src={item.image}
-                      alt={item.name}
-                      className="collage-image"
-                      fallback={<Shirt size={26} />}
-                    />
-                    <button
-                      type="button"
-                      className="looks-piece-remove"
-                      onClick={() => togglePiece(category, item)}
-                      aria-label={`Remove ${item.name}`}
-                      title={`Remove ${item.name}`}
-                    >
-                      <X size={13} />
-                    </button>
-                    {isWishlist(item) && (
-                      <OwnershipBadge compact className="collage-ownership-badge" />
-                    )}
-                    <figcaption>
-                      <span style={{ color: meta.softColor }}>{item.id}</span>
-                      <strong>{item.name}</strong>
-                      <small>{item.category}</small>
-                    </figcaption>
-                  </figure>
-                )
-              })}
-            </div>
+            <LookMannequin
+              pieces={selectedPieces}
+              size="studio"
+              onRemove={togglePiece}
+              label="Draft look on the figure"
+            />
           ) : (
             <div className="looks-empty-canvas">
               <span className="look-empty-icon">
@@ -751,32 +721,11 @@ export function LooksPage() {
                   )}
 
                   {pieces.length > 0 ? (
-                    <div className={cn('outfit-collage saved-look-collage', `collage-${Math.min(pieces.length, 8)}`)}>
-                      {pieces.map(({ category, item }, index) => {
-                        const meta = CATEGORY_META[item.category]
-                        return (
-                          <figure
-                            key={`${category}-${item.id}`}
-                            className={cn('collage-piece', index === 0 && 'collage-feature')}
-                            style={{ background: meta.softColor }}
-                          >
-                            <Photo
-                              src={item.image}
-                              alt={item.name}
-                              className="collage-image"
-                              fallback={<Shirt size={22} />}
-                            />
-                            {isWishlist(item) && (
-                              <OwnershipBadge compact className="collage-ownership-badge" />
-                            )}
-                            <figcaption>
-                              <span style={{ color: meta.softColor }}>{item.id}</span>
-                              <strong>{item.name}</strong>
-                            </figcaption>
-                          </figure>
-                        )
-                      })}
-                    </div>
+                    <LookMannequin
+                      pieces={pieces}
+                      size="saved"
+                      label={`${look.name} on the figure`}
+                    />
                   ) : (
                     <div className="saved-look-empty">
                       <Shirt size={18} />

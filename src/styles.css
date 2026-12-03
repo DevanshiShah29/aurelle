@@ -2351,13 +2351,6 @@ input[type='range'] {
   z-index: 3;
 }
 
-.collage-ownership-badge {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  z-index: 2;
-}
-
 .mini-look-wishlist {
   position: absolute;
   top: 3px;
@@ -4523,65 +4516,587 @@ input[type='range'] {
   font-size: 10px;
 }
 
-.outfit-collage {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px;
-}
+/* Look mannequin ---------------------------------------------------------
+   One styled figure instead of a grid of separate product shots. Garment
+   photos keep their own cut-outs and are placed on the body zone they cover,
+   then layered in dressing order. */
 
-.collage-piece {
-  position: relative;
-  aspect-ratio: 4 / 5;
+.look-mannequin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
   margin: 0;
+}
+
+.mannequin-stage {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 340 / 520;
   overflow: hidden;
-  border-radius: 13px;
+  border: 1px solid rgba(107, 93, 82, 0.14);
+  border-radius: 26px;
+  background:
+    radial-gradient(circle at 50% 16%, #fcf8f3 0%, #f5ede4 55%, #eee3d7 100%);
 }
 
-.collage-1 .collage-piece {
-  grid-column: 1 / -1;
-  aspect-ratio: 1.4;
+.mannequin-floor-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 5%;
+  z-index: 0;
+  width: 52%;
+  height: 7%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(74, 58, 46, 0.16), transparent 72%);
 }
 
-.collage-3 .collage-feature {
-  grid-column: 1 / -1;
-  aspect-ratio: 1.8;
+.mannequin-figure {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.4;
+  filter: blur(4px);
+  transform: translateY(3.5%) scaleX(0.9);
+  transform-origin: 50% 50%;
 }
 
-.collage-image {
+.mannequin-piece {
+  position: absolute;
+  display: block;
+  filter: drop-shadow(0 7px 9px rgba(60, 45, 34, 0.12));
+}
+
+.mannequin-garment {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+  pointer-events: none;
 }
 
-.collage-piece figcaption {
+.mannequin-fallback {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.slot-outer {
+  top: 12.5%;
+  left: 12%;
+  z-index: 5;
+  width: 76%;
+  height: 38%;
+}
+
+.slot-outer.is-cropped {
+  left: 14%;
+  width: 72%;
+  height: 30%;
+}
+
+.slot-outer.is-hip {
+  height: 40%;
+}
+
+.slot-outer.is-long {
+  top: 11%;
+  left: 11%;
+  width: 78%;
+  height: 64%;
+}
+
+.slot-dress {
+  top: 12%;
+  left: 15%;
+  z-index: 2;
+  width: 70%;
+  height: 76%;
+}
+
+.slot-dress.is-mini {
+  left: 19%;
+  width: 62%;
+  height: 49%;
+}
+
+.slot-dress.is-knee {
+  left: 18%;
+  width: 64%;
+  height: 60%;
+}
+
+.slot-dress.is-midi {
+  left: 17%;
+  width: 66%;
+  height: 70%;
+}
+
+.slot-dress.is-maxi {
+  left: 15%;
+  width: 70%;
+  height: 76%;
+}
+
+.slot-dress.is-unknown {
+  left: 17%;
+  width: 66%;
+  height: 70%;
+}
+
+.slot-bottom {
+  top: 33.5%;
+  left: 22%;
+  z-index: 2;
+  width: 56%;
+  height: 53.5%;
+}
+
+.slot-bottom.is-shorts {
+  left: 24%;
+  width: 50%;
+  height: 28%;
+}
+
+.slot-bottom.is-cropped {
+  left: 23%;
+  width: 54%;
+  height: 42%;
+}
+
+.slot-bottom.is-ankle {
+  height: 54%;
+}
+
+.slot-bottom.is-full {
+  height: 55%;
+}
+
+.slot-bottom.is-unknown {
+  height: 55%;
+}
+
+.slot-skirt {
+  top: 31.5%;
+  left: 23%;
+  z-index: 2;
+  width: 54%;
+  height: 34%;
+}
+
+.slot-skirt.is-mini {
+  left: 24%;
+  width: 52%;
+  height: 30%;
+}
+
+.slot-skirt.is-knee {
+  left: 23%;
+  width: 54%;
+  height: 41%;
+}
+
+.slot-skirt.is-midi {
+  left: 22%;
+  width: 56%;
+  height: 51%;
+}
+
+.slot-skirt.is-maxi {
+  left: 21%;
+  width: 58%;
+  height: 57%;
+}
+
+.slot-skirt.is-unknown {
+  height: 34%;
+}
+
+.slot-shoes {
+  top: 83%;
+  left: 29%;
+  z-index: 1;
+  width: 42%;
+  height: 10%;
+}
+
+.slot-shoes.is-ankle {
+  top: 79%;
+  left: 33%;
+  width: 34%;
+  height: 14%;
+}
+
+.slot-shoes.is-mid-calf {
+  top: 76%;
+  left: 35%;
+  width: 30%;
+  height: 17%;
+}
+
+.slot-shoes.is-knee {
+  top: 72%;
+  left: 37%;
+  width: 26%;
+  height: 22%;
+}
+
+.slot-shoes.is-thigh {
+  top: 59%;
+  left: 38%;
+  width: 24%;
+  height: 35%;
+}
+
+.slot-shoes.is-unknown {
+  height: 10%;
+}
+
+/* Boots need their transparent margins trimmed so the shaft reaches the
+   knee/thigh. This crops padding only; it never stretches the boot. */
+.slot-shoes.is-ankle .mannequin-garment,
+.slot-shoes.is-mid-calf .mannequin-garment,
+.slot-shoes.is-knee .mannequin-garment,
+.slot-shoes.is-thigh .mannequin-garment {
+  object-fit: cover;
+  object-position: center;
+}
+
+.slot-top {
+  top: 12.5%;
+  left: 19%;
+  z-index: 3;
+  width: 62%;
+  height: 32%;
+}
+
+.slot-top.is-crop {
+  height: 19%;
+}
+
+.slot-top.is-regular {
+  height: 32%;
+}
+
+.slot-top.is-tunic {
+  height: 45%;
+}
+
+.slot-top.is-oversized {
+  left: 16%;
+  width: 68%;
+  height: 32%;
+}
+
+.slot-knit {
+  top: 11.5%;
+  left: 17%;
+  z-index: 4;
+  width: 66%;
+  height: 35%;
+}
+
+.slot-knit.is-crop {
+  height: 22%;
+}
+
+.slot-knit.is-regular {
+  height: 35%;
+}
+
+.slot-knit.is-cardigan {
+  left: 16%;
+  width: 68%;
+  height: 40%;
+}
+
+.slot-knit.is-vest {
+  left: 20%;
+  width: 60%;
+  height: 30%;
+}
+
+.mannequin-stage.has-outer .slot-top {
+  left: 23%;
+  width: 54%;
+}
+
+.mannequin-stage.has-outer .slot-knit {
+  left: 21%;
+  width: 58%;
+}
+
+.slot-accessory {
+  z-index: 6;
+}
+
+.accessory-neck {
+  top: 14%;
+  left: 38%;
+  width: 24%;
+  height: 16%;
+}
+
+.accessory-neck.is-short {
+  height: 16%;
+}
+
+.accessory-neck.is-long {
+  top: 13%;
+  height: 21%;
+}
+
+.accessory-bag {
+  top: 37%;
+  left: 68%;
+  width: 28%;
+  height: 26%;
+}
+
+.accessory-stole {
+  top: 12.5%;
+  left: 16%;
+  width: 68%;
+  height: 36%;
+}
+
+.mannequin-detail-rail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 320px;
+  margin-top: -1px;
+}
+
+.detail-rail-label {
+  margin-right: 1px;
+  color: var(--muted-light);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.detail-rail-item {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border: 1px solid rgba(107, 93, 82, 0.16);
+  border-radius: 9px;
+  background: var(--cream-50);
+}
+
+.detail-rail-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 4px;
+}
+
+.mannequin-wishlist {
   position: absolute;
-  inset: auto 0 0;
+  right: 1px;
+  bottom: 1px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: rgba(45, 36, 31, 0.68);
+  color: var(--on-ink);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.mannequin-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 2px;
+  max-width: 320px;
+  color: var(--muted-light);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+}
+
+.mannequin-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.mannequin-legend-item + .mannequin-legend-item::before {
+  content: '·';
+  margin-right: 2px;
+  color: var(--line-strong);
+}
+
+button.mannequin-legend-item {
+  cursor: pointer;
+}
+
+button.mannequin-legend-item:hover {
+  background: var(--cream-50);
+  color: var(--ink-soft);
+}
+
+button.mannequin-legend-item:hover svg {
+  color: var(--rose-deep);
+}
+
+.mannequin-legend-item svg {
+  color: var(--muted-light);
+}
+
+.mannequin-legend-heart {
+  margin-left: 1px;
+  color: var(--rose);
+  font-style: normal;
+}
+
+.look-mannequin.is-studio .mannequin-stage,
+.look-mannequin.is-studio .mannequin-detail-rail,
+.look-mannequin.is-studio .mannequin-legend {
+  max-width: 320px;
+}
+
+.look-mannequin.is-saved .mannequin-stage,
+.look-mannequin.is-saved .mannequin-detail-rail,
+.look-mannequin.is-saved .mannequin-legend {
+  max-width: 270px;
+}
+
+/* Flat-lay fallback ------------------------------------------------------ */
+
+.look-flatlay {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 24px 9px 8px;
-  background: linear-gradient(to top, rgba(41, 31, 26, 0.72), transparent);
-  color: var(--on-ink);
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  margin: 0;
 }
 
-.collage-piece figcaption span {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.collage-piece figcaption strong {
+.flatlay-board {
+  position: relative;
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 4 / 5;
   overflow: hidden;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border: 1px solid rgba(107, 93, 82, 0.14);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 30% 20%, #fdf9f4 0%, #f4ece3 60%, #eee3d7 100%);
 }
 
-.collage-piece figcaption small {
-  color: rgba(255, 249, 242, 0.7);
-  font-size: 10px;
+.flatlay-tag {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  z-index: 3;
+  color: var(--muted-light);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.flatlay-piece {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow: 0 8px 16px rgba(60, 45, 34, 0.09);
+}
+
+.flatlay-piece .flatlay-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 8%;
+}
+
+.flatlay-piece.is-feature {
+  top: 8%;
+  left: 16%;
+  width: 68%;
+  height: 60%;
+  transform: rotate(-1.5deg);
+}
+
+.flatlay-piece:only-child {
+  top: 7%;
+  left: 12%;
+  width: 76%;
+  height: 78%;
+  transform: rotate(-1.5deg);
+}
+
+.flatlay-piece:not(.is-feature):nth-child(2) {
+  right: 5%;
+  bottom: 7%;
+  width: 44%;
+  height: 34%;
+  transform: rotate(3deg);
+}
+
+.flatlay-piece:not(.is-feature):nth-child(3) {
+  left: 5%;
+  bottom: 8%;
+  width: 40%;
+  height: 30%;
+  transform: rotate(-4deg);
+}
+
+.flatlay-piece:not(.is-feature):nth-child(n + 4) {
+  right: 6%;
+  top: 7%;
+  width: 30%;
+  height: 24%;
+  transform: rotate(5deg);
+}
+
+.flatlay-piece .mannequin-wishlist {
+  right: 6px;
+  bottom: 6px;
+}
+
+.look-flatlay.is-studio .flatlay-board,
+.look-flatlay.is-studio .mannequin-legend {
+  max-width: 310px;
+}
+
+.look-flatlay.is-saved .flatlay-board,
+.look-flatlay.is-saved .mannequin-legend {
+  max-width: 230px;
 }
 
 .look-summary-row {
@@ -9128,43 +9643,6 @@ input[type='range'] {
   max-width: 34ch;
 }
 
-.looks-piece-remove {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 3;
-  width: var(--touch-target);
-  height: var(--touch-target);
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--on-ink);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.looks-piece-remove::before {
-  content: '';
-  position: absolute;
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  background: rgba(33, 26, 22, 0.72);
-  transition: background 0.16s ease;
-}
-
-.looks-piece-remove svg {
-  position: relative;
-  z-index: 1;
-}
-
-.looks-piece-remove:hover::before {
-  background: var(--ink-900);
-}
-
 .looks-slot-strip {
   display: flex;
   flex-wrap: wrap;
@@ -9478,10 +9956,6 @@ input[type='range'] {
   line-height: 1.4;
 }
 
-.saved-look-collage {
-  margin: 0;
-}
-
 .saved-look-empty {
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius-md);
@@ -9715,6 +10189,11 @@ input[type='range'] {
   .looks-slot-pill {
     min-height: var(--touch-target);
     padding-inline: 14px;
+  }
+
+  .mannequin-legend-item {
+    min-height: var(--touch-target);
+    padding-inline: 8px;
   }
 
   .modal-footer-split {

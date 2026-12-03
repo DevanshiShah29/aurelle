@@ -11,7 +11,7 @@ import {
   Shirt,
   Sun,
 } from 'lucide-react'
-import { CATEGORY_META, SELECTION_CATEGORY_ORDER } from '../data/categories'
+import { SELECTION_CATEGORY_ORDER } from '../data/categories'
 import { buildLook } from '../lib/outfit'
 import { isWishlist } from '../lib/ownership'
 import { recommendSlotAlternative, SLOT_LABELS } from '../lib/stylist'
@@ -26,7 +26,8 @@ import type {
   TripDay,
   WardrobeItem,
 } from '../types'
-import { OwnershipBadge, Photo, StatusDot } from './ui'
+import { LookMannequin } from './LookMannequin'
+import { Photo, StatusDot } from './ui'
 
 export function WeatherIcon({
   condition,
@@ -233,34 +234,11 @@ export function OutfitLookCard({
       </div>
 
       {look.pieces.length > 0 ? (
-        <div className={cn('outfit-collage', `collage-${Math.min(look.pieces.length, 8)}`)}>
-          {look.pieces.map((piece, index) => {
-            const meta = CATEGORY_META[piece.item.category]
-            return (
-              <figure
-                key={`${piece.category}-${piece.item.id}`}
-                className={cn('collage-piece', index === 0 && 'collage-feature')}
-                style={{ background: meta.softColor }}
-              >
-                <Photo
-                  src={piece.item.image}
-                  alt={piece.item.name}
-                  className="collage-image"
-                  fallback={<Shirt size={26} />}
-                />
-                {isWishlist(piece.item) && (
-                  <OwnershipBadge compact className="collage-ownership-badge" />
-                )}
-                <figcaption>
-                  {/* Sits on the dark caption overlay, so keep the pale category tint. */}
-                  <span style={{ color: meta.softColor }}>{piece.item.id}</span>
-                  <strong>{piece.item.name}</strong>
-                  <small>{piece.item.category}</small>
-                </figcaption>
-              </figure>
-            )
-          })}
-        </div>
+        <LookMannequin
+          pieces={look.pieces}
+          size="card"
+          label={`${roleLabel} on the figure`}
+        />
       ) : (
         <button type="button" className="look-empty-board" onClick={onJumpToSelections}>
           <span className="look-empty-icon">
