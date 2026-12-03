@@ -1,7 +1,7 @@
 # Step 3c — Looks Studio: Create & Assign Looks UX
 
-> Status: **D-1–D-10 APPROVED 2026-12-03. TRACK 0 SIGNED OFF (`5c5eb4f`). PHASE 1 SIGNED OFF (`2425768`). PHASE 2 IMPLEMENTED (`7ffb634`) — AWAITING SIGN-OFF. PHASES 3–4 NOT AUTHORISED.** This is a retrofit plan: the Looks Studio shipped at `b587c2f` without an approved scope, so this document supplies the missing review and scope before any further looks-page work.
-> Approvals: D-1–D-4 with Phase 2 conditions; D-5–D-10 as recommended, each with the nuance recorded in §7. Decision approval is **not** implementation authority: each of the four phases needs its own explicit authorisation (§9.1). Phase 1 is signed off; Phase 2 is implemented and awaiting sign-off; Phases 3–4 remain unauthorised.
+> Status: **D-1–D-10 APPROVED 2026-12-03. TRACK 0 SIGNED OFF (`5c5eb4f`). PHASE 1 SIGNED OFF (`2425768`). PHASE 2 SIGNED OFF (`7ffb634`, `2ae8037`). PHASES 3–4 NOT AUTHORISED.** This is a retrofit plan: the Looks Studio shipped at `b587c2f` without an approved scope, so this document supplies the missing review and scope before any further looks-page work.
+> Approvals: D-1–D-4 with Phase 2 conditions; D-5–D-10 as recommended, each with the nuance recorded in §7. Decision approval is **not** implementation authority: each of the four phases needs its own explicit authorisation (§9.1). Phases 1 and 2 are signed off; Phases 3–4 remain unauthorised.
 > Track 0 shipped as `5c5eb4f`: the two draft-loss paths plus the same-class "edit another look" path. Conditional sign-off passed all four follow-up checks — refresh, repeated modal cancels, keyboard/focus, and unchanged card assignment. Evidence in §9.
 > Parent roadmap: `docs/ux-roadmap.md` · Frozen audit: `docs/app-ux-audit.md` (predates this page)
 > Baseline: Looks Studio at `b587c2f`, on top of the Neon persistence migration (`bd587c2f`, `8ebdc2e`) and the Step 3 Phase 1 reorder (`d96ca99`).
@@ -395,7 +395,7 @@ Reorder sections, remove the tab row, wire the picker heading, extend the ≤640
 | Empty-lookbook branch | Studio-first at all four widths, empty state present, no tab row — exercised on a local fixture serving the built app against a cloned state with `looks: []`; fixture writes were acknowledged but not persisted |
 | Data integrity | Live revision stayed 171; `looks` and `selections` md5 unchanged; all 9 looks preserved in order (the lookbook had grown from 7 to 9 through concurrent activity before the check) |
 
-**Phase 2 — Assignment decision model (E2). Status: IMPLEMENTED 2026-12-03 (`7ffb634`) — awaiting sign-off.** *(gated by D-1–D-4, D-9)*
+**Phase 2 — Assignment decision model (E2). Status: SIGNED OFF 2026-12-03 (`7ffb634`, `2ae8037`).** *(gated by D-1–D-4, D-9)*
 Preview panel with changed/retained/cleared summary, wishlist and completeness lines, the D-4 day-fit note, stateful confirm, the `assignLook` write path, `lookAssignments` + `normalizeState` and validator support, pruning on look/trip/range changes, the D-3 card states, one-level undo, and day-planner capture.
 *Regressions:* assign to an empty role vs a filled one; undo restores the exact prior role; record upsert on re-assign; **records survive reload and a multi-tab round-trip** (the `normalizeState` trap); edited-look state shows "Last worn" not "Wearing now"; editing a look back to its picks restores "Wearing now"; delete look, delete trip and a shrunk date range each prune records; capture never duplicates identical picks; focus returns after modal and undo.
 
@@ -416,6 +416,8 @@ Preview panel with changed/retained/cleared summary, wishlist and completeness l
 
 A real bug was caught by the fixture: `formatDate` appends `T00:00:00`, so formatting an ISO `assignedAt` produced `RangeError: Invalid time value` and blanked the page. Replaced with a dedicated timestamp formatter. Build passes; main JS 632.62 kB (gzip 194.92 kB), +7.6 kB — B-03 noted.
 
+*Visual pass (fixture only — no live writes):* 656 px shows the undo strip, both pill states and the preview summary/fit/warning; 1440 px shows “Wearing now” and “Last worn · assigned 3 Dec” with the edited note and no overflow; 390 px shows a single-column preview and a stacked footer with no clipping. The pass caught a narrow-width defect: the long confirm label wrapped to three lines and clipped the footer, and the segmented control wrapped. Fixed in `2ae8037` (footer stacks below 640 px, segment labels no longer wrap, the scroll body can shrink, single-column preview below 480 px) and re-verified at 390.
+
 **Phase 3 — Workspace continuity (E3).** *(depends on Phase 1's single navigator; no open decisions)*
 Sticky desktop picker with viewport-capped grid, mobile sticky draft strip, single-navigator polish, announcements, radiogroup arrows.
 *Regressions:* one dominant scroll context at 1440 and 1000; strip offset above the bottom nav at 390/768; announcements fire once per change; arrow keys cycle days and slots in both directions.
@@ -430,7 +432,7 @@ All ten decisions are closed, but **no phase is authorised**. Each phase is prop
 | Phase | Scope | Decisions | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | 1 — Hierarchy | Lookbook-first order (studio first only when empty), one slot navigator, picker heading, touch targets | D-5, D-7 | — | **Signed off 2026-12-03 (`2425768`)** |
-| 2 — Assignment | Preview (changed/retained/cleared), day-fit note, stateful confirm, records + `normalizeState`, pruning, card states, full-role undo, day-planner capture | D-1–D-4, D-9 | Independent of Phase 1 | **Implemented `7ffb634` — awaiting sign-off** |
+| 2 — Assignment | Preview (changed/retained/cleared), day-fit note, stateful confirm, records + `normalizeState`, pruning, card states, full-role undo, day-planner capture | D-1–D-4, D-9 | Independent of Phase 1 | **Signed off 2026-12-03 (`7ffb634`, `2ae8037`)** |
 | 3 — Workspace | Sticky desktop picker, mobile draft strip, single scroll context, announcements, radiogroup keys | — | Phase 1 (single navigator) | **Proposed — not authorised** |
 | 4 — Guidance & QA | Completeness/mixing chips, card status, naming, duplicate hint, copy, lazy `/looks` route, full regression pack | D-6, D-8, D-10 | Phases 1–3 | **Proposed — not authorised** |
 

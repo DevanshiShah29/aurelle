@@ -1,7 +1,7 @@
 # Aurelle — UX Enhancement Roadmap
 
 > Status: **Step 1 approved and closed. Step 2 approved and closed. Step 2b approved, implemented and signed off 2026-11-30. Day Planner experience review approved as the basis for Step 3. Step 3 scope approved 2026-11-30 with refinements to whole-look apply and clear-look undo; implementation not started. B-01–B-03 unscheduled. Steps 4–6 not started.**
-> **Baseline drift, recorded 2026-12-03:** the Looks Studio shipped at `b587c2f` without an approved scope (the nav is now Trip / Looks / Wardrobe and the `/calendar` route is gone), the Step 3 Phase 1 reorder is already in the tree (`d96ca99`), and persistence moved to Neon Postgres (`8ebdc2e`, `bd587c2f`). The looks retrofit direction and all ten decisions (D-1–D-10) were approved on 2026-12-03; **Track 0 is signed off in `5c5eb4f`**, **Phase 1 in `2425768`**, and **Phase 2 is implemented in `7ffb634` and awaiting sign-off**. Phases 3–4 remain **unauthorised**.
+> **Baseline drift, recorded 2026-12-03:** the Looks Studio shipped at `b587c2f` without an approved scope (the nav is now Trip / Looks / Wardrobe and the `/calendar` route is gone), the Step 3 Phase 1 reorder is already in the tree (`d96ca99`), and persistence moved to Neon Postgres (`8ebdc2e`, `bd587c2f`). The looks retrofit direction and all ten decisions (D-1–D-10) were approved on 2026-12-03; **Track 0 is signed off in `5c5eb4f`**, **Phase 1 in `2425768`**, and **Phase 2 in `7ffb634` and `2ae8037`**. Phases 3–4 remain **unauthorised**.
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -40,7 +40,7 @@ In practice, that principle becomes these guardrails:
 
 **Step 3 — Day Planner hierarchy & unified outfit workspace.** Make the current look the centre of the page, merge choosing and refining into one workspace, and turn the stylist into an assistant with explicit current-vs-suggested previews. Group the review findings into four experience changes rather than eleven isolated fixes. Scope approved 2026-11-30: `docs/step-3-day-planner-workflow.md`.
 
-**Step 3c — Looks Studio retrofit.** The Create & assign looks page shipped without a scope; the retrofit plan reviews it and proposes lookbook-first hierarchy, a previewed and remembered assignment model, one continuous workspace, and quiet guidance. Fourteen findings, four experience changes, ten decisions — all approved on 2026-12-03. Track 0 is signed off in `5c5eb4f`; Phase 1 in `2425768`; Phase 2 is implemented in `7ffb634` and awaiting sign-off; Phases 3–4 are unauthorised. Scope: `docs/step-3c-looks-studio.md`.
+**Step 3c — Looks Studio retrofit.** The Create & assign looks page shipped without a scope; the retrofit plan reviews it and proposes lookbook-first hierarchy, a previewed and remembered assignment model, one continuous workspace, and quiet guidance. Fourteen findings, four experience changes, ten decisions — all approved on 2026-12-03. Track 0 is signed off in `5c5eb4f`; Phase 1 in `2425768`; Phase 2 in `7ffb634` and `2ae8037`; Phases 3–4 are unauthorised. Scope: `docs/step-3c-looks-studio.md`.
 
 **Step 4 — Wardrobe.** Batch upload with a queue and per-item progress; multi-select behind an explicit "Manage" mode; bulk category/season/warmth edits. The default grid stays single-purpose and uncluttered.
 
@@ -109,6 +109,7 @@ Every step follows the same gate:
 | 2026-12-03 | Phase 1 authorised and implemented. | `2425768` makes the lookbook primary (studio first only when empty), removes the duplicate picker tab row so slots are the single navigator, adds the category heading with its match count, and restores touch targets. Verified at the available 656 px viewport with a clean console; the empty branch is code-verified and the four-width visual pass remains for sign-off. No storage, assignment or capture changes. Phases 2–4 remain unauthorised. |
 | 2026-12-03 | Phase 1 signed off. | Viewport pass at 390/768/1000/1440 on an isolated fixture: no horizontal overflow, lookbook heading in the first screen, bottom-nav clearance 44–54 px, studio-first empty branch verified, no tab row. Live data untouched: revision 171 and both `looks`/`selections` md5s unchanged across the checks; all 9 looks preserved in order. Phases 2–4 remain unauthorised. |
 | 2026-12-03 | Phase 2 implemented. | `7ffb634`: assignment preview/confirm/full-role undo, `lookAssignments` with `normalizeState` support and all three pruning paths, one shared wearing/last-worn derivation, and Day Planner capture with a non-blocking duplicate hint (D-6: saving is always allowed). Fixture QA covered legacy load, replace/undo, edit-after-assign, re-assign, look/trip/range pruning, capture duplicates, normalize dedupe and cross-tab refusal; live Neon stayed at revision 171. Awaiting sign-off; Phases 3–4 remain unauthorised. |
+| 2026-12-03 | Phase 2 signed off. | Fixture-only visual pass at 390/656/1440: preview, both pill states and the undo strip render cleanly. The pass caught a narrow-width footer clip and segment wrap, fixed in `2ae8037` and re-verified. No live assignment or Neon write was made. Phases 3–4 remain unauthorised. |
 | 2026-12-03 | Roadmap status lags the repo. | Step 3 Phase 1 work (`d96ca99`, look-first reorder) and its review pack are already in the tree while the status line above still says implementation has not started. Reconcile status lines at the next approval boundary. |
 
 ---
@@ -143,7 +144,7 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 Two tracks, in this order:
 
-1. **Sign off Phase 2.** It is implemented (`7ffb634`) and awaiting sign-off — review the preview/undo behaviour, capture hint, pruning and the fixture evidence in `docs/step-3c-looks-studio.md` §9. Phases 3–4 remain unauthorised; authorising one does not authorise the next.
+1. **Phase 2 is signed off** (`7ffb634`, `2ae8037`). Phases 3–4 remain unauthorised in `docs/step-3c-looks-studio.md` §9.1; Phase 3 is the next candidate and depends on Phase 1's single navigator.
 2. **Continue Step 3 implementation** in the approved phase order, resuming after the look-first reorder already in the tree (`d96ca99`). The approved scope is `docs/step-3-day-planner-workflow.md`; the review evidence is `docs/day-planner-experience-review.md`.
 
 No UX source changes were made in the Track 0 pass; the looks-page work was confined to draft-loss correctness. B-01, B-02 and B-03 stay unscheduled; the 515.78 kB bundle advisory is recorded for a future deliberate optimisation pass, not a reason to start one now.
