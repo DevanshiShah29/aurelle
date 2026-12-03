@@ -85,7 +85,7 @@
 
 ### B-10 — Clearing a look leaves empty selection shells
 
-- **Status:** open, unscheduled. Found during the 2026-12-03 test-data cleanup; pre-existing.
+- **Status:** open, unscheduled. Found during the 2026-12-03 test-data cleanup; pre-existing. The empty shells are **accepted for now** as the app’s current cleared representation; this item owns the source-level fix.
 - **Context:** `clearSelection` deletes the role from a category but keeps the category object and the day key. Clearing a day that only had `tops.primary` leaves `uttarakhand-day-N: { tops: {} }` in persisted state. The four days cleared during cleanup now hold empty shells instead of no entry.
 - **Impact:** data hygiene, not user-visible — the days render as empty looks. It makes “was this day ever styled?” ambiguous, makes state diffs noisy, and lets empty objects accumulate over time.
 - **Proposal:** prune empty category and day objects when the last role is cleared (write-time), or normalise them on load before persisting.

@@ -372,7 +372,7 @@ Sign-off checks (2026-12-03, against a live dev instance):
 
 *Regressions:* guards never fire on a pristine studio; Escape or backdrop dismissal keeps the draft; layout and sizing are untouched, so the existing four-width checks stand — re-run at 390/768/1000/1440 during sign-off. Scope is one component file; no design decisions, no storage change, no new dependency.
 
-Post-sign-off note: the live-instance smoke tests added five test looks and four day selections to the seeded trip. The cleanup was executed through the UI on 2026-12-03 and verified against snapshot 32; the four days keep empty `{tops:{}}` shells (B-10), and a concurrent Day 4 edit from another session was preserved. Full detail: `docs/looks-smoke-test-recovery.md`. Future persistence or destructive smoke tests run against a throwaway database/branch.
+Post-sign-off note: the live-instance smoke tests added five test looks and four day selections to the seeded trip. The cleanup ran through the UI on 2026-12-03 and the user-visible state is restored: the test looks are gone and Days 1/5/7/9 show no look. The four days keep empty `{tops:{}}` shells (accepted, B-10), and a Day 4 edit of unresolved origin is preserved unchanged. The live state is **not** certified byte-identical to snapshot 32. Full detail: `docs/looks-smoke-test-recovery.md`. Future persistence or destructive smoke tests run against a throwaway database/branch.
 
 **Phase 1 — Hierarchy (E1 + targets).** *(gated by D-5, D-7)*
 Reorder sections, remove the tab row, wire the picker heading, extend the ≤640 px target bump to looks-specific classes.

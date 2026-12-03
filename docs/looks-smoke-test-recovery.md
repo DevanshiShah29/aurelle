@@ -1,6 +1,6 @@
 # Looks smoke-test data recovery — analysis and plan
 
-> Status: **EXECUTED 2026-12-03 through the app UI (Option A). Verified with two residuals, both recorded below. No full-state restore was used.**
+> Status: **USER-VISIBLE STATE RESTORED 2026-12-03 through the app UI (Option A). Four empty selection shells accepted; one Day 4 edit of unresolved origin preserved unchanged. This state is NOT certified byte-identical to snapshot 32. No full-state restore was used.**
 > Read-only comparison of the live Neon state against snapshot 32 was performed first; the cleanup then ran through the normal save pipeline.
 
 ---
@@ -76,7 +76,9 @@ Executed **Option A** only, through the app UI, via the normal save pipeline:
 | Days 2, 3, 6, 8 | Byte-identical |
 | Revision / timestamp | `156 → 162`, `updated_at` 06:16:29Z — metadata only |
 
-### 4.2 Residual 1 — empty shells on the four cleared days
+**Overall:** the user-visible state is restored — the five test looks are gone and Days 1/5/7/9 show no look. The state is **not** byte-identical to snapshot 32 because of the two residuals below.
+
+### 4.2 Residual 1 — empty shells on the four cleared days (accepted)
 
 The UI clear writes `{ tops: {} }` and keeps the day key, because `clearSelection` removes the role but does not prune empty category or day objects. The four days therefore read:
 
@@ -87,14 +89,9 @@ uttarakhand-day-7: { tops: {} }
 uttarakhand-day-9: { tops: {} }
 ```
 
-They contain **no item ids** and render as empty looks, but they are not byte-identical to “no entry”. Two ways to close this:
+They contain **no item ids** and render as empty looks. **Accepted** as the app’s current cleared representation: user-visible state is correct, and no one-off API write was made to force byte-level equality. B-10 tracks a proper source-level prune.
 
-- **Accept** them as the app’s normal cleared representation (user-visible state is correct), or
-- **Targeted prune** of those four keys via one API write with `expectedRevision` — not a full-state replacement. Requires separate approval.
-
-Logged as B-10 so a future change can prune at the source.
-
-### 4.3 Residual 2 — Day 4 changed concurrently
+### 4.3 Residual 2 — Day 4 edit of unresolved origin
 
 Snapshot 35 (06:13:56Z, still holding all ten looks) shows Day 4 changing from:
 
@@ -108,13 +105,14 @@ to:
 bottoms.primary P21, bottoms.secondary P21, shoes.primary SH3
 ```
 
-This is a standalone edit from another client, written **before** the cleanup landed, and no clear operation can add shoes. It is not a test artifact and was preserved. It is the only remaining non-metadata difference from snapshot 32 and should be confirmed as legitimate work.
+The write predates the cleanup, but its **origin is unresolved** — it is not established whether a person, another session or the test harness made it. It is neither certified as legitimate work nor classified as a test artifact. It is preserved exactly as-is; do not roll it back. Reopen the origin investigation only with explicit approval.
 
 ## 5. Guardrails
 
 - Cleanup is complete; do not re-run it.
 - Do not delete or modify “Look 1”–“Look 5”.
-- Do not touch Day 4 or Days 2, 3, 6, 8.
+- Do not touch Day 4 or Days 2, 3, 6, 8. Day 4’s origin is unresolved — preserve it exactly.
 - Do not restore snapshot 32.
+- Do not “fix” the four empty shells with an ad-hoc write; B-10 owns the source-level fix.
 - No application code change is part of this recovery.
 - Future smoke tests that persist, assign or delete must run against a throwaway database/branch, never this state.
