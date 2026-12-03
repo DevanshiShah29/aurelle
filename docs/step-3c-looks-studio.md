@@ -412,11 +412,13 @@ Preview panel with changed/retained/cleared summary, wishlist and completeness l
 | Capture | Double-click created one look (guard); second capture showed “Already in your lookbook — Save another look?” with **Keep one** / **Save anyway**; Keep one = no new look, Save anyway = intentional duplicate; day selections unchanged |
 | Normalize | Injected duplicate + malformed records: newest kept per day/role, malformed dropped, persisted after the next save |
 | Cross-tab undo | B received the assignment over SSE; B cleared the role; A’s undo did **not** restore; record survived and the card showed “Last worn” |
-| Live data | Revision stayed 171; `looks` and `selections` md5 unchanged; all 9 looks and Day 4 preserved |
+| Live data | Revision stayed 171 during the fixture QA; no live writes were made. A concurrent edit later moved it to 172 (Look 9 + accessory A1, 07:24Z) — recorded in the visual-pass note, not attributed. |
 
 A real bug was caught by the fixture: `formatDate` appends `T00:00:00`, so formatting an ISO `assignedAt` produced `RangeError: Invalid time value` and blanked the page. Replaced with a dedicated timestamp formatter. Build passes; main JS 632.62 kB (gzip 194.92 kB), +7.6 kB — B-03 noted.
 
 *Visual pass (fixture only — no live writes):* 656 px shows the undo strip, both pill states and the preview summary/fit/warning; 1440 px shows “Wearing now” and “Last worn · assigned 3 Dec” with the edited note and no overflow; 390 px shows a single-column preview and a stacked footer with no clipping. The pass caught a narrow-width defect: the long confirm label wrapped to three lines and clipped the footer, and the segmented control wrapped. Fixed in `2ae8037` (footer stacks below 640 px, segment labels no longer wrap, the scroll body can shrink, single-column preview below 480 px) and re-verified at 390.
+
+No live assignment or write was made by the pass. The live lookbook did change **concurrently** during it: Look 9 gained `accessories: A1` at 07:24:19Z (revision 172). Origin is not attributed; the fixture only read the live state.
 
 **Phase 3 — Workspace continuity (E3).** *(depends on Phase 1's single navigator; no open decisions)*
 Sticky desktop picker with viewport-capped grid, mobile sticky draft strip, single-navigator polish, announcements, radiogroup arrows.
