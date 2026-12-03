@@ -1,7 +1,7 @@
 # Step 3c — Looks Studio: Create & Assign Looks UX
 
-> Status: **D-1–D-4 APPROVED 2026-12-03. TRACK 0 SIGNED OFF 2026-12-03 (`5c5eb4f`). UX PHASES NOT AUTHORISED — D-5–D-10 REMAIN OPEN.** This is a retrofit plan: the Looks Studio shipped at `b587c2f` without an approved scope, so this document supplies the missing review and scope before any further looks-page work.
-> Approvals: D-1 records, D-2 preview + undo, D-3 immutable history, D-4 day-fit note. Two conditions were attached: D-1 must round-trip `lookAssignments` through `normalizeState` and every trip/look/date deletion path, loading existing state unchanged; D-3 must derive "Wearing now" and "Edited since" from one shared helper, not a second inference. Both bind Phase 2 and are recorded in §7.
+> Status: **D-1–D-10 APPROVED 2026-12-03. TRACK 0 SIGNED OFF (`5c5eb4f`). UX PHASES PROPOSED — NOT AUTHORISED.** This is a retrofit plan: the Looks Studio shipped at `b587c2f` without an approved scope, so this document supplies the missing review and scope before any further looks-page work.
+> Approvals: D-1–D-4 with Phase 2 conditions; D-5–D-10 as recommended, each with the nuance recorded in §7. Decision approval is **not** implementation authority: each of the four phases needs its own explicit authorisation (§9.1).
 > Track 0 shipped as `5c5eb4f`: the two draft-loss paths plus the same-class "edit another look" path. Conditional sign-off passed all four follow-up checks — refresh, repeated modal cancels, keyboard/focus, and unchanged card assignment. Evidence in §9.
 > Parent roadmap: `docs/ux-roadmap.md` · Frozen audit: `docs/app-ux-audit.md` (predates this page)
 > Baseline: Looks Studio at `b587c2f`, on top of the Neon persistence migration (`bd587c2f`, `8ebdc2e`) and the Step 3 Phase 1 reorder (`d96ca99`).
@@ -219,7 +219,7 @@ The assign modal becomes the Step 3 decision model, applied to looks — with on
 
 The four assignment decisions are reviewed in full; the remaining six are compact. Each recommendation states what it costs and what it forecloses.
 
-**Approval semantics.** Track 0 (draft-loss correctness) depends on none of these decisions and may be authorised separately. D-1–D-4 gate Phase 2 (assignment). D-5–D-10 gate Phases 1–4 individually and can close one at a time.
+**Approval semantics.** All ten decisions are closed. Track 0 is signed off. D-1–D-4 gate Phase 2 (assignment); D-5 and D-7 gate Phase 1 (hierarchy); D-9 also sits in Phase 2; D-6, D-8 and D-10 gate Phase 4. No phase is authorised until it is approved individually in §9.1.
 
 ### D-1 — Assignment records and persistence
 
@@ -317,8 +317,14 @@ Microcopy for the edited case: "Edited since — Day 3 still wears the earlier v
 | D-2 — preview & undo | Approved | Full-role undo, one level, revalidated before applying; no partial restoration |
 | D-3 — editing history | Approved | One shared derivation for "Wearing now" / "Edited since"; no second equality mechanism alongside the one being retired |
 | D-4 — score comparison | Approved | Day-fit note in words; no numeric delta; score remains guidance |
+| D-5 — page order | Approved | Lookbook primary; studio leads only when the lookbook is empty |
+| D-6 — duplicate detection | Approved | Quiet, non-blocking hint; duplicates are always allowed, never blocked |
+| D-7 — category navigation | Approved | One row of slots; the picker heading names the active category; no second navigation system |
+| D-8 — studio filters | Approved | Keep Owned / Wishlist / Favourites; season and warmth stay in day-specific planning |
+| D-9 — day-planner capture | Approved | Include, lightweight; no additional workflow |
+| D-10 — lazy loading | Approved | One `React.lazy` route; no new routing architecture and no change to navigation behaviour |
 
-**Authorised:** Track 0 only. **Not authorised:** UX Phases 1–4 until D-5–D-10 close and each phase is separately approved. Track 0 must not contain UX changes; it does not touch storage, the assignment model, or the page hierarchy.
+**Authorised:** Track 0 only (`5c5eb4f`, signed off). **Not authorised:** UX Phases 1–4. Each phase is presented for approval in §9.1 and starts only when explicitly authorised.
 
 ---
 
@@ -378,16 +384,29 @@ Post-sign-off note: the live-instance smoke tests added five test looks and four
 Reorder sections, remove the tab row, wire the picker heading, extend the ≤640 px target bump to looks-specific classes.
 *Regressions:* lookbook-first with looks, studio-first empty; nav count badge unchanged; keyboard path through slots; 390/768/1000/1440 clean.
 
-**Phase 2 — Assignment decision model (E2).** *(gated by D-1–D-4, D-6)*
+**Phase 2 — Assignment decision model (E2).** *(gated by D-1–D-4, D-9)*
 Preview panel with changed/retained/cleared summary, wishlist and completeness lines, the D-4 day-fit note, stateful confirm, the `assignLook` write path, `lookAssignments` + `normalizeState` and validator support, pruning on look/trip/range changes, the D-3 card states, one-level undo, and day-planner capture.
 *Regressions:* assign to an empty role vs a filled one; undo restores the exact prior role; record upsert on re-assign; **records survive reload and a multi-tab round-trip** (the `normalizeState` trap); edited-look state shows "Last worn" not "Wearing now"; editing a look back to its picks restores "Wearing now"; delete look, delete trip and a shrunk date range each prune records; capture never duplicates identical picks; focus returns after modal and undo.
 
-**Phase 3 — Workspace continuity (E3).**
+**Phase 3 — Workspace continuity (E3).** *(depends on Phase 1's single navigator; no open decisions)*
 Sticky desktop picker with viewport-capped grid, mobile sticky draft strip, single-navigator polish, announcements, radiogroup arrows.
 *Regressions:* one dominant scroll context at 1440 and 1000; strip offset above the bottom nav at 390/768; announcements fire once per change; arrow keys cycle days and slots in both directions.
 
-**Phase 4 — Guidance, polish & QA (E4 + optional D-10).**
+**Phase 4 — Guidance, polish & QA (E4 + D-10).** *(gated by D-6, D-8, D-10)*
 Status chips in studio and cards, naming, duplicate hint, empty-state and caption copy, optional lazy route, then the full regression pack: cross-page favourite/edit/reload checks, keyboard-only pass, rapid-interaction pass, bundle measured before/after with B-03 noted.
+
+### 9.1 Phase approval
+
+All ten decisions are closed, but **no phase is authorised**. Each phase is proposed below for separate approval; authorising one does not authorise the next.
+
+| Phase | Scope | Decisions | Depends on | Status |
+| --- | --- | --- | --- | --- |
+| 1 — Hierarchy | Lookbook-first order (studio first only when empty), one slot navigator, picker heading, touch targets | D-5, D-7 | — | **Proposed — not authorised** |
+| 2 — Assignment | Preview (changed/retained/cleared), day-fit note, stateful confirm, records + `normalizeState`, pruning, card states, full-role undo, day-planner capture | D-1–D-4, D-9 | Independent of Phase 1 | **Proposed — not authorised** |
+| 3 — Workspace | Sticky desktop picker, mobile draft strip, single scroll context, announcements, radiogroup keys | — | Phase 1 (single navigator) | **Proposed — not authorised** |
+| 4 — Guidance & QA | Completeness/mixing chips, card status, naming, duplicate hint, copy, lazy `/looks` route, full regression pack | D-6, D-8, D-10 | Phases 1–3 | **Proposed — not authorised** |
+
+Sequencing recommendation: **1 → 2 → 3 → 4**. Phase 2 is independent of Phase 1 and may run in parallel if capacity allows; Phase 3 requires the tab-row removal from Phase 1; Phase 4's QA pack needs the final layout. D-8 is a constraint on every phase (no season/warmth filters in the studio), not a work item. Phase 2 is the only phase that touches storage, and it carries the D-1 and D-3 conditions from §7.
 
 ---
 
