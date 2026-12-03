@@ -9024,6 +9024,13 @@ input[type='range'] {
   color: var(--ink);
 }
 
+.looks-saved-note {
+  margin: 6px 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--sage-700);
+}
+
 .looks-form-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;

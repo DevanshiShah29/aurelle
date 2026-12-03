@@ -65,6 +65,20 @@ function getAssignedDayLabels(
   return labels
 }
 
+function samePicks(
+  a: Partial<Record<SelectionCategory, string>>,
+  b: Partial<Record<SelectionCategory, string>>,
+) {
+  return SELECTION_CATEGORY_ORDER.every(
+    (category) => (a[category] ?? undefined) === (b[category] ?? undefined),
+  )
+}
+
+type DraftGuard =
+  | { kind: 'new' }
+  | { kind: 'cancel' }
+  | { kind: 'edit'; look: SavedLook }
+
 export function LooksPage() {
   const { state, activeTrip, createLook, updateLook, deleteLook, notify } = useWardrobe()
   const savedLooks = state.looks ?? []
@@ -86,6 +100,10 @@ export function LooksPage() {
     picks: Partial<Record<SelectionCategory, string>>
   } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<SavedLook | null>(null)
+  const [draftGuard, setDraftGuard] = useState<DraftGuard | null>(null)
+  const [savedNote, setSavedNote] = useState<string | null>(null)
+  const [assignFromStudio, setAssignFromStudio] = useState(false)
+  const assignedInModalRef = useRef(false)
 
   const itemById = useMemo(
     () => new Map(state.wardrobe.map((item) => [item.id, item])),
@@ -116,20 +134,75 @@ export function LooksPage() {
     })
   }, [state.wardrobe, activeWardrobeCategories, search, ownershipFilter, favouritesOnly])
 
+  const editingLook = editingLookId
+    ? savedLooks.find((look) => look.id === editingLookId)
+    : undefined
+  const hasUnsavedChanges = editingLook
+    ? name !== editingLook.name ||
+      notes !== editingLook.notes ||
+      !samePicks(picks, editingLook.picks)
+    : Boolean(name.trim() || notes.trim() || Object.keys(picks).length > 0)
+
   const resetStudio = () => {
     setEditingLookId(null)
     setName('')
     setNotes('')
     setPicks({})
+    setSavedNote(null)
   }
 
-  const startNewLook = () => {
+  const beginNewLook = () => {
     resetStudio()
     studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     window.setTimeout(() => nameInputRef.current?.focus(), 200)
   }
 
+  // Keep focus in the studio when the control that opened a guard unmounts
+  // (e.g. "Cancel edit"), so focus never drops to the document body.
+  const focusStudioName = () => {
+    window.setTimeout(() => nameInputRef.current?.focus({ preventScroll: true }), 0)
+  }
+
+  const requestNewLook = () => {
+    if (hasUnsavedChanges) {
+      setDraftGuard({ kind: 'new' })
+      return
+    }
+    beginNewLook()
+  }
+
+  const requestCancelEdit = () => {
+    if (hasUnsavedChanges) {
+      setDraftGuard({ kind: 'cancel' })
+      return
+    }
+    resetStudio()
+    focusStudioName()
+  }
+
+  const applyLookToStudio = (look: SavedLook) => {
+    setEditingLookId(look.id)
+    setName(look.name)
+    setNotes(look.notes)
+    setPicks({ ...look.picks })
+    setSavedNote(null)
+    const firstCategory = SELECTION_CATEGORY_ORDER.find((category) =>
+      Boolean(look.picks[category]),
+    )
+    if (firstCategory) setActiveCategory(firstCategory)
+    studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const requestEditLook = (look: SavedLook) => {
+    if (hasUnsavedChanges) {
+      setDraftGuard({ kind: 'edit', look })
+      return
+    }
+    applyLookToStudio(look)
+  }
+
   const togglePiece = (category: SelectionCategory, item: WardrobeItem) => {
+    setSavedNote(null)
     setPicks((current) => {
       const next = { ...current }
       if (next[category] === item.id) {
@@ -158,6 +231,7 @@ export function LooksPage() {
           updatedAt: new Date().toISOString(),
         }
         updateLook(updated)
+        setSavedNote(null)
         notify(`Updated “${resolvedName}”.`)
         return updated
       }
@@ -167,6 +241,7 @@ export function LooksPage() {
       notes: notes.trim(),
       picks,
     })
+    setSavedNote(null)
     notify(`Saved “${created.name}” to your lookbook.`)
     return created
   }
@@ -179,21 +254,46 @@ export function LooksPage() {
   const handleSaveAndAssign = () => {
     const saved = persistLook()
     if (!saved) return
+    // Keep the studio in editing mode until the assignment resolves, so a
+    // cancelled modal never drops the draft (Track 0).
+    setEditingLookId(saved.id)
+    setName(saved.name)
+    setNotes(saved.notes)
     setAssignTarget({ name: saved.name, picks: saved.picks })
-    resetStudio()
-  }
-
-  const handleEditLook = (look: SavedLook) => {
-    setEditingLookId(look.id)
-    setName(look.name)
-    setNotes(look.notes)
-    setPicks({ ...look.picks })
-    const firstCat = SELECTION_CATEGORY_ORDER.find((cat) => Boolean(look.picks[cat]))
-    if (firstCat) setActiveCategory(firstCat)
-    studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setAssignFromStudio(true)
   }
 
   const wishlistInDraft = selectedPieces.filter((p) => isWishlist(p.item)).length
+
+  const draftGuardTitle = (() => {
+    if (!draftGuard) return ''
+    if (draftGuard.kind === 'new') return 'Start a new look?'
+    if (draftGuard.kind === 'cancel') return 'Discard your changes?'
+    return `Open “${draftGuard.look.name}”?`
+  })()
+
+  const draftGuardMessage = (() => {
+    if (!draftGuard) return ''
+    if (draftGuard.kind === 'new') {
+      return editingLook
+        ? `Your changes to “${editingLook.name}” aren’t saved yet.`
+        : 'Your current draft isn’t saved yet.'
+    }
+    if (draftGuard.kind === 'cancel') {
+      return `Your edits to “${editingLook?.name ?? 'this look'}” aren’t saved.`
+    }
+    const unsaved = editingLook
+      ? `Your changes to “${editingLook.name}” aren’t saved yet.`
+      : 'Your current draft isn’t saved yet.'
+    return `${unsaved} Opening “${draftGuard.look.name}” will discard ${editingLook ? 'them' : 'it'}.`
+  })()
+
+  const draftGuardConfirmLabel = (() => {
+    if (!draftGuard) return ''
+    if (draftGuard.kind === 'new') return 'Start new look'
+    if (draftGuard.kind === 'cancel') return 'Discard changes'
+    return 'Discard and open'
+  })()
 
   return (
     <div className="looks-page">
@@ -206,7 +306,7 @@ export function LooksPage() {
           </p>
         </div>
         <div className="page-header-actions">
-          <button type="button" className="button button-primary" onClick={startNewLook}>
+          <button type="button" className="button button-primary" onClick={requestNewLook}>
             <Plus size={16} />
             New look
           </button>
@@ -221,12 +321,17 @@ export function LooksPage() {
                 {editingLookId ? 'Editing saved look' : 'Look studio'}
               </p>
               <h2>{editingLookId ? name || 'Edit look' : 'Compose a look'}</h2>
+              {savedNote && (
+                <p className="looks-saved-note" role="status">
+                  {savedNote}
+                </p>
+              )}
             </div>
             {editingLookId && (
               <button
                 type="button"
                 className="button button-ghost button-small"
-                onClick={resetStudio}
+                onClick={requestCancelEdit}
               >
                 Cancel edit
               </button>
@@ -240,7 +345,10 @@ export function LooksPage() {
                 ref={nameInputRef}
                 type="text"
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => {
+                  setSavedNote(null)
+                  setName(event.target.value)
+                }}
                 placeholder={`e.g. Lakeside Linen & Knit`}
               />
             </label>
@@ -249,7 +357,10 @@ export function LooksPage() {
               <input
                 type="text"
                 value={notes}
-                onChange={(event) => setNotes(event.target.value)}
+                onChange={(event) => {
+                  setSavedNote(null)
+                  setNotes(event.target.value)
+                }}
                 placeholder="e.g. Great for breezy temple mornings or café stops"
               />
             </label>
@@ -510,7 +621,7 @@ export function LooksPage() {
                       <button
                         type="button"
                         className="icon-button"
-                        onClick={() => handleEditLook(look)}
+                        onClick={() => requestEditLook(look)}
                         aria-label={`Edit ${look.name}`}
                         title="Edit in studio"
                       >
@@ -595,9 +706,49 @@ export function LooksPage() {
 
       <AssignLookModal
         open={Boolean(assignTarget)}
-        onClose={() => setAssignTarget(null)}
+        onClose={() => {
+          if (assignedInModalRef.current) {
+            assignedInModalRef.current = false
+            // Only clear the studio when this assignment started there; a
+            // card-initiated assign must leave an unrelated draft alone.
+            if (assignFromStudio) {
+              setAssignFromStudio(false)
+              resetStudio()
+            }
+          } else if (assignFromStudio) {
+            setSavedNote('Saved to your lookbook — assign it any time.')
+            setAssignFromStudio(false)
+          }
+          setAssignTarget(null)
+        }}
+        onAssigned={() => {
+          assignedInModalRef.current = true
+        }}
         lookName={assignTarget?.name ?? ''}
         picks={assignTarget?.picks ?? {}}
+      />
+
+      <ConfirmDialog
+        open={Boolean(draftGuard)}
+        title={draftGuardTitle}
+        message={draftGuardMessage}
+        confirmLabel={draftGuardConfirmLabel}
+        cancelLabel="Keep editing"
+        tone="danger"
+        onClose={() => setDraftGuard(null)}
+        onConfirm={() => {
+          if (!draftGuard) return
+          if (draftGuard.kind === 'new') {
+            beginNewLook()
+          } else if (draftGuard.kind === 'cancel') {
+            resetStudio()
+            focusStudioName()
+          } else {
+            applyLookToStudio(draftGuard.look)
+            focusStudioName()
+          }
+          setDraftGuard(null)
+        }}
       />
 
       <ConfirmDialog
