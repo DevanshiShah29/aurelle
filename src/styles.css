@@ -10347,3 +10347,446 @@ button.mannequin-legend-item:hover svg {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Phase 1 — Lookbook organisation & wishlist placeholder
+   ========================================================================== */
+
+.nav-label--travel {
+  margin-top: 24px;
+}
+
+/* ---- Lookbook browsing controls ---- */
+
+.looks-saved-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.looks-collection-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.looks-browse-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.looks-browse-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--cream-50);
+  color: var(--muted);
+}
+
+.looks-browse-search:focus-within {
+  border-color: var(--rose-400);
+}
+
+.looks-browse-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--text-sm);
+  color: var(--ink);
+  outline: none;
+}
+
+.looks-browse-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.looks-browse-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.looks-browse-select select {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  outline: none;
+}
+
+/* ---- Composer meta fields ---- */
+
+.looks-meta-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.looks-collection-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.looks-collection-select {
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+
+.looks-field select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--cream-50);
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.looks-field select:focus {
+  outline: 2px solid var(--rose-300);
+  outline-offset: 1px;
+  border-color: var(--rose-400);
+}
+
+.looks-new-collection-button,
+.looks-favourite-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.looks-new-collection-button:hover,
+.looks-favourite-toggle:hover {
+  border-color: var(--line-strong);
+}
+
+.looks-favourite-toggle.is-on {
+  border-color: var(--gold-500);
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+}
+
+.looks-new-collection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.looks-new-collection input {
+  flex: 1 1 180px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--cream-50);
+  font-size: var(--text-sm);
+}
+
+.looks-occasions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.looks-occasions-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.looks-occasion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.looks-occasion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--rose-soft);
+  color: var(--rose-deep);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.looks-occasion-chip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.looks-occasion-add {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.looks-occasion-add input {
+  flex: 1 1 160px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--cream-50);
+  font-size: var(--text-sm);
+}
+
+.looks-occasion-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.looks-suggestion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.looks-suggestion-chip:hover {
+  border-color: var(--rose-300);
+}
+
+/* ---- Saved look cards ---- */
+
+.saved-look-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.saved-look-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.saved-look-collection {
+  background: var(--rose-soft);
+  color: var(--rose-deep);
+}
+
+.saved-look-wishlist {
+  background: var(--rose-100);
+  color: var(--rose-700);
+}
+
+.saved-look-favourite.is-favourite {
+  color: var(--gold-600);
+}
+
+/* ---- Collections manager ---- */
+
+.collections-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.collections-create {
+  display: flex;
+  gap: 8px;
+}
+
+.collections-create input {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--cream-50);
+  font-size: var(--text-sm);
+}
+
+.collections-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.collections-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.collections-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.collections-row > input {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--cream-50);
+  font-size: var(--text-sm);
+}
+
+.collections-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.collections-actions {
+  display: flex;
+  gap: 2px;
+}
+
+/* ---- Wishlist placeholder ---- */
+
+.wishlist-count {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.wishlist-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.wishlist-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.wishlist-tile:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.wishlist-thumb {
+  display: grid;
+  place-items: center;
+  height: 160px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.wishlist-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.wishlist-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wishlist-meta strong {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.wishlist-meta span {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.wishlist-colour {
+  color: var(--ink-soft);
+}
+
+/* ---- Responsive tweaks ---- */
+
+@media (max-width: 640px) {
+  .looks-browse-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* In a column flex container, flex-basis limits height rather than width. */
+  .looks-browse-search,
+  .looks-collection-select {
+    flex: 0 0 auto;
+  }
+
+  .looks-browse-controls {
+    justify-content: flex-start;
+  }
+
+  .looks-collection-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

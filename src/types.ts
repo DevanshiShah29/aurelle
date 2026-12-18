@@ -207,6 +207,23 @@ export interface SavedLook {
   picks: Partial<Record<SelectionCategory, string>>
   createdAt: string
   updatedAt: string
+  /** Which collection this look is filed under; null/undefined means "unfiled". */
+  collectionId?: string | null
+  /** Occasion tags (preset names or free text), used for filtering and later styling. */
+  occasions?: string[]
+  /** Pinned to the top of the lookbook when true. */
+  favourite?: boolean
+}
+
+/**
+ * A user-defined folder for organising saved looks. Deleting a collection never
+ * deletes its looks — they are simply returned to "unfiled".
+ */
+export interface LookCollection {
+  id: string
+  name: string
+  createdAt: string
+  updatedAt: string
 }
 
 export interface LookAssignment {
@@ -235,6 +252,8 @@ export interface AppState {
   activeTripId: string | null
   selections: Record<string, DaySelections>
   looks?: SavedLook[]
+  /** User-defined collections for organising the lookbook. */
+  lookCollections?: LookCollection[]
   /** Which saved look was last assigned to each day/role. Metadata only. */
   lookAssignments?: LookAssignment[]
   preferences: string[]

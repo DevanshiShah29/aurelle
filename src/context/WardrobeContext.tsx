@@ -34,6 +34,7 @@ import type {
   ItemDraft,
   LookAssignment,
   LookAssignmentResult,
+  LookCollection,
   SavedLook,
   SelectionCategory,
   SelectionRole,
@@ -93,9 +94,15 @@ interface StoreValue {
     name: string
     notes: string
     picks: Partial<Record<SelectionCategory, string>>
+    collectionId?: string | null
+    occasions?: string[]
+    favourite?: boolean
   }) => SavedLook
   updateLook: (look: SavedLook) => void
   deleteLook: (lookId: string) => void
+  createCollection: (name: string) => LookCollection
+  updateCollection: (collection: LookCollection) => void
+  deleteCollection: (collectionId: string) => void
   activeTrip: Trip | null
 }
 
@@ -682,6 +689,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       name: string
       notes: string
       picks: Partial<Record<SelectionCategory, string>>
+      collectionId?: string | null
+      occasions?: string[]
+      favourite?: boolean
     }) => {
       const timestamp = new Date().toISOString()
       const look: SavedLook = {
@@ -691,6 +701,11 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         picks: { ...input.picks },
         createdAt: timestamp,
         updatedAt: timestamp,
+        ...(input.collectionId != null ? { collectionId: input.collectionId } : {}),
+        ...(input.occasions && input.occasions.length > 0
+          ? { occasions: input.occasions }
+          : {}),
+        ...(input.favourite ? { favourite: true } : {}),
       }
       applyState((current) => ({
         ...current,
@@ -727,6 +742,49 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     }))
   }, [])
 
+  const createCollection = useCallback((name: string) => {
+    const timestamp = new Date().toISOString()
+    const collection: LookCollection = {
+      id: createId('collection'),
+      name: name.trim(),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    }
+    applyState((current) => ({
+      ...current,
+      lookCollections: [...(current.lookCollections ?? []), collection],
+    }))
+    return collection
+  }, [])
+
+  const updateCollection = useCallback((collection: LookCollection) => {
+    applyState((current) => ({
+      ...current,
+      lookCollections: (current.lookCollections ?? []).map((existing) =>
+        existing.id === collection.id
+          ? {
+              ...collection,
+              name: collection.name.trim(),
+              updatedAt: new Date().toISOString(),
+            }
+          : existing,
+      ),
+    }))
+  }, [])
+
+  const deleteCollection = useCallback((collectionId: string) => {
+    applyState((current) => ({
+      ...current,
+      lookCollections: (current.lookCollections ?? []).filter(
+        (collection) => collection.id !== collectionId,
+      ),
+      // Unfile any looks in this collection; they are never deleted.
+      looks: (current.looks ?? []).map((look) =>
+        look.collectionId === collectionId ? { ...look, collectionId: null } : look,
+      ),
+    }))
+  }, [])
+
   const activeTrip = useMemo(
     () => state.trips.find((trip) => trip.id === state.activeTripId) ?? null,
     [state.trips, state.activeTripId],
@@ -757,6 +815,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       createLook,
       updateLook,
       deleteLook,
+      createCollection,
+      updateCollection,
+      deleteCollection,
       activeTrip,
     }),
     [
@@ -783,6 +844,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       createLook,
       updateLook,
       deleteLook,
+      createCollection,
+      updateCollection,
+      deleteCollection,
       activeTrip,
     ],
   )

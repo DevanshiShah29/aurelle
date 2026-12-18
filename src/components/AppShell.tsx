@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Check,
   CloudOff,
   Ellipsis,
+  Heart,
   Layers3,
   Map,
   Plus,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useWardrobe } from '../context/WardrobeContext'
+import { isOwned, isWishlist } from '../lib/ownership'
 import { cn, formatDateRange } from '../lib/utils'
 import { MoreSheet } from './MoreSheet'
 import { PreferencesModal } from './PreferencesModal'
@@ -23,16 +25,9 @@ export interface AppShellContext {
 
 const navItems = [
   {
-    to: '/trip',
-    label: 'Trip plan',
-    shortLabel: 'Trip',
-    icon: Map,
-    match: (path: string) => path.startsWith('/trip'),
-  },
-  {
     to: '/looks',
-    label: 'Looks',
-    shortLabel: 'Looks',
+    label: 'Lookbook',
+    shortLabel: 'Lookbook',
     icon: Layers3,
     match: (path: string) => path.startsWith('/looks'),
   },
@@ -43,7 +38,24 @@ const navItems = [
     icon: Shirt,
     match: (path: string) => path.startsWith('/wardrobe'),
   },
+  {
+    to: '/wishlist',
+    label: 'Wishlist',
+    shortLabel: 'Wishlist',
+    icon: Heart,
+    match: (path: string) => path.startsWith('/wishlist'),
+  },
+  {
+    to: '/trip',
+    label: 'Trips',
+    shortLabel: 'Trips',
+    icon: Map,
+    match: (path: string) => path.startsWith('/trip'),
+  },
 ]
+
+const styleNavItems = navItems.filter((item) => item.to !== '/trip')
+const travelNavItems = navItems.filter((item) => item.to === '/trip')
 
 export function AppShell() {
   const { state, activeTrip, setActiveTrip, saveStatus } = useWardrobe()
@@ -64,6 +76,31 @@ export function AppShell() {
         ? 'Save failed'
         : 'Saved'
 
+  const ownedCount = useMemo(() => state.wardrobe.filter(isOwned).length, [state.wardrobe])
+  const wishlistCount = useMemo(() => state.wardrobe.filter(isWishlist).length, [state.wardrobe])
+
+  const navCountFor = (to: string) =>
+    to === '/looks'
+      ? (state.looks?.length ?? 0)
+      : to === '/wardrobe'
+        ? ownedCount
+        : to === '/wishlist'
+          ? wishlistCount
+          : 0
+
+  const renderNavItem = (item: (typeof navItems)[number]) => {
+    const Icon = item.icon
+    const isActive = item.match(location.pathname)
+    const count = navCountFor(item.to)
+    return (
+      <NavLink key={item.to} to={item.to} className={cn('nav-item', isActive && 'is-active')}>
+        <Icon size={18} strokeWidth={1.7} />
+        <span>{item.label}</span>
+        {count > 0 && <span className="nav-count">{count}</span>}
+      </NavLink>
+    )
+  }
+
   return (
     <div className="app-shell">
       <a
@@ -79,7 +116,7 @@ export function AppShell() {
       </a>
 
       <aside className="sidebar">
-        <Link to="/trip" className="brand">
+        <Link to="/looks" className="brand">
           <span className="brand-mark" aria-hidden="true">
             <span>A</span>
           </span>
@@ -90,23 +127,10 @@ export function AppShell() {
         </Link>
 
         <nav className="main-nav" aria-label="Main navigation">
-          <p className="nav-label">Your space</p>
-          {navItems.map((item) => {
-            const Icon = item.icon
-            const isActive = item.match(location.pathname)
-            return (
-              <NavLink key={item.to} to={item.to} className={cn('nav-item', isActive && 'is-active')}>
-                <Icon size={18} strokeWidth={1.7} />
-                <span>{item.label}</span>
-                {item.to === '/wardrobe' && state.wardrobe.length > 0 && (
-                  <span className="nav-count">{state.wardrobe.length}</span>
-                )}
-                {item.to === '/looks' && (state.looks?.length ?? 0) > 0 && (
-                  <span className="nav-count">{state.looks?.length}</span>
-                )}
-              </NavLink>
-            )
-          })}
+          <p className="nav-label">Style</p>
+          {styleNavItems.map(renderNavItem)}
+          <p className="nav-label nav-label--travel">Travel</p>
+          {travelNavItems.map(renderNavItem)}
         </nav>
 
         <div className="sidebar-rule" />
@@ -175,7 +199,7 @@ export function AppShell() {
       </aside>
 
       <div className="mobile-topbar">
-        <Link to="/trip" className="brand brand-mobile">
+        <Link to="/looks" className="brand brand-mobile">
           <span className="brand-mark" aria-hidden="true">
             <span>A</span>
           </span>

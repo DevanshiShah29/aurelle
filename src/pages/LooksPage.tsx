@@ -3,6 +3,9 @@ import {
   CalendarPlus,
   Check,
   Clock3,
+  Copy,
+  Folder,
+  FolderPlus,
   Heart,
   Layers3,
   Pencil,
@@ -10,19 +13,31 @@ import {
   RotateCcw,
   Search,
   Shirt,
+  SlidersHorizontal,
   Sparkles,
+  Star,
+  Tag,
   Trash2,
+  X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AssignLookModal } from '../components/AssignLookModal'
 import { LookMannequin } from '../components/LookMannequin'
-import { ConfirmDialog, EmptyState, FilterChip, OwnershipBadge, Photo } from '../components/ui'
+import {
+  ConfirmDialog,
+  EmptyState,
+  FilterChip,
+  Modal,
+  OwnershipBadge,
+  Photo,
+} from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
 import {
   CATEGORY_META,
   SELECTION_CATEGORY_ORDER,
   SELECTION_TO_WARDROBE,
 } from '../data/categories'
+import { OCCASION_PRESETS, normalizeOccasion, uniqueOccasions } from '../data/occasions'
 import {
   assignmentsForLook,
   findAssignment,
@@ -31,12 +46,21 @@ import {
   roleSelections,
   samePicks,
 } from '../lib/lookAssignments'
+import {
+  distinctOccasions,
+  duplicateLookName,
+  filterLooks,
+  nextLookName,
+  sortLooks,
+  type LookSort,
+} from '../lib/lookbook'
 import { isWishlist } from '../lib/ownership'
 import { cn } from '../lib/utils'
 import { matchesWardrobeFilters, normalizeWardrobeQuery } from '../lib/wardrobeFilter'
 import type {
   LookAssignment,
   LookAssignmentResult,
+  LookCollection,
   SavedLook,
   SelectionCategory,
   SelectionRole,
@@ -165,6 +189,7 @@ function LookSlotNavigator({
 type DraftGuard =
   | { kind: 'new' }
   | { kind: 'cancel' }
+  | { kind: 'close' }
   | { kind: 'edit'; look: SavedLook }
 
 type AssignmentUndo = {
@@ -179,7 +204,17 @@ type AssignmentUndo = {
 }
 
 export function LooksPage() {
-  const { state, createLook, updateLook, deleteLook, undoLookAssignment, notify } = useWardrobe()
+  const {
+    state,
+    createLook,
+    updateLook,
+    deleteLook,
+    createCollection,
+    updateCollection,
+    deleteCollection,
+    undoLookAssignment,
+    notify,
+  } = useWardrobe()
   const savedLooks = state.looks ?? []
   const studioRef = useRef<HTMLElement>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
@@ -208,6 +243,28 @@ export function LooksPage() {
   const assignedInModalRef = useRef(false)
   const assignTriggerRef = useRef<HTMLElement | null>(null)
   const newLookRef = useRef<HTMLButtonElement>(null)
+
+  // Composer mode: the studio is a focused view, not a permanent section.
+  const [composerOpen, setComposerOpen] = useState(false)
+  const [draftCollectionId, setDraftCollectionId] = useState<string | null>(null)
+  const [draftOccasions, setDraftOccasions] = useState<string[]>([])
+  const [draftFavourite, setDraftFavourite] = useState(false)
+  const [occasionInput, setOccasionInput] = useState('')
+  const [newCollectionInput, setNewCollectionInput] = useState('')
+  const [newCollectionOpen, setNewCollectionOpen] = useState(false)
+
+  // Lookbook browsing state.
+  const [collectionFilter, setCollectionFilter] = useState<string | 'all' | 'favourites'>('all')
+  const [occasionFilter, setOccasionFilter] = useState('')
+  const [lookSearch, setLookSearch] = useState('')
+  const [lookSort, setLookSort] = useState<LookSort>('updated')
+
+  // Collection management.
+  const [collectionsOpen, setCollectionsOpen] = useState(false)
+  const [editingCollection, setEditingCollection] = useState<LookCollection | null>(null)
+  const [collectionNameInput, setCollectionNameInput] = useState('')
+  const [collectionDeleteTarget, setCollectionDeleteTarget] = useState<LookCollection | null>(null)
+  const [sheetCollectionInput, setSheetCollectionInput] = useState('')
 
   const dayById = useMemo(() => {
     const map = new Map<string, { dayNumber: number; title: string; tripName: string }>()
@@ -248,27 +305,80 @@ export function LooksPage() {
     })
   }, [state.wardrobe, activeWardrobeCategories, search, ownershipFilter, favouritesOnly])
 
+  const collections = state.lookCollections ?? []
+  const collectionById = useMemo(
+    () => new Map(collections.map((collection) => [collection.id, collection])),
+    [collections],
+  )
+  const occasionsAvailable = useMemo(() => distinctOccasions(savedLooks), [savedLooks])
+  const visibleLooks = useMemo(() => {
+    const filtered = filterLooks(
+      savedLooks,
+      {
+        collectionId:
+          collectionFilter === 'all' || collectionFilter === 'favourites'
+            ? undefined
+            : collectionFilter,
+        favouritesOnly: collectionFilter === 'favourites',
+        occasion: occasionFilter || undefined,
+        query: lookSearch.trim() || undefined,
+      },
+      itemById,
+      collectionById,
+    )
+    return sortLooks(filtered, lookSort)
+  }, [savedLooks, collectionFilter, occasionFilter, lookSearch, lookSort, itemById, collectionById])
+
   const editingLook = editingLookId
     ? savedLooks.find((look) => look.id === editingLookId)
     : undefined
-  const hasUnsavedChanges = editingLook
-    ? name !== editingLook.name ||
-      notes !== editingLook.notes ||
-      !samePicks(picks, editingLook.picks)
-    : Boolean(name.trim() || notes.trim() || Object.keys(picks).length > 0)
+  const hasUnsavedChanges = (() => {
+    const occasionsMatch = (a: string[], b: string[]) =>
+      a.length === b.length && a.every((tag, index) => tag === b[index])
+    if (editingLook) {
+      return (
+        name !== editingLook.name ||
+        notes !== editingLook.notes ||
+        !samePicks(picks, editingLook.picks) ||
+        (editingLook.collectionId ?? null) !== draftCollectionId ||
+        !occasionsMatch(editingLook.occasions ?? [], draftOccasions) ||
+        (editingLook.favourite ?? false) !== draftFavourite
+      )
+    }
+    return Boolean(
+      name.trim() ||
+        notes.trim() ||
+        Object.keys(picks).length > 0 ||
+        draftCollectionId != null ||
+        draftOccasions.length > 0 ||
+        draftFavourite,
+    )
+  })()
 
   const resetStudio = () => {
     setEditingLookId(null)
     setName('')
     setNotes('')
     setPicks({})
+    setDraftCollectionId(null)
+    setDraftOccasions([])
+    setDraftFavourite(false)
+    setOccasionInput('')
+    setNewCollectionInput('')
+    setNewCollectionOpen(false)
     setSavedNote(null)
     setAnnouncement('')
   }
 
+  // When the composer opens, bring it into view. Runs after the studio renders.
+  useEffect(() => {
+    if (!composerOpen) return
+    studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [composerOpen])
+
   const beginNewLook = () => {
     resetStudio()
-    studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setComposerOpen(true)
     window.setTimeout(() => nameInputRef.current?.focus(), 200)
   }
 
@@ -295,17 +405,32 @@ export function LooksPage() {
     focusStudioName()
   }
 
+  const requestCloseComposer = () => {
+    if (hasUnsavedChanges) {
+      setDraftGuard({ kind: 'close' })
+      return
+    }
+    resetStudio()
+    setComposerOpen(false)
+  }
+
   const applyLookToStudio = (look: SavedLook) => {
     setEditingLookId(look.id)
     setName(look.name)
     setNotes(look.notes)
     setPicks({ ...look.picks })
+    setDraftCollectionId(look.collectionId ?? null)
+    setDraftOccasions(look.occasions ?? [])
+    setDraftFavourite(look.favourite ?? false)
+    setOccasionInput('')
+    setNewCollectionInput('')
+    setNewCollectionOpen(false)
     setSavedNote(null)
     const firstCategory = SELECTION_CATEGORY_ORDER.find((category) =>
       Boolean(look.picks[category]),
     )
     if (firstCategory) setActiveCategory(firstCategory)
-    studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setComposerOpen(true)
   }
 
   const requestEditLook = (look: SavedLook) => {
@@ -314,6 +439,93 @@ export function LooksPage() {
       return
     }
     applyLookToStudio(look)
+  }
+
+  const requestDuplicateLook = (look: SavedLook) => {
+    // Cards only offer Duplicate from the lookbook view, where the composer is
+    // already clean, so there is no draft to discard.
+    const copiedName = duplicateLookName(look.name, savedLooks.map((entry) => entry.name))
+    setEditingLookId(null)
+    setName(copiedName)
+    setNotes(look.notes)
+    setPicks({ ...look.picks })
+    setDraftCollectionId(look.collectionId ?? null)
+    setDraftOccasions(uniqueOccasions(look.occasions ?? []))
+    setDraftFavourite(false)
+    setOccasionInput('')
+    setNewCollectionInput('')
+    setNewCollectionOpen(false)
+    setSavedNote(null)
+    setComposerOpen(true)
+    window.setTimeout(() => nameInputRef.current?.focus(), 200)
+  }
+
+  const addOccasion = (value: string) => {
+    const normalized = normalizeOccasion(value)
+    if (!normalized) {
+      setOccasionInput('')
+      return
+    }
+    setDraftOccasions((current) => uniqueOccasions([...current, normalized]))
+    setOccasionInput('')
+  }
+
+  const removeOccasion = (value: string) => {
+    setDraftOccasions((current) => current.filter((tag) => tag !== value))
+  }
+
+  const suggestedOccasions = OCCASION_PRESETS.filter(
+    (preset) => !draftOccasions.some((tag) => tag.toLowerCase() === preset.toLowerCase()),
+  )
+
+  const submitNewCollection = () => {
+    const trimmed = newCollectionInput.trim()
+    if (!trimmed) return
+    const created = createCollection(trimmed)
+    setDraftCollectionId(created.id)
+    setNewCollectionInput('')
+    setNewCollectionOpen(false)
+    notify(`Created “${created.name}”.`)
+  }
+
+  const submitSheetCollection = () => {
+    const trimmed = sheetCollectionInput.trim()
+    if (!trimmed) return
+    createCollection(trimmed)
+    setSheetCollectionInput('')
+    notify(`Created “${trimmed}”.`)
+  }
+
+  const openCollectionEditor = (collection: LookCollection) => {
+    setEditingCollection(collection)
+    setCollectionNameInput(collection.name)
+  }
+
+  const saveCollectionRename = () => {
+    if (!editingCollection) return
+    const trimmed = collectionNameInput.trim()
+    if (!trimmed || trimmed === editingCollection.name) {
+      setEditingCollection(null)
+      setCollectionNameInput('')
+      return
+    }
+    updateCollection({ ...editingCollection, name: trimmed })
+    notify(`Renamed to “${trimmed}”.`)
+    setEditingCollection(null)
+    setCollectionNameInput('')
+  }
+
+  const confirmDeleteCollection = () => {
+    if (!collectionDeleteTarget) return
+    deleteCollection(collectionDeleteTarget.id)
+    if (collectionFilter === collectionDeleteTarget.id) setCollectionFilter('all')
+    if (draftCollectionId === collectionDeleteTarget.id) setDraftCollectionId(null)
+    notify(`Deleted “${collectionDeleteTarget.name}”.`)
+    setCollectionDeleteTarget(null)
+  }
+
+  const toggleLookFavourite = (look: SavedLook) => {
+    updateLook({ ...look, favourite: !look.favourite })
   }
 
   const togglePiece = (category: SelectionCategory, item: WardrobeItem) => {
@@ -346,7 +558,9 @@ export function LooksPage() {
       notify('Pick at least one piece from your wardrobe before saving.')
       return null
     }
-    const resolvedName = name.trim() || `Look ${savedLooks.length + 1}`
+    const resolvedName =
+      name.trim() || nextLookName(savedLooks.map((look) => look.name))
+    const resolvedOccasions = uniqueOccasions(draftOccasions)
     if (editingLookId) {
       const existing = savedLooks.find((l) => l.id === editingLookId)
       if (existing) {
@@ -356,6 +570,24 @@ export function LooksPage() {
           notes: notes.trim(),
           picks: { ...picks },
           updatedAt: new Date().toISOString(),
+        }
+        // Only write the new organisation fields when they are set or when an
+        // existing value is being cleared. Editing a pre-Phase-1 look without
+        // touching these fields leaves its stored object free of new defaults.
+        if (draftCollectionId !== null) {
+          updated.collectionId = draftCollectionId
+        } else if (existing.collectionId != null) {
+          updated.collectionId = null
+        }
+        if (resolvedOccasions.length > 0) {
+          updated.occasions = resolvedOccasions
+        } else if ((existing.occasions?.length ?? 0) > 0) {
+          updated.occasions = []
+        }
+        if (draftFavourite) {
+          updated.favourite = true
+        } else if (existing.favourite) {
+          updated.favourite = false
         }
         updateLook(updated)
         setSavedNote(null)
@@ -367,6 +599,9 @@ export function LooksPage() {
       name: resolvedName,
       notes: notes.trim(),
       picks,
+      collectionId: draftCollectionId ?? null,
+      occasions: resolvedOccasions,
+      favourite: draftFavourite,
     })
     setSavedNote(null)
     notify(`Saved “${created.name}” to your lookbook.`)
@@ -375,7 +610,10 @@ export function LooksPage() {
 
   const handleSave = () => {
     const saved = persistLook()
-    if (saved) resetStudio()
+    if (saved) {
+      resetStudio()
+      setComposerOpen(false)
+    }
   }
 
   const handleSaveAndAssign = () => {
@@ -460,6 +698,7 @@ export function LooksPage() {
     if (!draftGuard) return ''
     if (draftGuard.kind === 'new') return 'Start a new look?'
     if (draftGuard.kind === 'cancel') return 'Discard your changes?'
+    if (draftGuard.kind === 'close') return 'Close the composer?'
     return `Open “${draftGuard.look.name}”?`
   })()
 
@@ -473,6 +712,11 @@ export function LooksPage() {
     if (draftGuard.kind === 'cancel') {
       return `Your edits to “${editingLook?.name ?? 'this look'}” aren’t saved.`
     }
+    if (draftGuard.kind === 'close') {
+      return editingLook
+        ? `Your changes to “${editingLook.name}” aren’t saved.`
+        : 'Your current draft isn’t saved yet.'
+    }
     const unsaved = editingLook
       ? `Your changes to “${editingLook.name}” aren’t saved yet.`
       : 'Your current draft isn’t saved yet.'
@@ -483,10 +727,9 @@ export function LooksPage() {
     if (!draftGuard) return ''
     if (draftGuard.kind === 'new') return 'Start new look'
     if (draftGuard.kind === 'cancel') return 'Discard changes'
+    if (draftGuard.kind === 'close') return 'Discard and close'
     return 'Discard and open'
   })()
-
-  const hasSavedLooks = savedLooks.length > 0
 
   const studioSection = (
       <section ref={studioRef} className="looks-studio" aria-label="Look builder">
@@ -543,6 +786,136 @@ export function LooksPage() {
                 placeholder="e.g. Great for breezy temple mornings or café stops"
               />
             </label>
+          </div>
+
+          <div className="looks-meta-fields">
+            <div className="looks-collection-row">
+              <label className="looks-field looks-collection-select">
+                <span>Collection</span>
+                <select
+                  value={draftCollectionId ?? ''}
+                  onChange={(event) => setDraftCollectionId(event.target.value || null)}
+                >
+                  <option value="">No collection</option>
+                  {collections.map((collection) => (
+                    <option key={collection.id} value={collection.id}>
+                      {collection.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="looks-new-collection-button"
+                onClick={() => setNewCollectionOpen((current) => !current)}
+              >
+                <FolderPlus size={14} />
+                New collection
+              </button>
+              <button
+                type="button"
+                className={cn('looks-favourite-toggle', draftFavourite && 'is-on')}
+                aria-pressed={draftFavourite}
+                onClick={() => setDraftFavourite((current) => !current)}
+                title={draftFavourite ? 'Remove from favourites' : 'Add to favourites'}
+              >
+                <Star size={15} fill={draftFavourite ? 'currentColor' : 'none'} />
+                Favourite
+              </button>
+            </div>
+
+            {newCollectionOpen && (
+              <div className="looks-new-collection">
+                <input
+                  type="text"
+                  value={newCollectionInput}
+                  onChange={(event) => setNewCollectionInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') submitNewCollection()
+                  }}
+                  placeholder="Collection name"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  className="button button-secondary button-small"
+                  onClick={submitNewCollection}
+                  disabled={!newCollectionInput.trim()}
+                >
+                  Add
+                </button>
+                <button
+                  type="button"
+                  className="button button-ghost button-small"
+                  onClick={() => {
+                    setNewCollectionInput('')
+                    setNewCollectionOpen(false)
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+
+            <div className="looks-occasions">
+              <span className="looks-occasions-label">
+                <Tag size={14} />
+                Occasions
+              </span>
+              {draftOccasions.length > 0 && (
+                <div className="looks-occasion-chips">
+                  {draftOccasions.map((tag) => (
+                    <span key={tag} className="looks-occasion-chip">
+                      {tag}
+                      <button
+                        type="button"
+                        onClick={() => removeOccasion(tag)}
+                        aria-label={`Remove ${tag}`}
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="looks-occasion-add">
+                <input
+                  type="text"
+                  value={occasionInput}
+                  onChange={(event) => setOccasionInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      addOccasion(occasionInput)
+                    }
+                  }}
+                  placeholder="e.g. Work, Brunch"
+                />
+                <button
+                  type="button"
+                  className="button button-secondary button-small"
+                  onClick={() => addOccasion(occasionInput)}
+                  disabled={!occasionInput.trim()}
+                >
+                  Add
+                </button>
+              </div>
+              {suggestedOccasions.length > 0 && (
+                <div className="looks-occasion-suggestions">
+                  {suggestedOccasions.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className="looks-suggestion-chip"
+                      onClick={() => addOccasion(preset)}
+                    >
+                      <Plus size={12} />
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           {selectedPieces.length > 0 ? (
@@ -727,17 +1100,119 @@ export function LooksPage() {
               {savedLooks.length > 0 && <span className="looks-count">{savedLooks.length}</span>}
             </h2>
           </div>
+          <button
+            type="button"
+            className="button button-quiet button-small"
+            onClick={() => setCollectionsOpen(true)}
+          >
+            <Folder size={15} />
+            Manage collections
+          </button>
         </div>
+
+        {savedLooks.length > 0 && (
+          <div className="looks-collection-rail" aria-label="Filter by collection">
+            <FilterChip active={collectionFilter === 'all'} onClick={() => setCollectionFilter('all')}>
+              All looks
+            </FilterChip>
+            <FilterChip
+              active={collectionFilter === 'favourites'}
+              onClick={() => setCollectionFilter('favourites')}
+            >
+              Favourites
+            </FilterChip>
+            {collections.map((collection) => (
+              <FilterChip
+                key={collection.id}
+                active={collectionFilter === collection.id}
+                onClick={() => setCollectionFilter(collection.id)}
+              >
+                {collection.name}
+              </FilterChip>
+            ))}
+          </div>
+        )}
+
+        {savedLooks.length > 0 && (
+        <div className="looks-browse-bar">
+          <label className="looks-browse-search">
+            <Search size={15} />
+            <span className="visually-hidden">Search looks</span>
+            <input
+              type="search"
+              value={lookSearch}
+              onChange={(event) => setLookSearch(event.target.value)}
+              placeholder="Search looks and pieces…"
+            />
+          </label>
+          <div className="looks-browse-controls">
+            {occasionsAvailable.length > 0 && (
+              <label className="looks-browse-select">
+                <span className="visually-hidden">Filter by occasion</span>
+                <select
+                  value={occasionFilter}
+                  onChange={(event) => setOccasionFilter(event.target.value)}
+                >
+                  <option value="">All occasions</option>
+                  {occasionsAvailable.map((occasion) => (
+                    <option key={occasion} value={occasion}>
+                      {occasion}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="looks-browse-select">
+              <SlidersHorizontal size={13} />
+              <span className="visually-hidden">Sort looks</span>
+              <select
+                value={lookSort}
+                onChange={(event) => setLookSort(event.target.value as LookSort)}
+              >
+                <option value="updated">Recently updated</option>
+                <option value="newest">Newest first</option>
+                <option value="name">Name A–Z</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        )}
 
         {savedLooks.length === 0 ? (
           <EmptyState
             icon={<Layers3 size={28} />}
+            eyebrow="Start with an outfit"
             title="No saved looks yet"
-            copy="Build your first outfit in the studio above, save it here, and assign it directly to any day of your trip."
+            copy="Create your first outfit from your wardrobe, then revisit and reuse it any time."
+            action={
+              <button type="button" className="button button-primary" onClick={requestNewLook}>
+                <Plus size={16} />
+                Create your first look
+              </button>
+            }
+          />
+        ) : visibleLooks.length === 0 ? (
+          <EmptyState
+            icon={<Search size={28} />}
+            title="No looks match"
+            copy="Try a different search, occasion or collection."
+            action={
+              <button
+                type="button"
+                className="button button-quiet"
+                onClick={() => {
+                  setLookSearch('')
+                  setOccasionFilter('')
+                  setCollectionFilter('all')
+                }}
+              >
+                Clear filters
+              </button>
+            }
           />
         ) : (
           <div className="looks-grid">
-            {savedLooks.map((look) => {
+            {visibleLooks.map((look) => {
               const pieces = SELECTION_CATEGORY_ORDER.flatMap((category) => {
                 const itemId = look.picks[category]
                 const item = itemId ? itemById.get(itemId) : undefined
@@ -768,6 +1243,11 @@ export function LooksPage() {
                   } => Boolean(entry),
                 )
               const editedAssignments = assignments.filter((entry) => entry.state === 'edited')
+              const collection = look.collectionId
+                ? collectionById.get(look.collectionId)
+                : undefined
+              const occasions = look.occasions ?? []
+              const wishlistCount = pieces.filter((piece) => isWishlist(piece.item)).length
 
               return (
                 <article key={look.id} className="saved-look-card">
@@ -781,12 +1261,30 @@ export function LooksPage() {
                     <div className="saved-look-icon-actions">
                       <button
                         type="button"
+                        className={cn('icon-button', 'saved-look-favourite', look.favourite && 'is-favourite')}
+                        onClick={() => toggleLookFavourite(look)}
+                        aria-label={look.favourite ? 'Remove from favourites' : 'Add to favourites'}
+                        title={look.favourite ? 'Remove from favourites' : 'Add to favourites'}
+                      >
+                        <Star size={15} fill={look.favourite ? 'currentColor' : 'none'} />
+                      </button>
+                      <button
+                        type="button"
                         className="icon-button"
                         onClick={() => requestEditLook(look)}
                         aria-label={`Edit ${look.name}`}
                         title="Edit in studio"
                       >
                         <Pencil size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() => requestDuplicateLook(look)}
+                        aria-label={`Duplicate ${look.name}`}
+                        title="Duplicate as a variation"
+                      >
+                        <Copy size={15} />
                       </button>
                       <button
                         type="button"
@@ -799,6 +1297,29 @@ export function LooksPage() {
                       </button>
                     </div>
                   </div>
+
+                  {(collection || occasions.length > 0 || wishlistCount > 0) && (
+                    <div className="saved-look-chips">
+                      {collection && (
+                        <span className="saved-look-chip saved-look-collection">
+                          <Folder size={11} />
+                          {collection.name}
+                        </span>
+                      )}
+                      {occasions.map((tag) => (
+                        <span key={tag} className="saved-look-chip">
+                          <Tag size={11} />
+                          {tag}
+                        </span>
+                      ))}
+                      {wishlistCount > 0 && (
+                        <span className="saved-look-chip saved-look-wishlist">
+                          <Heart size={11} fill="currentColor" />
+                          {wishlistCount} wishlist
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   {look.notes && <p className="saved-look-notes">{look.notes}</p>}
 
@@ -863,7 +1384,7 @@ export function LooksPage() {
                       }}
                     >
                       <CalendarPlus size={15} />
-                      Assign to day
+                      Add to a trip day
                     </button>
                   </div>
                 </article>
@@ -878,22 +1399,35 @@ export function LooksPage() {
     <div className="page looks-page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Lookbook studio</p>
-          <h1>Create &amp; assign looks</h1>
+          <p className="eyebrow">{composerOpen ? 'Lookbook studio' : 'Your lookbook'}</p>
+          <h1>{composerOpen ? (editingLookId ? 'Edit look' : 'New look') : 'Lookbook'}</h1>
           <p className="page-subtitle">
-            Compose complete outfits from your wardrobe and assign any saved look straight to a trip day.
+            {composerOpen
+              ? 'Compose an outfit from your wardrobe, then save it to your lookbook.'
+              : 'Create, organise and revisit outfit combinations from your wardrobe.'}
           </p>
         </div>
         <div className="page-header-actions">
-          <button
-            ref={newLookRef}
-            type="button"
-            className="button button-primary"
-            onClick={requestNewLook}
-          >
-            <Plus size={16} />
-            New look
-          </button>
+          {composerOpen ? (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={requestCloseComposer}
+            >
+              <X size={16} />
+              Back to lookbook
+            </button>
+          ) : (
+            <button
+              ref={newLookRef}
+              type="button"
+              className="button button-primary"
+              onClick={requestNewLook}
+            >
+              <Plus size={16} />
+              New look
+            </button>
+          )}
         </div>
       </header>
 
@@ -918,17 +1452,7 @@ export function LooksPage() {
         </div>
       )}
 
-      {hasSavedLooks ? (
-        <>
-          {lookbookSection}
-          {studioSection}
-        </>
-      ) : (
-        <>
-          {studioSection}
-          {lookbookSection}
-        </>
-      )}
+      {composerOpen ? studioSection : lookbookSection}
 
       <AssignLookModal
         open={Boolean(assignTarget)}
@@ -940,6 +1464,7 @@ export function LooksPage() {
             if (assignFromStudio) {
               setAssignFromStudio(false)
               resetStudio()
+              setComposerOpen(false)
             }
           } else if (assignFromStudio) {
             setSavedNote('Saved to your lookbook — assign it any time.')
@@ -971,6 +1496,9 @@ export function LooksPage() {
           } else if (draftGuard.kind === 'cancel') {
             resetStudio()
             focusStudioName()
+          } else if (draftGuard.kind === 'close') {
+            resetStudio()
+            setComposerOpen(false)
           } else {
             applyLookToStudio(draftGuard.look)
             focusStudioName()
@@ -994,6 +1522,122 @@ export function LooksPage() {
           }
           setDeleteTarget(null)
         }}
+      />
+
+      <Modal
+        open={collectionsOpen}
+        onClose={() => {
+          setCollectionsOpen(false)
+          setEditingCollection(null)
+          setCollectionNameInput('')
+          setSheetCollectionInput('')
+        }}
+        title="Collections"
+        kicker="Organise your lookbook"
+        size="small"
+      >
+        <div className="collections-manager">
+          <div className="collections-create">
+            <input
+              type="text"
+              value={sheetCollectionInput}
+              onChange={(event) => setSheetCollectionInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') submitSheetCollection()
+              }}
+              placeholder="New collection name"
+            />
+            <button
+              type="button"
+              className="button button-primary button-small"
+              onClick={submitSheetCollection}
+              disabled={!sheetCollectionInput.trim()}
+            >
+              <Plus size={14} />
+              Create
+            </button>
+          </div>
+
+          {collections.length === 0 ? (
+            <p className="collections-empty">
+              No collections yet — create one to group your looks.
+            </p>
+          ) : (
+            <ul className="collections-list">
+              {collections.map((collection) => (
+                <li key={collection.id} className="collections-row">
+                  {editingCollection?.id === collection.id ? (
+                    <>
+                      <input
+                        type="text"
+                        value={collectionNameInput}
+                        onChange={(event) => setCollectionNameInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') saveCollectionRename()
+                          if (event.key === 'Escape') setEditingCollection(null)
+                        }}
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        className="button button-secondary button-small"
+                        onClick={saveCollectionRename}
+                        disabled={!collectionNameInput.trim()}
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        onClick={() => setEditingCollection(null)}
+                        aria-label="Cancel rename"
+                      >
+                        <X size={14} />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="collections-name">
+                        <Folder size={14} />
+                        {collection.name}
+                      </span>
+                      <div className="collections-actions">
+                        <button
+                          type="button"
+                          className="icon-button"
+                          onClick={() => openCollectionEditor(collection)}
+                          aria-label={`Rename ${collection.name}`}
+                          title="Rename"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-button"
+                          onClick={() => setCollectionDeleteTarget(collection)}
+                          aria-label={`Delete ${collection.name}`}
+                          title="Delete collection"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(collectionDeleteTarget)}
+        title={`Delete “${collectionDeleteTarget?.name ?? ''}”?`}
+        message="Looks in this collection stay in your lookbook — they'll just be un-filed."
+        confirmLabel="Delete collection"
+        tone="danger"
+        onClose={() => setCollectionDeleteTarget(null)}
+        onConfirm={confirmDeleteCollection}
       />
     </div>
   )

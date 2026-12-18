@@ -12,6 +12,7 @@ import { SEEDED_WARDROBE, WARDROBE_SEED_VERSION } from '../data/seedWardrobe'
 import { openAurelleDb, STATE_STORE_NAME } from './indexedDb'
 import { extractApiImageHash, putOfflineImageBlob } from './imageCache'
 import { normalizeAssignments } from './lookAssignments'
+import { normalizeLookCollections } from './lookbook'
 import { withDefaultOwnership } from './ownership'
 import type {
   AppState,
@@ -274,6 +275,7 @@ function normalizeState(value: unknown): AppState | null {
             typeof look.picks === 'object',
         )
       : [],
+    lookCollections: normalizeLookCollections(candidate.lookCollections),
     lookAssignments: normalizeAssignments(candidate.lookAssignments),
     preferences:
       Array.isArray(candidate.preferences) && candidate.preferences.length > 0

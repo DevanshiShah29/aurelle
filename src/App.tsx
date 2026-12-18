@@ -6,6 +6,7 @@ import { DayPlannerPage } from './pages/DayPlannerPage'
 import { LooksPage } from './pages/LooksPage'
 import { TripPage } from './pages/TripPage'
 import { WardrobePage } from './pages/WardrobePage'
+import { WishlistPage } from './pages/WishlistPage'
 
 function LoadingScreen() {
   return (
@@ -31,12 +32,13 @@ function AppRoutes() {
     <HashRouter>
       <Routes>
         <Route element={<AppShell />}>
-          <Route index element={<Navigate to="/trip" replace />} />
+          <Route index element={<Navigate to="/looks" replace />} />
           <Route path="/trip" element={<TripPage />} />
           <Route path="/trip/day/:dayId" element={<DayPlannerPage />} />
           <Route path="/looks" element={<LooksPage />} />
+          <Route path="/wishlist" element={<WishlistPage />} />
           <Route path="/wardrobe" element={<WardrobePage />} />
-          <Route path="*" element={<Navigate to="/trip" replace />} />
+          <Route path="*" element={<Navigate to="/looks" replace />} />
         </Route>
       </Routes>
       <Toast />
