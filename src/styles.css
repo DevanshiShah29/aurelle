@@ -10790,3 +10790,325 @@ button.mannequin-legend-item:hover svg {
     flex-direction: column;
   }
 }
+
+/* ---------- Phase 4 — Occasion styling preview ---------- */
+
+.occasion-style-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.occasion-style-intro {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.occasion-style-field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.occasion-style-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.occasion-style-field-head h3 {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.occasion-style-field-head span {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.occasion-style-presets,
+.occasion-style-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.occasion-style-input {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.occasion-style-input span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.occasion-style-input input {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.occasion-style-input input:focus {
+  outline: none;
+  border-color: var(--rose);
+  box-shadow: 0 0 0 3px rgba(185, 107, 115, 0.13);
+}
+
+.occasion-style-context-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.occasion-style-context-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.occasion-style-summary {
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.occasion-style-summary strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.occasion-style-fallback-note {
+  margin-top: -8px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.occasion-style-prompt {
+  padding: 26px 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.occasion-style-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.occasion-style-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.occasion-style-suggestion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.occasion-style-suggestion-title {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.occasion-style-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.occasion-style-badge.is-complete {
+  background: var(--sage-soft);
+  color: var(--sage-deep);
+}
+
+.occasion-style-badge.is-partial {
+  background: var(--gold-soft);
+  color: var(--gold-ink);
+}
+
+.occasion-style-pieces {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.occasion-style-piece {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
+
+.occasion-style-piece-dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  margin-top: 3px;
+  border-radius: 50%;
+}
+
+.occasion-style-piece-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.occasion-style-piece-copy strong {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.occasion-style-piece-copy span {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.occasion-style-reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 16px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.occasion-style-missing {
+  color: var(--gold-ink);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.occasion-style-unmet {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.occasion-style-suggestion-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.occasion-style-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.occasion-style-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 38px 22px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  text-align: center;
+}
+
+.occasion-style-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--sage-soft);
+  color: var(--sage-deep);
+}
+
+.occasion-style-empty strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.occasion-style-empty p {
+  max-width: 42ch;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.occasion-style-error {
+  margin-top: 2px;
+}
+
+@media (max-width: 560px) {
+  .occasion-style-field {
+    padding: 12px;
+  }
+
+  .occasion-style-pieces {
+    grid-template-columns: 1fr;
+  }
+
+  .occasion-style-readonly {
+    width: 100%;
+  }
+
+  .occasion-style-suggestion-actions .button {
+    width: 100%;
+  }
+}
