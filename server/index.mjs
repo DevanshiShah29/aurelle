@@ -14,6 +14,18 @@ import {
   poolOptions,
 } from './neon.mjs'
 import { extractWebpDimensions, hashImageBytes, parseDataUrl } from './images.mjs'
+import {
+  checkLoginAllowed,
+  clearSessionCookieHeader,
+  createSessionToken,
+  ensureSessionSecret,
+  isAuthenticated,
+  loginKey,
+  recordLoginFailure,
+  recordLoginSuccess,
+  sessionCookieHeader,
+  verifyCredentials,
+} from './auth.mjs'
 
 const { Pool } = pg
 
@@ -44,7 +56,7 @@ const SKIP_LEGACY_MIGRATION = process.env.AURELLE_SKIP_LEGACY_MIGRATION === '1'
 
 if (!USE_NEON) mkdirSync(path.dirname(DB_PATH), { recursive: true })
 
-function send(response, status, payload) {
+function send(response, status, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload)
   try {
     response.writeHead(status, {
@@ -53,11 +65,18 @@ function send(response, status, payload) {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
+      ...extraHeaders,
     })
     response.end(body)
   } catch {
     // The browser closed the connection (for example during a reload).
   }
+}
+
+function requireAuth(request, response) {
+  if (isAuthenticated(request)) return true
+  send(response, 401, { error: 'Unauthorized' })
+  return false
 }
 
 function readBody(request) {
@@ -457,7 +476,76 @@ const server = createServer(async (request, response) => {
       return
     }
 
+    if (url.pathname === '/api/login' && request.method === 'POST') {
+      let body
+      try {
+        body = JSON.parse(await readBody(request))
+      } catch {
+        send(response, 400, { error: 'Body must be JSON.' })
+        return
+      }
+      const username = typeof body?.username === 'string' ? body.username : ''
+      const password = typeof body?.password === 'string' ? body.password : ''
+
+      const key = loginKey(request, username)
+      const attempt = checkLoginAllowed(key)
+      if (!attempt.allowed) {
+        send(
+          response,
+          429,
+          {
+            ok: false,
+            error: `Too many attempts. Try again in about ${attempt.retryAfterSec}s.`,
+          },
+          { 'Retry-After': String(attempt.retryAfterSec) },
+        )
+        return
+      }
+
+      if (!verifyCredentials(username, password)) {
+        recordLoginFailure(key)
+        send(response, 401, { ok: false, error: 'Incorrect username or password.' })
+        return
+      }
+      recordLoginSuccess(key)
+
+      response.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Set-Cookie': sessionCookieHeader(createSessionToken()),
+        'Access-Control-Allow-Origin': '*',
+      })
+      response.end(JSON.stringify({ ok: true }))
+      return
+    }
+
+    if (url.pathname === '/api/logout' && request.method === 'POST') {
+      response.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Set-Cookie': clearSessionCookieHeader(),
+        'Access-Control-Allow-Origin': '*',
+      })
+      response.end(JSON.stringify({ ok: true }))
+      return
+    }
+
+    if (url.pathname === '/api/session' && request.method === 'GET') {
+      if (isAuthenticated(request)) {
+        // Slide the session window on each heartbeat so idle expiry is enforced
+        // from the moment of last activity, not first login.
+        response.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Set-Cookie': sessionCookieHeader(createSessionToken()),
+          'Access-Control-Allow-Origin': '*',
+        })
+        response.end(JSON.stringify({ authenticated: true }))
+        return
+      }
+      send(response, 200, { authenticated: false })
+      return
+    }
+
     if (url.pathname === '/api/events' && request.method === 'GET') {
+      if (!requireAuth(request, response)) return
       response.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
@@ -480,6 +568,7 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === '/api/images' && request.method === 'GET') {
+      if (!requireAuth(request, response)) return
       const kind = url.searchParams.get('kind')?.trim() || undefined
       const images = await store.listImages(kind)
       send(response, 200, { count: images.length, images })
@@ -488,6 +577,7 @@ const server = createServer(async (request, response) => {
 
     const imageMatch = /^\/api\/images\/([a-f0-9]{16,64})$/.exec(url.pathname)
     if (imageMatch && request.method === 'GET') {
+      if (!requireAuth(request, response)) return
       const image = await store.readImage(imageMatch[1])
       if (!image) {
         send(response, 404, { error: 'Image not found' })
@@ -517,6 +607,7 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === '/api/state' && request.method === 'GET') {
+      if (!requireAuth(request, response)) return
       const current = await store.readState()
       if (!current) {
         send(response, 200, {
@@ -532,6 +623,7 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === '/api/state' && (request.method === 'PUT' || request.method === 'POST')) {
+      if (!requireAuth(request, response)) return
       const body = await readBody(request)
       let raw
       try {
@@ -564,6 +656,7 @@ const server = createServer(async (request, response) => {
     }
 
     if (url.pathname === '/api/history' && request.method === 'GET') {
+      if (!requireAuth(request, response)) return
       const limit = Math.min(Number(url.searchParams.get('limit') ?? 10) || 10, HISTORY_LIMIT)
       const history = await store.listHistory(limit)
       send(response, 200, { backend: store.backend, history })
@@ -588,6 +681,8 @@ const server = createServer(async (request, response) => {
 })
 
 async function start() {
+  ensureSessionSecret()
+
   if (USE_NEON) {
     const directPool = new Pool(poolOptions(DATABASE_URL_DIRECT, 2))
     try {

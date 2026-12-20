@@ -1,9 +1,6 @@
 import { getNeonStore, parseStateWriteBody, readJsonBody } from '../server/neon.mjs'
+import { isAuthenticated } from '../server/auth.mjs'
 
-/**
- * NOTE: This endpoint is unauthenticated (`auth: false` in neon.ts) and is
- * acceptable only while deployment access remains private.
- */
 export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader('Access-Control-Allow-Origin', '*')
@@ -12,6 +9,11 @@ export default async function handler(request, response) {
 
   if (request.method === 'OPTIONS') {
     response.status(204).end()
+    return
+  }
+
+  if (!isAuthenticated(request)) {
+    response.status(401).json({ error: 'Unauthorized' })
     return
   }
 

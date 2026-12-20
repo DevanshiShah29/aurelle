@@ -57,4 +57,16 @@ The API uses `pg` with the pooled connection for request traffic and the direct 
 - The route is drawn from approximate coordinates for each stop; distances and drive times come from the supplied itinerary, not live traffic.
 - The AI stylist runs on-device from a transparent scoring model (weather, scene type, walking, modesty, palette and your saved style profile). No wardrobe photos leave your device.
 - The style profile starts with the requested preferences (cute skirts and dresses, feminine Pinterest-inspired looks, modest temple outfits, cold-weather layering and practical sightseeing) and can be personalised.
-- **Private deployment & concurrency:** State writes use `expectedRevision` (`409 Conflict` when the server holds a newer revision, prompting clients to fetch the latest state instead of overwriting it). The API endpoints (`/api/state`, `/api/images`, `/api/history`, `/api/events`) are unauthenticated (`auth: false` in `neon.ts`), which is acceptable only while deployment access remains private.
+- **Private deployment & concurrency:** State writes use `expectedRevision` (`409 Conflict` when the server holds a newer revision, prompting clients to fetch the latest state instead of overwriting it).
+
+## Login
+
+The wardrobe is gated behind a single login (one username, one passphrase) so a
+random visitor can't open it just by visiting the site.
+
+- Credentials are stored server-side as a salted scrypt hash in `server/auth.mjs` — the plaintext username and passphrase never appear in the source. Set `AURELLE_USERNAME` and `AURELLE_PASSWORD` in `.env.local` (gitignored) to rotate them without editing code.
+- Signing in issues a stateless, HMAC-signed session token in an `HttpOnly` cookie, and the API endpoints (`/api/state`, `/api/images`, `/api/history`, `/api/events`) reject requests that don't carry a valid session.
+- `AURELLE_SESSION_SECRET` is **required in production** — the server refuses to start without it, and never falls back to a committed secret. In development a random per-process secret is generated automatically.
+- Sessions expire after 30 minutes of inactivity: the client signs out on idle, and the server enforces the same expiry on the token itself.
+- Login attempts are rate-limited (10 failures lock the address+username for 15 minutes). On serverless platforms this is per-instance; a shared store would be needed for a hard cross-instance cap, but it is enough to stop casual brute-forcing of a private app.
+- When the API is unreachable (offline / static hosting), the app falls back to its previous local behaviour rather than blocking access.

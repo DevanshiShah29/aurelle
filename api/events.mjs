@@ -1,4 +1,5 @@
 import { getNeonStore } from '../server/neon.mjs'
+import { isAuthenticated } from '../server/auth.mjs'
 
 // Keep the stream short enough for a serverless invocation, then let
 // EventSource reconnect. Local development uses the long-lived SSE server.
@@ -9,6 +10,11 @@ export default async function handler(request, response) {
   if (request.method !== 'GET') {
     response.setHeader('Allow', 'GET')
     response.status(405).json({ error: 'Method not allowed' })
+    return
+  }
+
+  if (!isAuthenticated(request)) {
+    response.status(401).json({ error: 'Unauthorized' })
     return
   }
 

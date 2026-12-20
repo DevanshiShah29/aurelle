@@ -1,4 +1,5 @@
 import { getNeonStore } from '../../server/neon.mjs'
+import { isAuthenticated } from '../../server/auth.mjs'
 
 const CACHE_CONTROL = 'public, max-age=31536000, immutable'
 
@@ -8,6 +9,11 @@ export default async function handler(request, response) {
   if (request.method !== 'GET') {
     response.setHeader('Allow', 'GET')
     response.status(405).json({ error: 'Method not allowed' })
+    return
+  }
+
+  if (!isAuthenticated(request)) {
+    response.status(401).json({ error: 'Unauthorized' })
     return
   }
 

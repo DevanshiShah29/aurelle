@@ -1,10 +1,13 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
-import { Toast } from './components/ui'
+import { Toast, WishlistUndoNotice } from './components/ui'
+import { AuthProvider, useAuth } from './context/AuthContext'
 import { WardrobeProvider, useWardrobe } from './context/WardrobeContext'
 import { DayPlannerPage } from './pages/DayPlannerPage'
+import { LoginPage } from './pages/LoginPage'
 import { LooksPage } from './pages/LooksPage'
 import { TripPage } from './pages/TripPage'
+import { WardrobeInsightsPage } from './pages/WardrobeInsightsPage'
 import { WardrobePage } from './pages/WardrobePage'
 import { WishlistPage } from './pages/WishlistPage'
 
@@ -37,19 +40,36 @@ function AppRoutes() {
           <Route path="/trip/day/:dayId" element={<DayPlannerPage />} />
           <Route path="/looks" element={<LooksPage />} />
           <Route path="/wishlist" element={<WishlistPage />} />
+          <Route path="/wardrobe/insights" element={<WardrobeInsightsPage />} />
           <Route path="/wardrobe" element={<WardrobePage />} />
           <Route path="*" element={<Navigate to="/looks" replace />} />
         </Route>
       </Routes>
       <Toast />
+      <WishlistUndoNotice />
     </HashRouter>
+  )
+}
+
+function AuthGate() {
+  const { status } = useAuth()
+
+  if (status === 'checking') return <LoadingScreen />
+  if (status === 'unauthenticated') return <LoginPage />
+
+  // `offline` means the API is unreachable: fall back to the existing local
+  // wardrobe behaviour so the app still opens without a connection.
+  return (
+    <WardrobeProvider>
+      <AppRoutes />
+    </WardrobeProvider>
   )
 }
 
 export default function App() {
   return (
-    <WardrobeProvider>
-      <AppRoutes />
-    </WardrobeProvider>
+    <AuthProvider>
+      <AuthGate />
+    </AuthProvider>
   )
 }

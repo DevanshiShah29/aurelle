@@ -5,6 +5,7 @@ import {
   Ellipsis,
   Heart,
   Layers3,
+  LogOut,
   Map,
   Plus,
   Route,
@@ -12,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import { useWardrobe } from '../context/WardrobeContext'
 import { isOwned, isWishlist } from '../lib/ownership'
 import { cn, formatDateRange } from '../lib/utils'
@@ -59,6 +61,7 @@ const travelNavItems = navItems.filter((item) => item.to === '/trip')
 
 export function AppShell() {
   const { state, activeTrip, setActiveTrip, saveStatus } = useWardrobe()
+  const { logout } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const [newTripOpen, setNewTripOpen] = useState(false)
@@ -191,6 +194,14 @@ export function AppShell() {
             {saveStatus === 'error' ? <CloudOff size={14} /> : saveStatus === 'saving' ? <span className="save-pulse" /> : <Check size={14} />}
             {saveLabel}
           </div>
+          <button
+            type="button"
+            className="sidebar-signout"
+            onClick={() => void logout()}
+          >
+            <LogOut size={13} />
+            Sign out
+          </button>
           <p>
             Made for your real wardrobe.
             <Sparkles size={12} />
@@ -258,6 +269,10 @@ export function AppShell() {
         onOpenStyleProfile={() => {
           setMoreOpen(false)
           setStyleProfileOpen(true)
+        }}
+        onSignOut={() => {
+          setMoreOpen(false)
+          void logout()
         }}
       />
 

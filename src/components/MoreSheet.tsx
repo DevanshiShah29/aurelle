@@ -1,4 +1,4 @@
-import { ArrowRight, Plus, Sparkles } from 'lucide-react'
+import { ArrowRight, LogOut, Plus, Sparkles } from 'lucide-react'
 import type { Trip } from '../types'
 import { formatDateRange } from '../lib/utils'
 import { Modal } from './ui'
@@ -11,6 +11,7 @@ export function MoreSheet({
   onSwitchTrip,
   onPlanTrip,
   onOpenStyleProfile,
+  onSignOut,
 }: {
   open: boolean
   onClose: () => void
@@ -19,6 +20,7 @@ export function MoreSheet({
   onSwitchTrip: (tripId: string) => void
   onPlanTrip: () => void
   onOpenStyleProfile: () => void
+  onSignOut: () => void
 }) {
   return (
     <Modal
@@ -65,6 +67,12 @@ export function MoreSheet({
         <button type="button" className="more-sheet-action" onClick={onOpenStyleProfile}>
           <Sparkles size={16} />
           Style profile
+          <ArrowRight size={15} />
+        </button>
+
+        <button type="button" className="more-sheet-action more-sheet-signout" onClick={onSignOut}>
+          <LogOut size={16} />
+          Sign out
           <ArrowRight size={15} />
         </button>
       </div>
