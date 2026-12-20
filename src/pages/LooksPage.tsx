@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
   CalendarPlus,
   Check,
@@ -57,6 +57,7 @@ import {
 } from '../lib/lookbook'
 import { isOwned, isWishlist } from '../lib/ownership'
 import type { OccasionSuggestion } from '../lib/occasionStylist'
+import { useScrollFade } from '../lib/useScrollFade'
 import { cn } from '../lib/utils'
 import { matchesWardrobeFilters, normalizeWardrobeQuery } from '../lib/wardrobeFilter'
 import type {
@@ -97,6 +98,14 @@ function LookSlotNavigator({
 }) {
   const refs = useRef(new Map<SelectionCategory, HTMLButtonElement>())
   const stripRef = useRef<HTMLDivElement>(null)
+  const stripFade = useScrollFade<HTMLDivElement>()
+  const setStripRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      stripRef.current = node
+      stripFade.ref(node)
+    },
+    [stripFade.ref],
+  )
   const pendingFocus = useRef<SelectionCategory | null>(null)
   const isDraft = variant === 'draft'
   const total = SELECTION_CATEGORY_ORDER.length
@@ -141,8 +150,8 @@ function LookSlotNavigator({
 
   return (
     <div
-      ref={stripRef}
-      className={isDraft ? 'looks-draft-strip' : 'looks-slot-strip'}
+      ref={setStripRef}
+      className={cn(isDraft ? 'looks-draft-strip' : 'looks-slot-strip', stripFade.className)}
       role="group"
       aria-label={isDraft ? 'Draft categories' : 'Look categories'}
     >

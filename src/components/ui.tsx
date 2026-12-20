@@ -206,6 +206,7 @@ export function ConfirmDialog({
       title={title}
       kicker="Just checking"
       size="small"
+      variant="sheet"
       footer={
         <>
           <button type="button" className="button button-quiet" onClick={onClose}>

@@ -226,6 +226,14 @@ export function AppShell() {
           </span>
           <button
             type="button"
+            className="mobile-add-trip"
+            onClick={() => setNewTripOpen(true)}
+            aria-label="Plan a new trip"
+          >
+            <Plus size={19} strokeWidth={1.9} />
+          </button>
+          <button
+            type="button"
             className="mobile-more"
             onClick={() => setMoreOpen(true)}
             aria-label="More options"

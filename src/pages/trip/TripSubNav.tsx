@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { useScrollFade } from '../../lib/useScrollFade'
 import { cn } from '../../lib/utils'
 
 export type TripView = 'itinerary' | 'route' | 'inspiration'
@@ -10,9 +11,10 @@ const VIEWS: Array<{ key: TripView; label: string; to: string }> = [
 ]
 
 export function TripSubNav({ view }: { view: TripView }) {
+  const scroller = useScrollFade<HTMLDivElement>()
   return (
     <nav className="trip-subnav" aria-label="Trip sections">
-      <div className="trip-subnav-inner">
+      <div ref={scroller.ref} className={cn('trip-subnav-inner', scroller.className)}>
         {VIEWS.map((item) => (
           <Link
             key={item.key}
