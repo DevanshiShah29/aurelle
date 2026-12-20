@@ -243,9 +243,13 @@ export function AppShell() {
         {navItems.map((item) => {
           const Icon = item.icon
           const isActive = item.match(location.pathname)
+          const count = navCountFor(item.to)
           return (
             <NavLink key={item.to} to={item.to} className={cn('mobile-nav-item', isActive && 'is-active')}>
-              <Icon size={20} strokeWidth={1.7} />
+              <span className="mobile-nav-icon">
+                <Icon size={20} strokeWidth={1.7} />
+                {count > 0 && <span className="mobile-nav-count">{count}</span>}
+              </span>
               <span>{item.shortLabel}</span>
             </NavLink>
           )

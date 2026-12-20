@@ -159,6 +159,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
   font-family: var(--font-body);
   font-size: var(--text-base);
   color: var(--ink);
@@ -281,6 +282,7 @@ textarea:focus-visible,
 
 .app-shell {
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .sidebar {
@@ -588,6 +590,7 @@ textarea:focus-visible,
 
 .app-content {
   min-height: 100vh;
+  min-height: 100dvh;
   margin-left: var(--sidebar-width);
 }
 
@@ -834,6 +837,11 @@ textarea:focus-visible,
 
 .modal-large {
   max-width: 960px;
+}
+
+/* Only visible once the panel becomes a bottom sheet on small screens. */
+.modal-grabber {
+  display: none;
 }
 
 .modal-header {
@@ -6176,13 +6184,35 @@ button.mannequin-legend-item:hover svg {
     border-radius: 13px;
     background: transparent;
     color: rgba(255, 248, 240, 0.72);
-    font-size: 9.5px;
+    font-size: 11px;
     font-weight: 500;
   }
 
   .mobile-nav-item.is-active {
     background: rgba(255, 255, 255, 0.11);
     color: var(--on-ink);
+  }
+
+  .mobile-nav-icon {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .mobile-nav-count {
+    position: absolute;
+    top: -7px;
+    right: -10px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 99px;
+    background: var(--rose);
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    pointer-events: none;
   }
 
   .page {
@@ -7543,7 +7573,7 @@ button.mannequin-legend-item:hover svg {
 .section-aside { font-size: 13.5px; }
 .section-relevant { font-size: 11px; }
 .role-letter { font-size: 10px; }
-.mobile-nav-item { font-size: 11px; }
+.mobile-nav-item { font-size: 11.5px; }
 .brand-mobile .brand-copy span { font-size: 10px; }
 .category-jump-label { font-size: 11.5px; }
 
@@ -7961,12 +7991,36 @@ button.mannequin-legend-item:hover svg {
   }
 
   .modal-panel.modal-sheet {
+    width: 100%;
     max-width: 100%;
-    max-height: min(86vh, 720px);
+    max-height: min(88vh, 88dvh, 820px);
     border-bottom: 0;
-    border-radius: 24px 24px 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-radius: 22px 22px 0 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-shadow: 0 -12px 40px rgba(40, 28, 22, 0.18);
     animation: sheet-up 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  /* Drag handle so the sheet reads as swipeable/dismissable. */
+  .modal-grabber {
+    display: block;
+    width: 38px;
+    height: 4px;
+    flex: 0 0 auto;
+    margin: 8px auto 0;
+    border-radius: 999px;
+    background: rgba(70, 58, 50, 0.18);
+  }
+
+  /* Keep the primary action bar pinned while the long form scrolls. */
+  .modal-sheet .modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: rgba(252, 250, 246, 0.96);
+    backdrop-filter: blur(10px);
   }
 }
 

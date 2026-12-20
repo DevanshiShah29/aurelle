@@ -74,6 +74,7 @@ export function DayEditModal({
       title={`Day ${day.dayNumber} details`}
       kicker={formatDate(day.date, { weekday: 'long', month: 'long', day: 'numeric' })}
       size="large"
+      variant="sheet"
       footer={
         <div className="modal-footer-actions modal-footer-actions-right">
           <button type="button" className="button button-quiet" onClick={onClose}>

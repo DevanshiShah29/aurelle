@@ -450,6 +450,7 @@ export function ItemFormModal({
         title={item ? 'Edit this piece' : 'Add to your wardrobe'}
         kicker={item ? 'Wardrobe piece' : 'A new favourite'}
         size="large"
+        variant="sheet"
         footer={
           <div className="modal-footer-split">
             {item ? (

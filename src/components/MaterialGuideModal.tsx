@@ -54,6 +54,7 @@ export function MaterialGuideModal({
       title="Know your fabrics"
       kicker="Material guide"
       size="large"
+      variant="sheet"
       footer={
         <div className="material-guide-footer">
           <p>

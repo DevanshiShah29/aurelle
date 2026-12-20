@@ -163,6 +163,7 @@ export function OccasionStylingModal({
       title="Style for an occasion"
       kicker="Read-only occasion styling"
       size="large"
+      variant="sheet"
       footer={
         <div className="modal-footer-split">
           <span className="occasion-style-readonly">

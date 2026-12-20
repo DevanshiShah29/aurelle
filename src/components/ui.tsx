@@ -147,6 +147,7 @@ export function Modal({
         tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
       >
+        {variant === 'sheet' && <div className="modal-grabber" aria-hidden="true" />}
         <div className="modal-header">
           <div>
             {kicker && <p className="eyebrow">{kicker}</p>}

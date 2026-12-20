@@ -150,6 +150,7 @@ export function AssignLookModal({
       kicker="Assign to itinerary"
       title={`Assign “${lookName}”`}
       size="medium"
+      variant="sheet"
       footer={
         selectedTrip && selectedTrip.days.length > 0 ? (
           <div className="modal-footer-split">
