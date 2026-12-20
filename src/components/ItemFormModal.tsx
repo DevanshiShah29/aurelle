@@ -9,6 +9,7 @@ import {
   Plus,
   ScanSearch,
   Sparkles,
+  Star,
   Trash2,
   UploadCloud,
 } from 'lucide-react'
@@ -33,13 +34,14 @@ import { useWardrobe } from '../context/WardrobeContext'
 import { detectDominantColour } from '../lib/colourDetection'
 import { ownershipOf } from '../lib/ownership'
 import { cn, createItemId, inferNameFromImageSource } from '../lib/utils'
+import { validateProductUrl, wishlistPriorityOf } from '../lib/wishlist'
 import {
   fileToImageDataUrl,
   imageUrlToDataUrl,
   removeImageBackground,
   type RemovalProgress,
 } from '../lib/background'
-import type { ItemDraft, WardrobeCategory, WardrobeItem, WardrobeMaterial } from '../types'
+import type { ItemDraft, WardrobeCategory, WardrobeItem, WardrobeMaterial, WishlistPriority } from '../types'
 import { MaterialGuideModal } from './MaterialGuideModal'
 import { ConfirmDialog, FormError, Modal, Photo } from './ui'
 
@@ -48,6 +50,8 @@ interface ItemFormModalProps {
   onClose: () => void
   item?: WardrobeItem | null
   initialCategory?: WardrobeCategory
+  /** Open the existing delete confirmation immediately (used by Wishlist cards). */
+  confirmDeleteOnOpen?: boolean
 }
 
 const emptyDraft = (category: WardrobeCategory): ItemDraft => ({
@@ -66,12 +70,23 @@ const emptyDraft = (category: WardrobeCategory): ItemDraft => ({
   materials: [],
   // Most pieces are clothes you already own, so adding one stays effortless.
   ownership: 'owned',
+  wishlistPriority: 'considering',
+  productUrl: '',
 })
 
-export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }: ItemFormModalProps) {
+export function ItemFormModal({
+  open,
+  onClose,
+  item,
+  initialCategory = 'Tops',
+  confirmDeleteOnOpen = false,
+}: ItemFormModalProps) {
   const { state, addItem, updateItem, deleteItem, notify } = useWardrobe()
   const [draft, setDraft] = useState<ItemDraft>(() => emptyDraft(initialCategory))
   const [error, setError] = useState('')
+  const [productError, setProductError] = useState('')
+  const [priorityTouched, setPriorityTouched] = useState(false)
+  const [productTouched, setProductTouched] = useState(false)
   const [photoError, setPhotoError] = useState('')
   const [photoStage, setPhotoStage] = useState<
     'idle' | 'preparing' | 'downloading' | 'processing'
@@ -107,11 +122,16 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
         imageUrl: item.imageUrl ?? '',
         materials: itemMaterials(item),
         ownership: ownershipOf(item),
+        wishlistPriority: wishlistPriorityOf(item),
+        productUrl: item.productUrl ?? '',
       })
     } else {
       setDraft(emptyDraft(initialCategory))
     }
     setError('')
+    setProductError('')
+    setPriorityTouched(false)
+    setProductTouched(false)
     setPhotoError('')
     setPhotoStage('idle')
     setPhotoProgress(0)
@@ -120,11 +140,11 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
     setDragging(false)
     setDetecting(false)
     setColourNote('')
-    setConfirmDeleteOpen(false)
+    setConfirmDeleteOpen(Boolean(item && confirmDeleteOnOpen))
     setMaterialGuideOpen(false)
     setMaterialInput('')
     suggestedName.current = ''
-  }, [open, item, initialCategory])
+  }, [open, item, initialCategory, confirmDeleteOnOpen])
 
   const nextId = item?.id ?? createItemId(draft.category, state.wardrobe, state.removedItemIds)
 
@@ -340,6 +360,17 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
     if (!draft.image) return setError('Add a photo so it can appear in your outfits.')
     if (!draft.color.trim()) return setError('Add the main colour.')
 
+    const isWishlistDraft = draft.ownership === 'wishlist'
+    const trimmedProductUrl = (draft.productUrl ?? '').trim()
+    if (isWishlistDraft && trimmedProductUrl) {
+      const productResult = validateProductUrl(trimmedProductUrl)
+      if (!productResult.ok) {
+        setProductError(productResult.error)
+        return
+      }
+    }
+    setProductError('')
+
     const secondaryColors = normalizeSecondaryColours(draft.color, draft.secondaryColors)
     const draftMaterials = draft.materials ?? []
 
@@ -352,10 +383,18 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
       item ? itemMaterials(item) : [],
     )
 
+    // Keep wishlist-only fields out of the shared spread so untouched legacy
+    // records never gain optional keys just because the form was opened.
+    const baseDraft = { ...draft }
+    delete baseDraft.wishlistPriority
+    delete baseDraft.productUrl
+    const draftPriority: WishlistPriority =
+      draft.wishlistPriority === 'must-have' ? 'must-have' : 'considering'
+
     if (item) {
-      updateItem({
+      const next: WardrobeItem = {
         ...item,
-        ...draft,
+        ...baseDraft,
         name: draft.name.trim(),
         color: draft.color.trim(),
         secondaryColors,
@@ -364,11 +403,21 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
         season: draft.season,
         notes: draft.notes.trim(),
         imageUrl: draft.imageUrl?.trim() || undefined,
-      })
+      }
+      // Wishlist fields are only written while the piece is on the wishlist.
+      // Changing ownership to owned preserves any stored priority/product link.
+      if (isWishlistDraft) {
+        if (draftPriority === 'must-have') next.wishlistPriority = 'must-have'
+        else if (priorityTouched) delete next.wishlistPriority
+
+        if (trimmedProductUrl) next.productUrl = trimmedProductUrl
+        else if (productTouched) delete next.productUrl
+      }
+      updateItem(next)
       notify(`${draft.name.trim()} updated`)
     } else {
-      addItem({
-        ...draft,
+      const newDraft: ItemDraft = {
+        ...baseDraft,
         name: draft.name.trim(),
         color: draft.color.trim(),
         secondaryColors,
@@ -376,7 +425,12 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
         notes: draft.notes.trim(),
         imageUrl: draft.imageUrl?.trim() || undefined,
         materials,
-      })
+      }
+      if (isWishlistDraft) {
+        if (draftPriority === 'must-have') newDraft.wishlistPriority = 'must-have'
+        if (trimmedProductUrl) newDraft.productUrl = trimmedProductUrl
+      }
+      addItem(newDraft)
       notify(`${draft.name.trim()} added to your wardrobe`)
     }
     onClose()
@@ -386,6 +440,7 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
   const primaryKey = draft.color.trim().toLowerCase()
   const secondaryCount = draft.secondaryColors?.length ?? 0
   const selectedMaterials = draft.materials ?? []
+  const draftIsMustHave = draft.wishlistPriority === 'must-have'
 
   return (
     <>
@@ -420,7 +475,7 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
           </div>
         }
       >
-        <form id="item-form" onSubmit={handleSubmit} className="item-form-layout">
+        <form id="item-form" onSubmit={handleSubmit} className="item-form-layout" noValidate>
           <div className="item-photo-column">
             <div
               className={cn(
@@ -609,6 +664,78 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
                   : 'A real piece in your wardrobe, ready to wear and plan with.'}
               </span>
             </div>
+
+            {draft.ownership === 'wishlist' && (
+              <div className="wishlist-form-fields">
+                <div className="field">
+                  <span className="field-label">Wishlist priority</span>
+                  <div
+                    className="segmented-control wishlist-priority-control"
+                    role="group"
+                    aria-label="Wishlist priority"
+                  >
+                    <button
+                      type="button"
+                      className={cn('segment', !draftIsMustHave && 'is-active')}
+                      aria-pressed={!draftIsMustHave}
+                      onClick={() => {
+                        setPriorityTouched(true)
+                        update('wishlistPriority', 'considering')
+                      }}
+                    >
+                      <Heart size={14} fill={!draftIsMustHave ? 'currentColor' : 'none'} />
+                      Considering
+                    </button>
+                    <button
+                      type="button"
+                      className={cn('segment', draftIsMustHave && 'is-active')}
+                      aria-pressed={draftIsMustHave}
+                      onClick={() => {
+                        setPriorityTouched(true)
+                        update('wishlistPriority', 'must-have')
+                      }}
+                    >
+                      <Star size={14} fill={draftIsMustHave ? 'currentColor' : 'none'} />
+                      Must-have
+                    </button>
+                  </div>
+                  <span className="field-hint">
+                    A light signal for how much you want it. Unset priority reads as Considering.
+                  </span>
+                </div>
+
+                <label className="field">
+                  <span className="field-label">
+                    Product link <span className="field-optional">optional</span>
+                  </span>
+                  <input
+                    className={cn('text-input', productError && 'is-invalid')}
+                    type="url"
+                    inputMode="url"
+                    value={draft.productUrl ?? ''}
+                    onChange={(event) => {
+                      setProductTouched(true)
+                      setProductError('')
+                      update('productUrl', event.target.value)
+                    }}
+                    placeholder="https://…"
+                    spellCheck={false}
+                    autoComplete="off"
+                    aria-invalid={productError ? true : undefined}
+                    aria-describedby={productError ? 'product-url-error' : 'product-url-hint'}
+                  />
+                  {productError ? (
+                    <span className="field-error" id="product-url-error" role="alert">
+                      {productError}
+                    </span>
+                  ) : (
+                    <span className="field-hint" id="product-url-hint">
+                      Opens in a new tab. Never fetched, previewed or used as the photo.
+                    </span>
+                  )}
+                </label>
+              </div>
+            )}
 
             <div className="field colour-field">
               <div className="colour-field-head">
@@ -972,7 +1099,12 @@ export function ItemFormModal({ open, onClose, item, initialCategory = 'Tops' }:
 
       <ConfirmDialog
         open={confirmDeleteOpen}
-        onClose={() => setConfirmDeleteOpen(false)}
+        onClose={() => {
+          setConfirmDeleteOpen(false)
+          // The Wishlist card's Delete action opens this confirmation straight
+          // from the card, so cancelling should dismiss the rest of the stack.
+          if (confirmDeleteOnOpen) onClose()
+        }}
         title={`Remove ${item?.name ?? 'this item'}?`}
         message={
           itemUsage.length > 0

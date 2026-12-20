@@ -1,0 +1,234 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import { CATEGORY_META, WARDROBE_CATEGORIES } from '../src/data/categories.ts'
+
+// Node strips types but does not resolve extensionless relative imports used
+// by the Vite app. Resolve them to their .ts files for this helper test.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    try {
+      return nextResolve(specifier, context)
+    } catch (error) {
+      if (
+        (specifier.startsWith('./') || specifier.startsWith('../')) &&
+        !/\.[a-z0-9]+$/i.test(specifier)
+      ) {
+        return nextResolve(`${specifier}.ts`, context)
+      }
+      throw error
+    }
+  },
+})
+
+const {
+  buildWardrobeInsights,
+  colourCoverageNote,
+  materialCoverageNote,
+  categoryCoverageNote,
+} = await import('../src/lib/insights.ts')
+
+function item(id, overrides = {}) {
+  return {
+    id,
+    name: `Piece ${id}`,
+    category: 'Tops',
+    color: 'Ivory',
+    style: 'Classic',
+    season: 'All seasons',
+    warmth: 3,
+    comfort: 3,
+    walking: 3,
+    notes: '',
+    image: 'photo',
+    materials: ['Cotton'],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+describe('wardrobe insights — ownership scope', () => {
+  it('excludes wishlist pieces from every count and coverage note', () => {
+    const result = buildWardrobeInsights([
+      item('O1', { color: 'Red', category: 'Tops', materials: ['Cotton'] }),
+      item('W1', { ownership: 'wishlist', color: 'Blue', category: 'Shoes', materials: [] }),
+      item('W2', { ownership: 'wishlist', color: '', category: 'Legacy coats', materials: [] }),
+    ])
+
+    assert.equal(result.ownedCount, 1)
+    assert.deepEqual(result.colours.map((row) => [row.key, row.count]), [['reds', 1]])
+    assert.deepEqual(result.categories.map((row) => [row.key, row.count]), [['Tops', 1]])
+    assert.deepEqual(result.coverage, {
+      colourMissing: 0,
+      materialMissing: 0,
+      categoryMissing: 0,
+    })
+  })
+})
+
+describe('wardrobe insights — colour distribution', () => {
+  it('counts each owned piece once by primary colour group and ignores secondary colours', () => {
+    const result = buildWardrobeInsights([
+      item('A', { color: 'Ivory', secondaryColors: ['Red', 'Blue'] }),
+      item('B', { color: 'Red' }),
+      item('C', { color: 'Navy' }),
+      item('D', { color: 'Multicolour' }),
+    ])
+
+    assert.equal(result.ownedCount, 4)
+    assert.deepEqual(
+      result.colours.map((row) => [row.key, row.count]),
+      [
+        ['reds', 1],
+        ['blues', 1],
+        ['neutrals', 1],
+        ['multicolour', 1],
+      ],
+    )
+    const total = result.colours.reduce((sum, row) => sum + row.count, 0)
+    assert.equal(total, result.ownedCount)
+    assert.ok(result.colours.find((row) => row.key === 'multicolour').gradient)
+  })
+
+  it('keeps blank or unrecognised colours under Other and reports them as already counted', () => {
+    const result = buildWardrobeInsights([
+      item('A', { color: 'Red' }),
+      item('B', { color: '' }),
+      item('C', { color: 'Chartreuse' }),
+    ])
+
+    assert.deepEqual(
+      result.colours.map((row) => [row.key, row.count]),
+      [
+        ['reds', 1],
+        ['other', 2],
+      ],
+    )
+    const other = result.colours.find((row) => row.key === 'other')
+    assert.equal(result.coverage.colourMissing, 2)
+    assert.equal(other.count, result.coverage.colourMissing)
+    assert.equal(result.colours.reduce((sum, row) => sum + row.count, 0), result.ownedCount)
+    assert.equal(
+      colourCoverageNote(result.coverage.colourMissing),
+      '2 owned pieces have no recognised colour group. They are already counted in the Other row above — this note is not an additional count.',
+    )
+    assert.match(colourCoverageNote(1), /It is already counted in the Other row above/)
+    assert.equal(
+      colourCoverageNote(0),
+      'Every owned piece has a recognised colour group.',
+    )
+  })
+})
+
+describe('wardrobe insights — category reconciliation', () => {
+  it('maps every supported wardrobe category to its canonical meta and row', () => {
+    for (const category of WARDROBE_CATEGORIES) {
+      const meta = CATEGORY_META[category]
+      assert.ok(meta, `missing CATEGORY_META for ${category}`)
+      assert.equal(meta.key, category)
+    }
+
+    const items = WARDROBE_CATEGORIES.map((category, index) =>
+      item(`C${index}`, { category }),
+    )
+    const result = buildWardrobeInsights(items)
+
+    assert.deepEqual(
+      result.categories.map((row) => row.key),
+      WARDROBE_CATEGORIES,
+    )
+    assert.ok(result.categories.every((row) => row.count === 1))
+    assert.equal(result.categories.reduce((sum, row) => sum + row.count, 0), result.ownedCount)
+  })
+
+  it('counts unexpected or legacy category values in an explicit Other row instead of dropping them', () => {
+    const result = buildWardrobeInsights([
+      item('A', { category: 'Tops' }),
+      item('B', { category: 'Legacy coats' }),
+      item('C', { category: 'Dresses' }),
+    ])
+
+    assert.equal(result.ownedCount, 3)
+    assert.deepEqual(
+      result.categories.map((row) => [row.key, row.label, row.count]),
+      [
+        ['Tops', 'Tops', 1],
+        ['other', 'Other', 2],
+      ],
+    )
+    assert.equal(result.coverage.categoryMissing, 2)
+    assert.equal(result.categories.reduce((sum, row) => sum + row.count, 0), result.ownedCount)
+    assert.equal(
+      categoryCoverageNote(result.coverage.categoryMissing),
+      '2 owned pieces use a category outside the standard list. They are already counted in the Other row above — this note is not an additional count.',
+    )
+    assert.equal(
+      categoryCoverageNote(0),
+      'Every owned piece uses a standard wardrobe category.',
+    )
+  })
+})
+
+describe('wardrobe insights — material coverage', () => {
+  it('treats explicit or inferred materials as covered and reports only when neither exists', () => {
+    const result = buildWardrobeInsights([
+      item('A', { materials: ['Cotton'] }),
+      item('B', { category: 'Tops', name: 'Linen Shirt', notes: '', materials: undefined }),
+      item('C', { category: 'Tops', name: 'Plain Mystery Piece', notes: '', materials: [] }),
+      item('D', { category: 'Tops', name: 'Plain Mystery Piece Two', notes: '', materials: undefined }),
+    ])
+
+    assert.equal(result.ownedCount, 4)
+    assert.equal(result.coverage.materialMissing, 2)
+    assert.equal(
+      materialCoverageNote(result.coverage.materialMissing),
+      '2 owned pieces have no material recorded or inferred from their names or notes.',
+    )
+    assert.equal(
+      materialCoverageNote(0),
+      'Every owned piece has a recorded or inferred material.',
+    )
+  })
+})
+
+describe('wardrobe insights — shares, empty state and purity', () => {
+  it('computes shares that sum to the owned count and handles zero owned pieces', () => {
+    const result = buildWardrobeInsights([
+      item('A', { color: 'Red', category: 'Tops' }),
+      item('B', { color: 'Red', category: 'Tops' }),
+      item('C', { color: 'Blue', category: 'Skirts' }),
+      item('D', { color: '', category: 'Skirts' }),
+    ])
+
+    assert.equal(result.ownedCount, 4)
+    assert.equal(result.colours.find((row) => row.key === 'reds').share, 0.5)
+    assert.equal(result.colours.find((row) => row.key === 'other').share, 0.25)
+    assert.equal(
+      result.colours.reduce((sum, row) => sum + row.share, 0),
+      1,
+    )
+    assert.equal(
+      result.categories.reduce((sum, row) => sum + row.share, 0),
+      1,
+    )
+
+    const empty = buildWardrobeInsights([])
+    assert.deepEqual(empty, {
+      ownedCount: 0,
+      colours: [],
+      categories: [],
+      coverage: { colourMissing: 0, materialMissing: 0, categoryMissing: 0 },
+    })
+  })
+
+  it('does not mutate the input wardrobe array or its pieces', () => {
+    const items = [
+      item('A', { color: 'Red', secondaryColors: ['Blue'] }),
+      item('B', { ownership: 'wishlist', color: '', materials: [] }),
+    ]
+    const before = JSON.parse(JSON.stringify(items))
+    buildWardrobeInsights(items)
+    assert.deepEqual(items, before)
+  })
+})

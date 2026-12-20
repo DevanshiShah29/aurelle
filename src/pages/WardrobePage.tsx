@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   CheckCircle2,
   ChevronDown,
   Grid2X2,
-  Heart,
   Layers,
   Palette,
   Plus,
@@ -48,13 +48,12 @@ import type {
   WardrobeCategory,
   WardrobeItem,
   WardrobeMaterial,
-  WardrobeOwnership,
 } from '../types'
 
 type Filter = 'All' | WardrobeCategory
 type Sort = 'newest' | 'oldest' | 'name' | 'warmth' | 'colour'
 type ColourFilter = 'All' | ColourGroupKey
-type OwnershipFilter = 'All' | WardrobeOwnership
+type OwnershipFilter = 'All' | 'owned'
 
 const COLOUR_GROUP_ORDER = new Map(COLOUR_GROUPS.map((group, index) => [group.key, index]))
 
@@ -163,10 +162,10 @@ export function WardrobePage() {
   const [filter, setFilter] = useState<Filter>('All')
   const [colourFilter, setColourFilter] = useState<ColourFilter>('All')
   const [materialFilter, setMaterialFilter] = useState<WardrobeMaterial[]>([])
-  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('All')
+  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('owned')
   const [favouritesOnly, setFavouritesOnly] = useState(false)
   const [search, setSearch] = useState('')
-  const [sort, setSort] = useState<Sort>('newest')
+  const [sort, setSort] = useState<Sort>('colour')
   const [formOpen, setFormOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<WardrobeItem | null>(null)
   const [materialGuideOpen, setMaterialGuideOpen] = useState(false)
@@ -331,12 +330,7 @@ export function WardrobePage() {
     colourFilter === 'All' ? null : COLOUR_GROUP_META[colourFilter]
   const activeMaterialLabel = materialFilter.length > 0 ? materialFilter.join(' + ') : null
 
-  const ownershipHeading =
-    ownershipFilter === 'owned'
-      ? 'Owned'
-      : ownershipFilter === 'wishlist'
-        ? 'Wishlist'
-        : null
+  const ownershipHeading = ownershipFilter === 'owned' ? 'Owned' : null
   const resultHeading = ownershipHeading
     ? filter === 'All'
       ? `${ownershipHeading} ${favouritesOnly ? 'favourites' : 'pieces'}`
@@ -359,12 +353,10 @@ export function WardrobePage() {
 
   const ownershipCounts = useMemo(() => {
     let owned = 0
-    let wishlist = 0
     state.wardrobe.forEach((item) => {
-      if (isWishlist(item)) wishlist += 1
-      else owned += 1
+      if (!isWishlist(item)) owned += 1
     })
-    return { owned, wishlist }
+    return { owned }
   }, [state.wardrobe])
 
   const toggleFavourite = (item: WardrobeItem) => {
@@ -383,7 +375,7 @@ export function WardrobePage() {
     setFilter('All')
     setColourFilter('All')
     setMaterialFilter([])
-    setOwnershipFilter('All')
+    setOwnershipFilter('owned')
     setFavouritesOnly(false)
   }
 
@@ -396,7 +388,7 @@ export function WardrobePage() {
   const hasActiveFilters =
     filter !== 'All' ||
     favouritesOnly ||
-    ownershipFilter !== 'All' ||
+    ownershipFilter !== 'owned' ||
     colourFilter !== 'All' ||
     materialFilter.length > 0 ||
     search.trim() !== ''
@@ -471,6 +463,10 @@ export function WardrobePage() {
           </p>
         </div>
         <div className="header-actions">
+          <Link to="/wardrobe/insights" className="button button-quiet">
+            <Sparkles size={16} aria-hidden="true" />
+            Wardrobe insights
+          </Link>
           <button type="button" className="button button-primary" onClick={openAdd}>
             <Plus size={17} />
             Add a piece
@@ -571,20 +567,6 @@ export function WardrobePage() {
                     <CheckCircle2 size={13} aria-hidden="true" />
                     <span>Owned</span>
                     <span className="wardrobe-segment-count">{ownershipCounts.owned}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={cn('wardrobe-segment', ownershipFilter === 'wishlist' && 'is-active')}
-                    aria-pressed={ownershipFilter === 'wishlist'}
-                    onClick={() => setOwnershipFilter('wishlist')}
-                  >
-                    <Heart
-                      size={13}
-                      fill={ownershipFilter === 'wishlist' ? 'currentColor' : 'none'}
-                      aria-hidden="true"
-                    />
-                    <span>Wishlist</span>
-                    <span className="wardrobe-segment-count">{ownershipCounts.wishlist}</span>
                   </button>
                 </div>
 
@@ -881,16 +863,6 @@ export function WardrobePage() {
                       <X size={12} aria-hidden="true" />
                     </button>
                   )}
-                  {ownershipFilter !== 'All' && (
-                    <button
-                      type="button"
-                      className="wardrobe-active-pill"
-                      onClick={() => setOwnershipFilter('All')}
-                    >
-                      <span>{ownershipFilter === 'owned' ? 'Owned' : 'Wishlist'}</span>
-                      <X size={12} aria-hidden="true" />
-                    </button>
-                  )}
                   {activeColourGroup && (
                     <button
                       type="button"
@@ -951,15 +923,16 @@ export function WardrobePage() {
                 <option value="oldest">Oldest first</option>
                 <option value="name">Name A–Z</option>
                 <option value="warmth">Warmest first</option>
-                <option value="colour">Colour groups</option>
+                <option value="colour">Rainbow colour order</option>
               </select>
             </label>
           </div>
 
           {sort === 'colour' && (
             <p className="colour-view-hint">
-              Grouped by each piece’s primary colour. Accent colour filters match secondary colours
-              too, while Neutrals shows neutral-base pieces.
+              Grouped by each piece’s primary colour in rainbow order — reds, oranges, yellows,
+              greens, blues, purples and pinks, then neutrals, browns and extras. Accent colour
+              filters match secondary colours too, while Neutrals shows neutral-base pieces.
             </p>
           )}
 
@@ -1020,8 +993,6 @@ export function WardrobePage() {
               icon={
                 search ? (
                   <Search size={34} strokeWidth={1.2} />
-                ) : ownershipFilter === 'wishlist' ? (
-                  <Heart size={34} strokeWidth={1.2} />
                 ) : ownershipFilter === 'owned' ? (
                   <CheckCircle2 size={34} strokeWidth={1.2} />
                 ) : favouritesOnly ? (
@@ -1037,49 +1008,47 @@ export function WardrobePage() {
               title={
                 search
                   ? 'No pieces match that search'
-                  : ownershipFilter === 'wishlist'
+                  : ownershipFilter === 'owned'
                     ? filter === 'All'
-                      ? 'No wishlist pieces yet'
-                      : `No wishlist ${filter.toLowerCase()} yet`
-                    : ownershipFilter === 'owned'
+                      ? 'No owned pieces match these filters'
+                      : `No owned ${filter.toLowerCase()} here`
+                    : favouritesOnly
                       ? filter === 'All'
-                        ? 'No owned pieces match these filters'
-                        : `No owned ${filter.toLowerCase()} here`
-                      : favouritesOnly
+                        ? 'No favourites yet'
+                        : `No favourite ${filter.toLowerCase()}`
+                      : activeColourGroup
                         ? filter === 'All'
-                          ? 'No favourites yet'
-                          : `No favourite ${filter.toLowerCase()}`
-                        : activeColourGroup
+                          ? `No ${activeColourGroup.label.toLowerCase()} pieces yet`
+                          : `No ${filter.toLowerCase()} in ${activeColourGroup.label.toLowerCase()}`
+                        : activeMaterialLabel
                           ? filter === 'All'
-                            ? `No ${activeColourGroup.label.toLowerCase()} pieces yet`
-                            : `No ${filter.toLowerCase()} in ${activeColourGroup.label.toLowerCase()}`
-                          : activeMaterialLabel
-                            ? filter === 'All'
-                              ? `No ${activeMaterialLabel} pieces yet`
-                              : `No ${filter.toLowerCase()} in ${activeMaterialLabel}`
-                            : `No ${filter.toLowerCase()} yet`
+                            ? `No ${activeMaterialLabel} pieces yet`
+                            : `No ${filter.toLowerCase()} in ${activeMaterialLabel}`
+                          : `No ${filter.toLowerCase()} yet`
               }
               copy={
                 search
                   ? 'Try a different name, colour or style — or clear the search to see everything.'
-                  : ownershipFilter === 'wishlist'
-                    ? 'Save pieces you are considering as Wishlist when you add or edit them — they stay available for outfit inspiration.'
-                    : ownershipFilter === 'owned'
-                      ? 'Try another category or colour, or clear the filters to see every piece you own.'
-                      : favouritesOnly
-                        ? 'Tap the star on the pieces you reach for most, and they will collect here.'
-                        : activeColourGroup
-                          ? 'Try another colour group, or edit a piece to add this colour to it.'
-                          : activeMaterialLabel
-                            ? 'Try another material, or edit a piece to add this material to it.'
-                            : 'Add a photo and a few details, and this category will come to life.'
+                  : ownershipFilter === 'owned'
+                    ? 'Try another category or colour, or clear the filters to see every piece you own.'
+                    : favouritesOnly
+                      ? 'Tap the star on the pieces you reach for most, and they will collect here.'
+                      : activeColourGroup
+                        ? 'Try another colour group, or edit a piece to add this colour to it.'
+                        : activeMaterialLabel
+                          ? 'Try another material, or edit a piece to add this material to it.'
+                          : 'Add a photo and a few details, and this category will come to life.'
               }
               action={
                 search ? (
                   <button type="button" className="button button-quiet" onClick={() => setSearch('')}>
                     Clear search
                   </button>
-                ) : ownershipFilter !== 'All' || favouritesOnly ? (
+                ) : ownershipFilter !== 'owned' ? (
+                  <button type="button" className="button button-quiet" onClick={resetFilters}>
+                    Show owned pieces
+                  </button>
+                ) : favouritesOnly ? (
                   <button type="button" className="button button-quiet" onClick={resetFilters}>
                     Show all pieces
                   </button>

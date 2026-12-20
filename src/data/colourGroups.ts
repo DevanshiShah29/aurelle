@@ -4,9 +4,10 @@ import { ITEM_COLORS } from './categories'
 
 /**
  * Calm, wardrobe-sized colour families. The order is the order pieces appear
- * in when the wardrobe is grouped by colour: neutrals first, then the warm
- * spectrum through to cool colours, with metallics and multi-colour pieces at
- * the end. Every group has one muted swatch so the palette stays consistent.
+ * in when the wardrobe is sorted by colour: rainbow order first (reds through
+ * purples and pinks), followed by neutrals, browns, metallics, multi-colour
+ * pieces and anything unrecognised. Every group has one muted swatch so the
+ * palette stays consistent.
  */
 export type ColourGroupKey =
   | 'neutrals'
@@ -38,32 +39,11 @@ const MULTICOLOUR_GRADIENT =
 
 export const COLOUR_GROUPS: ColourGroupMeta[] = [
   {
-    key: 'neutrals',
-    label: 'Neutrals',
-    swatch: '#c9c0b3',
-    soft: '#f0ebe3',
-    textColor: '#6f665b',
-  },
-  {
-    key: 'browns',
-    label: 'Browns',
-    swatch: '#8a6247',
-    soft: '#f0e5da',
-    textColor: '#76523b',
-  },
-  {
     key: 'reds',
     label: 'Reds',
     swatch: '#a84f52',
     soft: '#f5e2e1',
     textColor: '#8f3f42',
-  },
-  {
-    key: 'pinks',
-    label: 'Pinks',
-    swatch: '#c47f8c',
-    soft: '#f7e6e9',
-    textColor: '#a35f6d',
   },
   {
     key: 'oranges',
@@ -99,6 +79,27 @@ export const COLOUR_GROUPS: ColourGroupMeta[] = [
     swatch: '#88708f',
     soft: '#ede7ef',
     textColor: '#715a78',
+  },
+  {
+    key: 'pinks',
+    label: 'Pinks',
+    swatch: '#c47f8c',
+    soft: '#f7e6e9',
+    textColor: '#a35f6d',
+  },
+  {
+    key: 'neutrals',
+    label: 'Neutrals',
+    swatch: '#c9c0b3',
+    soft: '#f0ebe3',
+    textColor: '#6f665b',
+  },
+  {
+    key: 'browns',
+    label: 'Browns',
+    swatch: '#8a6247',
+    soft: '#f0e5da',
+    textColor: '#76523b',
   },
   {
     key: 'metallics',

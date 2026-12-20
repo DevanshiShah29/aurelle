@@ -27,7 +27,9 @@ import {
   samePicks,
   upsertAssignment,
 } from '../lib/lookAssignments'
+import { ownershipOf } from '../lib/ownership'
 import { createId, createItemId, getInclusiveDates } from '../lib/utils'
+import { undoWishlistTarget, type WishlistUndoEntry } from '../lib/wishlist'
 import type {
   AppState,
   DaySelections,
@@ -41,6 +43,7 @@ import type {
   Trip,
   TripDay,
   WardrobeItem,
+  WishlistPriority,
 } from '../types'
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
@@ -60,6 +63,12 @@ interface StoreValue {
   toast: string | null
   notify: (message: string) => void
   dismissToast: () => void
+  /** In-memory, one-level undo for Mark as owned. Never persisted. */
+  wishlistUndo: WishlistUndoEntry | null
+  markItemOwned: (itemId: string) => boolean
+  undoWishlistOwned: () => boolean
+  dismissWishlistUndo: () => void
+  setWishlistPriority: (itemId: string, priority: WishlistPriority) => void
   addItem: (draft: ItemDraft) => WardrobeItem
   updateItem: (item: WardrobeItem) => void
   deleteItem: (itemId: string) => void
@@ -150,6 +159,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   const [isLoaded, setIsLoaded] = useState(false)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [toast, setToast] = useState<string | null>(null)
+  const [wishlistUndo, setWishlistUndo] = useState<WishlistUndoEntry | null>(null)
   const toastTimer = useRef<number | null>(null)
   const latestState = useRef(state)
 
@@ -281,6 +291,83 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     if (toastTimer.current) window.clearTimeout(toastTimer.current)
   }, [])
 
+  const dismissWishlistUndo = useCallback(() => {
+    setWishlistUndo(null)
+  }, [])
+
+  /**
+   * Mark a wishlist piece as owned in place. Only `ownership` changes: ID,
+   * fields, timestamps, photos and every selection/look reference stay fixed.
+   */
+  const markItemOwned = useCallback((itemId: string) => {
+    const item = latestState.current.wardrobe.find((entry) => entry.id === itemId)
+    if (!item || ownershipOf(item) !== 'wishlist') return false
+
+    applyState((current) => {
+      const target = current.wardrobe.find((entry) => entry.id === itemId)
+      if (!target || ownershipOf(target) !== 'wishlist') return current
+      return {
+        ...current,
+        wardrobe: current.wardrobe.map((entry) =>
+          entry.id === itemId ? { ...entry, ownership: 'owned' } : entry,
+        ),
+      }
+    })
+    setWishlistUndo({ itemId: item.id, itemName: item.name })
+    return true
+  }, [])
+
+  /**
+   * Undo only the ownership change on the latest version of the piece. If the
+   * piece was deleted or its ownership changed again, this is a safe no-op.
+   */
+  const undoWishlistOwned = useCallback(() => {
+    const entry = wishlistUndo
+    if (!entry) return false
+    if (!undoWishlistTarget(latestState.current.wardrobe, entry)) {
+      setWishlistUndo(null)
+      return false
+    }
+
+    let applied = false
+    applyState((current) => {
+      if (!undoWishlistTarget(current.wardrobe, entry)) return current
+      applied = true
+      return {
+        ...current,
+        wardrobe: current.wardrobe.map((item) =>
+          item.id === entry.itemId ? { ...item, ownership: 'wishlist' } : item,
+        ),
+      }
+    })
+    setWishlistUndo(null)
+    return applied
+  }, [wishlistUndo])
+
+  /** Targeted priority write: never changes createdAt, updatedAt or array order. */
+  const setWishlistPriority = useCallback((itemId: string, priority: WishlistPriority) => {
+    const currentItem = latestState.current.wardrobe.find((item) => item.id === itemId)
+    if (!currentItem) return
+    if (priority === 'must-have' && currentItem.wishlistPriority === 'must-have') return
+    if (priority === 'considering' && currentItem.wishlistPriority === undefined) return
+
+    applyState((current) => ({
+      ...current,
+      wardrobe: current.wardrobe.map((item) => {
+        if (item.id !== itemId) return item
+        if (priority === 'must-have') {
+          return item.wishlistPriority === 'must-have'
+            ? item
+            : { ...item, wishlistPriority: 'must-have' }
+        }
+        if (item.wishlistPriority === undefined) return item
+        const next = { ...item }
+        delete next.wishlistPriority
+        return next
+      }),
+    }))
+  }, [])
+
   const addItem = useCallback((draft: ItemDraft) => {
     const timestamp = new Date().toISOString()
     const item: WardrobeItem = {
@@ -301,6 +388,14 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateItem = useCallback((item: WardrobeItem) => {
+    const previousOwnership = latestState.current.wardrobe.find(
+      (existing) => existing.id === item.id,
+    )?.ownership
+    const ownershipChanged =
+      previousOwnership === undefined
+        ? item.ownership !== undefined
+        : ownershipOf({ ownership: previousOwnership }) !== ownershipOf(item)
+
     applyState((current) => {
       const previous = current.wardrobe.find((existing) => existing.id === item.id)
       let selections = current.selections
@@ -356,6 +451,12 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         ...(looks !== undefined ? { looks } : {}),
       }
     })
+
+    if (ownershipChanged) {
+      setWishlistUndo((current) =>
+        current && current.itemId === item.id ? null : current,
+      )
+    }
   }, [])
 
   const deleteItem = useCallback((itemId: string) => {
@@ -398,6 +499,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         ...(looks !== undefined ? { looks } : {}),
       }
     })
+    setWishlistUndo((current) => (current && current.itemId === itemId ? null : current))
   }, [])
 
   const setSelection = useCallback(
@@ -798,6 +900,11 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       toast,
       notify,
       dismissToast,
+      wishlistUndo,
+      markItemOwned,
+      undoWishlistOwned,
+      dismissWishlistUndo,
+      setWishlistPriority,
       addItem,
       updateItem,
       deleteItem,
@@ -827,6 +934,11 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       toast,
       notify,
       dismissToast,
+      wishlistUndo,
+      markItemOwned,
+      undoWishlistOwned,
+      dismissWishlistUndo,
+      setWishlistPriority,
       addItem,
       updateItem,
       deleteItem,

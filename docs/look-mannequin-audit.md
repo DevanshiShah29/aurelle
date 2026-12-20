@@ -332,7 +332,9 @@ Suggested values (stage 520):
   dresses and trousers. Keep `contain` for flats/heels/sneakers; use `cover`
   only for boot classes to trim transparent margins (never to stretch).
 - Keep the current z-order: shoes 1, dress/bottom/skirt 2, top 3, knit 4,
-  outer 5, accessory 6.
+  outer 5, accessory 6. Exception: long coats (`outer.is-long`) sit at 2 and
+  render behind the inner base layers, because a closed coat cut-out would
+  otherwise hide the whole outfit.
 - Keep `has-outer` narrowing for tops/knits.
 
 **Estimate:** one new helper, two edited files, no data migration. This is the

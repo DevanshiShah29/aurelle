@@ -30,6 +30,12 @@ export type SelectionRole = 'primary' | 'secondary'
 export type WardrobeOwnership = 'owned' | 'wishlist'
 
 /**
+ * Two-level wishlist intent. Optional on stored pieces: a missing value reads
+ * as `considering` at render/helper time without rewriting legacy records.
+ */
+export type WishlistPriority = 'must-have' | 'considering'
+
+/**
  * Known garment materials offered as presets in the picker and filters.
  */
 export type KnownWardrobeMaterial =
@@ -94,6 +100,16 @@ export interface WardrobeItem {
    * not a wardrobe status — favourite and planned selections stay independent.
    */
   ownership?: WardrobeOwnership
+  /**
+   * Optional wishlist intent. Missing reads as `considering`; the field is only
+   * written when the person explicitly changes it, so legacy records stay as-is.
+   */
+  wishlistPriority?: WishlistPriority
+  /**
+   * Optional user-entered product link for a wishlist piece. Never fetched,
+   * previewed or used as the photo; `imageUrl` remains the photo source.
+   */
+  productUrl?: string
   /**
    * Fabrics in the piece. Optional because older stored pieces predate the
    * field; the material helper falls back to the words in name/notes.
@@ -337,4 +353,6 @@ export interface ItemDraft {
   imageUrl?: string
   materials?: WardrobeMaterial[]
   ownership: WardrobeOwnership
+  wishlistPriority?: WishlistPriority
+  productUrl?: string
 }

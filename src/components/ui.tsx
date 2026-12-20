@@ -1,4 +1,4 @@
-import { AlertCircle, Heart, X } from 'lucide-react'
+import { AlertCircle, Heart, Undo2, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useWardrobe } from '../context/WardrobeContext'
@@ -56,6 +56,15 @@ export function Modal({
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+  const wasOpenRef = useRef(false)
+
+  // Capture the trigger before React's autoFocus moves focus into the dialog.
+  if (open && !wasOpenRef.current && typeof document !== 'undefined') {
+    returnFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }
+  wasOpenRef.current = open
 
   useEffect(() => {
     onCloseRef.current = onClose
@@ -64,7 +73,7 @@ export function Modal({
   useEffect(() => {
     if (!open) return
     const panel = panelRef.current
-    const previouslyFocused = document.activeElement as HTMLElement | null
+    const previouslyFocused = returnFocusRef.current
     const modalId = Symbol('modal')
     modalStack.push(modalId)
 
@@ -221,6 +230,52 @@ export function Toast() {
         </button>
       )}
     </>
+  )
+}
+
+/**
+ * App-level, in-memory undo offer for Mark as owned. It lives outside the
+ * ordinary toast timer so unrelated notices cannot replace or auto-hide it.
+ */
+export function WishlistUndoNotice() {
+  const { state, wishlistUndo, undoWishlistOwned, dismissWishlistUndo, notify } = useWardrobe()
+  if (!wishlistUndo) return null
+  const currentItem = state.wardrobe.find((item) => item.id === wishlistUndo.itemId)
+  const itemName = currentItem?.name ?? wishlistUndo.itemName
+
+  return (
+    <div className="undo-notice" role="status" aria-live="polite" aria-atomic="true">
+      <span className="undo-notice-dot" aria-hidden="true" />
+      <p className="undo-notice-copy">
+        <strong>{itemName}</strong> moved to owned.
+      </p>
+      <div className="undo-notice-actions">
+        <button
+          type="button"
+          className="undo-notice-button"
+          aria-label={`Undo moving ${itemName} to owned`}
+          onClick={() => {
+            const undone = undoWishlistOwned()
+            notify(
+              undone
+                ? `${itemName} is back on your wishlist`
+                : 'No change was made — that piece can no longer be undone.',
+            )
+          }}
+        >
+          <Undo2 size={14} aria-hidden="true" />
+          Undo
+        </button>
+        <button
+          type="button"
+          className="undo-notice-dismiss"
+          onClick={dismissWishlistUndo}
+          aria-label="Dismiss undo notice"
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
   )
 }
 
