@@ -1,8 +1,9 @@
 import { AlertCircle, Heart, Undo2, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useWardrobe } from '../context/WardrobeContext'
 import { cacheImageOffline, extractApiImageHash, getOfflineImageObjectUrl } from '../lib/imageCache'
+import { useKeyboardInset } from '../lib/useKeyboardInset'
 import { cn } from '../lib/utils'
 
 // Body scroll is locked while any modal is open. Dialogs can stack (e.g. a
@@ -58,6 +59,7 @@ export function Modal({
   const onCloseRef = useRef(onClose)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const wasOpenRef = useRef(false)
+  const keyboardInset = useKeyboardInset(open && variant === 'sheet')
 
   // Capture the trigger before React's autoFocus moves focus into the dialog.
   if (open && !wasOpenRef.current && typeof document !== 'undefined') {
@@ -136,8 +138,19 @@ export function Modal({
 
   if (!open) return null
 
+  // Lift a bottom sheet above the iOS on-screen keyboard (see useKeyboardInset).
+  const sheetKeyboardStyle: CSSProperties | undefined =
+    variant === 'sheet' && keyboardInset > 0
+      ? ({ '--keyboard-inset': `${keyboardInset}px` } as CSSProperties)
+      : undefined
+
   return createPortal(
-    <div className={cn('modal-backdrop', variant === 'sheet' && 'is-sheet')} role="presentation" onMouseDown={onClose}>
+    <div
+      className={cn('modal-backdrop', variant === 'sheet' && 'is-sheet')}
+      role="presentation"
+      onMouseDown={onClose}
+      style={sheetKeyboardStyle}
+    >
       <div
         ref={panelRef}
         className={cn('modal-panel', `modal-${size}`, variant === 'sheet' && 'modal-sheet')}

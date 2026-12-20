@@ -7988,12 +7988,14 @@ button.mannequin-legend-item:hover svg {
   .modal-backdrop.is-sheet {
     align-items: flex-end;
     padding: 0;
+    /* Lift the sheet above the iOS on-screen keyboard (0 elsewhere). */
+    padding-bottom: var(--keyboard-inset, 0px);
   }
 
   .modal-panel.modal-sheet {
     width: 100%;
     max-width: 100%;
-    max-height: min(88vh, 88dvh, 820px);
+    max-height: calc(min(88vh, 88dvh, 820px) - var(--keyboard-inset, 0px));
     border-bottom: 0;
     border-left: 0;
     border-right: 0;
