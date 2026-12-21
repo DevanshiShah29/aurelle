@@ -24,6 +24,7 @@ import { Link } from 'react-router-dom'
 import { AssignLookModal } from '../components/AssignLookModal'
 import { LookMannequin } from '../components/LookMannequin'
 import { OccasionStylingModal } from '../components/OccasionStylingModal'
+import { PropagateLookModal } from '../components/PropagateLookModal'
 import {
   ConfirmDialog,
   EmptyState,
@@ -41,11 +42,13 @@ import {
 import { OCCASION_PRESETS, normalizeOccasion, uniqueOccasions } from '../data/occasions'
 import {
   assignmentsForLook,
+  canUndoLookPropagation,
   findAssignment,
   formatAssignmentDate,
   lookAssignmentState,
   roleSelections,
   samePicks,
+  type LookPropagationUndoRecord,
 } from '../lib/lookAssignments'
 import {
   distinctOccasions,
@@ -231,16 +234,24 @@ type DraftGuard =
   | { kind: 'edit'; look: SavedLook }
   | { kind: 'occasion'; suggestion: OccasionSuggestion; occasion: string }
 
-type AssignmentUndo = {
-  dayId: string
-  dayNumber: number
-  role: SelectionRole
-  lookName: string
-  recordId: string
-  appliedPicks: Partial<Record<SelectionCategory, string>>
-  previousPicks: Partial<Record<SelectionCategory, string>>
-  previousRecord: LookAssignment | null
-}
+type LookbookUndo =
+  | {
+      kind: 'assign'
+      dayId: string
+      dayNumber: number
+      role: SelectionRole
+      lookName: string
+      recordId: string
+      appliedPicks: Partial<Record<SelectionCategory, string>>
+      previousPicks: Partial<Record<SelectionCategory, string>>
+      previousRecord: LookAssignment | null
+    }
+  | {
+      kind: 'propagate'
+      lookName: string
+      updatedCount: number
+      record: LookPropagationUndoRecord
+    }
 
 export function LooksPage() {
   const {
@@ -252,6 +263,7 @@ export function LooksPage() {
     updateCollection,
     deleteCollection,
     undoLookAssignment,
+    undoLookPropagation,
     notify,
   } = useWardrobe()
   const savedLooks = state.looks ?? []
@@ -282,7 +294,8 @@ export function LooksPage() {
   const [savedNote, setSavedNote] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const [assignFromStudio, setAssignFromStudio] = useState(false)
-  const [assignmentUndo, setAssignmentUndo] = useState<AssignmentUndo | null>(null)
+  const [lookbookUndo, setLookbookUndo] = useState<LookbookUndo | null>(null)
+  const [propagateTarget, setPropagateTarget] = useState<SavedLook | null>(null)
   const assignedInModalRef = useRef(false)
   const assignTriggerRef = useRef<HTMLElement | null>(null)
   const newLookRef = useRef<HTMLButtonElement>(null)
@@ -786,7 +799,8 @@ export function LooksPage() {
     result: LookAssignmentResult,
   ) => {
     const day = dayById.get(dayId)
-    setAssignmentUndo({
+    setLookbookUndo({
+      kind: 'assign',
       dayId,
       dayNumber: day?.dayNumber ?? 0,
       role,
@@ -798,18 +812,34 @@ export function LooksPage() {
     })
   }
 
-  const handleUndoAssignment = async () => {
-    const undo = assignmentUndo
+  const handlePropagated = (
+    lookName: string,
+    updatedCount: number,
+    record: LookPropagationUndoRecord,
+  ) => {
+    setLookbookUndo({
+      kind: 'propagate',
+      lookName,
+      updatedCount,
+      record,
+    })
+  }
+
+  const handleUndoLookbook = async () => {
+    const undo = lookbookUndo
     if (!undo) return
-    const restored = await undoLookAssignment(
-      undo.dayId,
-      undo.role,
-      undo.recordId,
-      undo.appliedPicks,
-      undo.previousPicks,
-      undo.previousRecord,
-    )
-    setAssignmentUndo(null)
+    const restored =
+      undo.kind === 'assign'
+        ? await undoLookAssignment(
+            undo.dayId,
+            undo.role,
+            undo.recordId,
+            undo.appliedPicks,
+            undo.previousPicks,
+            undo.previousRecord,
+          )
+        : await undoLookPropagation(undo.record)
+    setLookbookUndo(null)
     if (!restored) {
       notify('That assignment changed — undo is no longer available.')
       return
@@ -822,27 +852,33 @@ export function LooksPage() {
     }, 0)
   }
 
-  // Undo survives only while the role still holds exactly what was assigned.
-  // Cross-tab edits arrive through the server subscription and invalidate it.
+  // Undo survives only while all affected roles still hold exactly what was written.
+  // Cross-tab or manual edits invalidate it automatically.
   useEffect(() => {
-    if (!assignmentUndo) return
-    const record = findAssignment(
-      state.lookAssignments ?? [],
-      assignmentUndo.dayId,
-      assignmentUndo.role,
-    )
-    const currentPicks = roleSelections(
-      state.selections[assignmentUndo.dayId],
-      assignmentUndo.role,
-    )
-    if (
-      !record ||
-      record.id !== assignmentUndo.recordId ||
-      !samePicks(currentPicks, assignmentUndo.appliedPicks)
-    ) {
-      setAssignmentUndo(null)
+    if (!lookbookUndo) return
+    if (lookbookUndo.kind === 'assign') {
+      const record = findAssignment(
+        state.lookAssignments ?? [],
+        lookbookUndo.dayId,
+        lookbookUndo.role,
+      )
+      const currentPicks = roleSelections(
+        state.selections[lookbookUndo.dayId],
+        lookbookUndo.role,
+      )
+      if (
+        !record ||
+        record.id !== lookbookUndo.recordId ||
+        !samePicks(currentPicks, lookbookUndo.appliedPicks)
+      ) {
+        setLookbookUndo(null)
+      }
+      return
     }
-  }, [state.lookAssignments, state.selections, assignmentUndo])
+    if (!canUndoLookPropagation(state, lookbookUndo.record)) {
+      setLookbookUndo(null)
+    }
+  }, [state, lookbookUndo])
 
   const wishlistInDraft = selectedPieces.filter((p) => isWishlist(p.item)).length
 
@@ -1594,15 +1630,30 @@ export function LooksPage() {
                   )}
 
                   {editedAssignments.length > 0 && (
-                    <p className="saved-look-edited-note">
-                      Edited since —{' '}
-                      {editedAssignments.length === 1
-                        ? `Day ${editedAssignments[0].day.dayNumber} still wears`
-                        : `Days ${editedAssignments
-                            .map((entry) => entry.day.dayNumber)
-                            .join(', ')} still wear`}{' '}
-                      the earlier version.
-                    </p>
+                    <div className="saved-look-edited-row">
+                      <p className="saved-look-edited-note">
+                        Edited since —{' '}
+                        {editedAssignments.length === 1
+                          ? `Day ${editedAssignments[0].day.dayNumber} still wears`
+                          : `Days ${editedAssignments
+                              .map((entry) => entry.day.dayNumber)
+                              .join(', ')} still wear`}{' '}
+                        the earlier version.
+                      </p>
+                      {pieces.length > 0 && (
+                        <button
+                          type="button"
+                          className="text-link saved-look-propagate-link"
+                          onClick={(event) => {
+                            assignTriggerRef.current = event.currentTarget
+                            setPropagateTarget(look)
+                          }}
+                        >
+                          Update {editedAssignments.length}{' '}
+                          {editedAssignments.length === 1 ? 'assigned day' : 'assigned days'}…
+                        </button>
+                      )}
+                    </div>
                   )}
 
                   {pieces.length > 0 ? (
@@ -1684,22 +1735,30 @@ export function LooksPage() {
         </div>
       </header>
 
-      {assignmentUndo && (
+      {lookbookUndo && (
         <div className="looks-undo" role="status">
           <span>
-            {Object.keys(assignmentUndo.previousPicks).length > 0 ? (
-              <>
-                Replaced Day {assignmentUndo.dayNumber} {assignmentUndo.role} with “
-                {assignmentUndo.lookName}”.
-              </>
+            {lookbookUndo.kind === 'assign' ? (
+              Object.keys(lookbookUndo.previousPicks).length > 0 ? (
+                <>
+                  Replaced Day {lookbookUndo.dayNumber} {lookbookUndo.role} with “
+                  {lookbookUndo.lookName}”.
+                </>
+              ) : (
+                <>
+                  Assigned “{lookbookUndo.lookName}” to Day {lookbookUndo.dayNumber}{' '}
+                  {lookbookUndo.role}.
+                </>
+              )
             ) : (
               <>
-                Assigned “{assignmentUndo.lookName}” to Day {assignmentUndo.dayNumber}{' '}
-                {assignmentUndo.role}.
+                Updated {lookbookUndo.updatedCount}{' '}
+                {lookbookUndo.updatedCount === 1 ? 'assigned day' : 'assigned days'} to match “
+                {lookbookUndo.lookName}”.
               </>
             )}
           </span>
-          <button type="button" className="text-link" onClick={handleUndoAssignment}>
+          <button type="button" className="text-link" onClick={handleUndoLookbook}>
             Undo
           </button>
         </div>
@@ -1732,6 +1791,17 @@ export function LooksPage() {
         lookId={assignTarget?.id ?? ''}
         lookName={assignTarget?.name ?? ''}
         picks={assignTarget?.picks ?? {}}
+      />
+
+      <PropagateLookModal
+        open={Boolean(propagateTarget)}
+        onClose={() => setPropagateTarget(null)}
+        look={propagateTarget}
+        onPropagated={(updatedCount, record) => {
+          if (propagateTarget) {
+            handlePropagated(propagateTarget.name, updatedCount, record)
+          }
+        }}
       />
 
       <OccasionStylingModal

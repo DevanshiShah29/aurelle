@@ -22,10 +22,13 @@ import {
 } from '../lib/storage'
 import { warmOfflineImageCache } from '../lib/imageCache'
 import {
+  applyLookPropagation as applyLookPropagationInState,
   findAssignment,
   roleSelections,
   samePicks,
+  undoLookPropagation as undoLookPropagationInState,
   upsertAssignment,
+  type LookPropagationUndoRecord,
 } from '../lib/lookAssignments'
 import { ownershipOf } from '../lib/ownership'
 import { applyCopiedDayPicks, canUndoCopiedDay } from '../lib/copyDay'
@@ -120,6 +123,12 @@ interface StoreValue {
     previousPicks: Partial<Record<SelectionCategory, string>>,
     previousRecord: LookAssignment | null,
   ) => Promise<boolean>
+  propagateLookToDays: (
+    lookId: string,
+    picks: Partial<Record<SelectionCategory, string>>,
+    targets: ReadonlyArray<{ dayId: string; role: SelectionRole }>,
+  ) => { updatedCount: number; undoRecord: LookPropagationUndoRecord | null }
+  undoLookPropagation: (undoRecord: LookPropagationUndoRecord) => Promise<boolean>
   clearSelection: (dayId: string, category: SelectionCategory, role?: SelectionRole) => void
   clearRoleSelections: (
     dayId: string,
@@ -775,6 +784,57 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const propagateLookToDays = useCallback(
+    (
+      lookId: string,
+      picks: Partial<Record<SelectionCategory, string>>,
+      targets: ReadonlyArray<{ dayId: string; role: SelectionRole }>,
+    ) => {
+      let undoRecord: LookPropagationUndoRecord | null = null
+      let updatedCount = 0
+      const now = new Date().toISOString()
+
+      applyState((current) => {
+        const result = applyLookPropagationInState(
+          current,
+          lookId,
+          picks,
+          targets,
+          now,
+          () => createId('assignment'),
+        )
+        undoRecord = result.undoRecord
+        updatedCount = result.undoRecord?.targets.length ?? 0
+        return result.nextState
+      })
+
+      return { updatedCount, undoRecord }
+    },
+    [],
+  )
+
+  const undoLookPropagation = useCallback(
+    async (undoRecord: LookPropagationUndoRecord): Promise<boolean> => {
+      if (hasPendingStateSave()) return false
+
+      const latest = (await fetchLatestState()) ?? latestState.current
+      if (!undoLookPropagationInState(latest, undoRecord)) {
+        return false
+      }
+
+      let restored = false
+      latestState.current = latest
+      applyState((current) => {
+        const next = undoLookPropagationInState(current, undoRecord)
+        if (!next) return current
+        restored = true
+        return next
+      })
+      return restored
+    },
+    [],
+  )
+
   const clearSelection = useCallback(
     (dayId: string, category: SelectionCategory, role?: SelectionRole) => {
       applyState((current) => {
@@ -1144,6 +1204,8 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       undoCopyDayLook,
       assignLook,
       undoLookAssignment,
+      propagateLookToDays,
+      undoLookPropagation,
       clearSelection,
       clearRoleSelections,
       restoreRoleSelections,
@@ -1186,6 +1248,8 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       undoCopyDayLook,
       assignLook,
       undoLookAssignment,
+      propagateLookToDays,
+      undoLookPropagation,
       clearSelection,
       clearRoleSelections,
       restoreRoleSelections,

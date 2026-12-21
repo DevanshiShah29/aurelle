@@ -15,15 +15,6 @@
 - **Guardrail:** never silently discard an unrecognised material — keep it under **Other** until it is explicitly mapped.
 - **Added:** 2026-11-30.
 
-### B-08 — Update assigned days after editing a saved look
-
-- **Status:** open, **deferred to Phase E**. Candidate from the Step 3c decision review (D-3 option C).
-- **Context:** assignment records keep an honest "Last worn / edited since" state when a look is edited (Step 3c D-3 option A). Fixing a typo in a look therefore leaves its assigned days wearing the earlier version, with no way to propagate the correction from the lookbook.
-- **Impact:** a user who edits a look to fix one piece must open each assigned day and swap the piece by hand.
-- **Proposal:** an explicit "Update N assigned days to match" action on the saved look, with a per-day preview of changed slots, the same replace confirmation and one-level undo as assignment, and the same manual-choice protections. Never automatic.
-- **Guardrails:** never rewrite a day without an explicit preview; never touch the day's other role; decline leaves every day unchanged; lower-fit results remain allowed.
-- **Deferred because:** it adds a second lookbook-to-days write path and multi-day undo burden; deferred to Phase E alongside Wardrobe batch upload, bulk ownership transitions and bulk deletion.
-
 ## Resolved
 
 - **Step 1 mobile sub-nav placement** — moved above the glance card at ≤1024 px while keeping the full editorial hero. The nav is reachable within the first screen; the glance card follows it. (2026-11-30)
@@ -35,3 +26,4 @@
 - **B-06 — Trip hero heading overlaps `TripGlanceCard` at 1280 px** — resolved in Phase D2 (`src/styles.css`, `.trip-hero h1` `clamp(50px, 6.2vw, 92px)` and `clamp(48px, 6vw, 76px)` at `≤1180 px`); browser-verified no overlap or horizontal overflow at `1025`, `1180`, `1340` and `1440 px`. (2026-12-21, Phase D2)
 - **B-07 — Wardrobe modal `Enter` submit-on-open & `.photo-replace` keyboard visibility** — resolved in Phase D2 (`ItemFormModal.tsx` deferred focus via `requestAnimationFrame`; `styles.css` `.photo-dropzone:focus-visible` / `:focus-within`); browser-verified with `Enter` open and keyboard focus. (2026-12-21, Phase D2)
 - **B-09 — Modal focus lands one frame after open** — resolved in Phase D2 (`src/components/ui.tsx` `useLayoutEffect` panel focus before paint); browser-verified Tab/Shift+Tab trapping, Escape close and focus restoration. (2026-12-21, Phase D2)
+- **B-08 — Update assigned days after editing a saved look** — resolved in Phase E1 (`lookAssignments.ts`, `WardrobeContext.tsx`, `PropagateLookModal.tsx`, `LooksPage.tsx`): explicit per-day preview, role-scoped atomic propagation, and strict all-or-nothing undo unified with assignment undo; unit-tested (`tests/lookPropagation.test.mjs`) and browser-verified. (2026-12-21, Phase E1)
