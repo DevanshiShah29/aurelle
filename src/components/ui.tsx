@@ -1,5 +1,13 @@
 import { AlertCircle, Heart, Undo2, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { useWardrobe } from '../context/WardrobeContext'
 import { cacheImageOffline, extractApiImageHash, getOfflineImageObjectUrl } from '../lib/imageCache'
@@ -72,6 +80,14 @@ export function Modal({
     onCloseRef.current = onClose
   }, [onClose])
 
+  useLayoutEffect(() => {
+    if (!open) return
+    const panel = panelRef.current
+    if (panel && !panel.contains(document.activeElement)) {
+      panel.focus({ preventScroll: true })
+    }
+  }, [open])
+
   useEffect(() => {
     if (!open) return
     const panel = panelRef.current
@@ -87,13 +103,6 @@ export function Modal({
             ),
           ).filter((element) => element.offsetParent !== null || element === document.activeElement)
         : []
-
-    // Let React's autoFocus land first, otherwise move focus to the dialog.
-    const focusFrame = window.requestAnimationFrame(() => {
-      if (panel && !panel.contains(document.activeElement)) {
-        panel.focus({ preventScroll: true })
-      }
-    })
 
     const handleKey = (event: KeyboardEvent) => {
       if (modalStack[modalStack.length - 1] !== modalId) return
@@ -129,7 +138,6 @@ export function Modal({
     return () => {
       const index = modalStack.indexOf(modalId)
       if (index !== -1) modalStack.splice(index, 1)
-      window.cancelAnimationFrame(focusFrame)
       document.removeEventListener('keydown', handleKey)
       releaseScrollLock()
       previouslyFocused?.focus?.({ preventScroll: true })

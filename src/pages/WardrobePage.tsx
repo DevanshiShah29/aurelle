@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
   Grid2X2,
@@ -15,6 +16,7 @@ import {
   Star,
   X,
 } from 'lucide-react'
+import { BulkEditModal } from '../components/BulkEditModal'
 import { ItemFormModal } from '../components/ItemFormModal'
 import { MaterialGuideModal } from '../components/MaterialGuideModal'
 import { EmptyState, FilterChip, OwnershipBadge, Photo } from '../components/ui'
@@ -35,6 +37,11 @@ import {
   type ColourGroupKey,
 } from '../data/colourGroups'
 import { MATERIAL_OPTIONS, itemMaterials } from '../data/materials'
+import {
+  canUndoBulkWardrobePatch,
+  type BulkEditUndoRecord,
+  type BulkWardrobePatch,
+} from '../lib/bulkEdit'
 import { detectDominantColour } from '../lib/colourDetection'
 import { isWishlist } from '../lib/ownership'
 import { useScrollFade } from '../lib/useScrollFade'
@@ -68,17 +75,31 @@ function WardrobeCard({
   item,
   onOpen,
   onToggleFavourite,
+  manageMode = false,
+  selected = false,
 }: {
   item: WardrobeItem
   onOpen: () => void
   onToggleFavourite: () => void
+  manageMode?: boolean
+  selected?: boolean
 }) {
   const meta = CATEGORY_META[item.category]
   const secondaryColours = item.secondaryColors ?? []
   const colourTitle = [item.color, ...secondaryColours].filter(Boolean).join(' · ')
   return (
-    <article className="wardrobe-card">
-      <button type="button" className="wardrobe-photo-button" onClick={onOpen} aria-label={`Edit ${item.name} (${item.id})`}>
+    <article className={cn('wardrobe-card', manageMode && 'is-managing', selected && 'is-selected')}>
+      <button
+        type="button"
+        className="wardrobe-photo-button"
+        onClick={onOpen}
+        aria-pressed={manageMode ? selected : undefined}
+        aria-label={
+          manageMode
+            ? `${selected ? 'Deselect' : 'Select'} ${item.name} (${item.id})`
+            : `Edit ${item.name} (${item.id})`
+        }
+      >
         <div className="wardrobe-photo">
           <Photo
             src={item.image}
@@ -89,7 +110,13 @@ function WardrobeCard({
           <span className="item-id-badge" style={{ color: meta.textColor, background: meta.softColor }}>
             {item.id}
           </span>
-          {isWishlist(item) && <OwnershipBadge className="wardrobe-ownership-badge" />}
+          {manageMode ? (
+            <span className={cn('wardrobe-select-check', selected && 'is-checked')} aria-hidden="true">
+              {selected && <Check size={14} strokeWidth={2.5} />}
+            </span>
+          ) : (
+            isWishlist(item) && <OwnershipBadge className="wardrobe-ownership-badge" />
+          )}
         </div>
       </button>
       <div className="wardrobe-card-body">
@@ -158,7 +185,7 @@ function WardrobeAddCard({ onAdd }: { onAdd: () => void }) {
 }
 
 export function WardrobePage() {
-  const { state, updateItem, notify } = useWardrobe()
+  const { state, updateItem, bulkUpdateItems, undoBulkUpdate, notify } = useWardrobe()
   const [searchParams, setSearchParams] = useSearchParams()
   const [filter, setFilter] = useState<Filter>('All')
   const [colourFilter, setColourFilter] = useState<ColourFilter>('All')
@@ -172,6 +199,12 @@ export function WardrobePage() {
   const [editingItem, setEditingItem] = useState<WardrobeItem | null>(null)
   const [materialGuideOpen, setMaterialGuideOpen] = useState(false)
   const [openPopover, setOpenPopover] = useState<'colour' | 'material' | null>(null)
+  const [manageMode, setManageMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [bulkModalOpen, setBulkModalOpen] = useState(false)
+  const [bulkUndo, setBulkUndo] = useState<{ count: number; record: BulkEditUndoRecord } | null>(
+    null,
+  )
   const [colourBatch, setColourBatch] = useState<{
     running: boolean
     done: number
@@ -197,6 +230,63 @@ export function WardrobePage() {
     }
     setSearchParams({}, { replace: true })
   }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    if (!bulkUndo) return
+    if (!canUndoBulkWardrobePatch(state, bulkUndo.record)) {
+      setBulkUndo(null)
+    }
+  }, [state, bulkUndo])
+
+  const toggleManageMode = () => {
+    setManageMode((current) => {
+      if (current) {
+        setSelectedIds(new Set())
+        setBulkModalOpen(false)
+      }
+      return !current
+    })
+  }
+
+  const toggleItemSelected = (itemId: string) => {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(itemId)) next.delete(itemId)
+      else next.add(itemId)
+      return next
+    })
+  }
+
+  const selectAllVisible = () => {
+    setSelectedIds(new Set(filtered.map((item) => item.id)))
+  }
+
+  const clearSelected = () => {
+    setSelectedIds(new Set())
+  }
+
+  const handleBulkConfirm = (patch: BulkWardrobePatch) => {
+    const { modifiedCount, undoRecord } = bulkUpdateItems(selectedIds, patch)
+    setBulkModalOpen(false)
+    setManageMode(false)
+    setSelectedIds(new Set())
+    if (modifiedCount > 0 && undoRecord) {
+      setBulkUndo({ count: modifiedCount, record: undoRecord })
+      notify(`Updated ${modifiedCount} ${modifiedCount === 1 ? 'piece' : 'pieces'}.`)
+    }
+  }
+
+  const handleUndoBulk = async () => {
+    const active = bulkUndo
+    if (!active) return
+    const restored = await undoBulkUpdate(active.record)
+    setBulkUndo(null)
+    if (!restored) {
+      notify('Some pieces changed — undo is no longer available.')
+      return
+    }
+    notify('Restored the previous piece details.')
+  }
 
   useEffect(() => {
     if (!openPopover) return
@@ -490,6 +580,16 @@ export function WardrobePage() {
           </p>
         </div>
         <div className="header-actions">
+          {state.wardrobe.length > 0 && (
+            <button
+              type="button"
+              className={cn('button', manageMode ? 'button-secondary' : 'button-quiet')}
+              aria-pressed={manageMode}
+              onClick={toggleManageMode}
+            >
+              {manageMode ? 'Done managing' : 'Manage'}
+            </button>
+          )}
           <Link to="/wardrobe/insights" className="button button-quiet">
             <Sparkles size={16} aria-hidden="true" />
             Wardrobe insights
@@ -973,6 +1073,61 @@ export function WardrobePage() {
 
           </section>
 
+          {bulkUndo && (
+            <div className="looks-undo" role="status">
+              <span>
+                Updated {bulkUndo.count} {bulkUndo.count === 1 ? 'piece' : 'pieces'}.
+              </span>
+              <button type="button" className="text-link" onClick={() => void handleUndoBulk()}>
+                Undo
+              </button>
+            </div>
+          )}
+
+          {manageMode && (
+            <div className="wardrobe-manage-bar" role="region" aria-label="Manage wardrobe selection">
+              <div className="wardrobe-manage-summary">
+                <strong>
+                  {selectedIds.size} {selectedIds.size === 1 ? 'piece' : 'pieces'} selected
+                </strong>
+                <span>Select pieces below to edit category, season, warmth, colour, materials or favourite status.</span>
+              </div>
+              <div className="wardrobe-manage-actions">
+                <button
+                  type="button"
+                  className="button button-quiet button-small"
+                  onClick={selectAllVisible}
+                  disabled={filtered.length === 0}
+                >
+                  Select all visible ({filtered.length})
+                </button>
+                <button
+                  type="button"
+                  className="button button-quiet button-small"
+                  onClick={clearSelected}
+                  disabled={selectedIds.size === 0}
+                >
+                  Clear selection
+                </button>
+                <button
+                  type="button"
+                  className="button button-primary button-small"
+                  onClick={() => setBulkModalOpen(true)}
+                  disabled={selectedIds.size === 0}
+                >
+                  Edit selected ({selectedIds.size})
+                </button>
+                <button
+                  type="button"
+                  className="button button-quiet button-small"
+                  onClick={toggleManageMode}
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="wardrobe-results-head">
             <h2>
               {resultTitle}
@@ -1027,16 +1182,22 @@ export function WardrobePage() {
                         <WardrobeCard
                           key={item.id}
                           item={item}
-                          onOpen={() => openEdit(item)}
+                          manageMode={manageMode}
+                          selected={selectedIds.has(item.id)}
+                          onOpen={() =>
+                            manageMode ? toggleItemSelected(item.id) : openEdit(item)
+                          }
                           onToggleFavourite={() => toggleFavourite(item)}
                         />
                       ))}
                     </div>
                   </section>
                 ))}
-                <div className="wardrobe-grid wardrobe-add-row">
-                  <WardrobeAddCard onAdd={openAdd} />
-                </div>
+                {!manageMode && (
+                  <div className="wardrobe-grid wardrobe-add-row">
+                    <WardrobeAddCard onAdd={openAdd} />
+                  </div>
+                )}
               </div>
             ) : (
               <section className="wardrobe-grid">
@@ -1044,11 +1205,13 @@ export function WardrobePage() {
                   <WardrobeCard
                     key={item.id}
                     item={item}
-                    onOpen={() => openEdit(item)}
+                    manageMode={manageMode}
+                    selected={selectedIds.has(item.id)}
+                    onOpen={() => (manageMode ? toggleItemSelected(item.id) : openEdit(item))}
                     onToggleFavourite={() => toggleFavourite(item)}
                   />
                 ))}
-                <WardrobeAddCard onAdd={openAdd} />
+                {!manageMode && <WardrobeAddCard onAdd={openAdd} />}
               </section>
             )
           ) : (
@@ -1155,6 +1318,14 @@ export function WardrobePage() {
         onClose={() => setMaterialGuideOpen(false)}
         highlighted={materialFilter}
         highlightLabel="Filtering"
+      />
+
+      <BulkEditModal
+        open={bulkModalOpen}
+        onClose={() => setBulkModalOpen(false)}
+        wardrobe={state.wardrobe}
+        selectedIds={selectedIds}
+        onConfirm={handleBulkConfirm}
       />
     </div>
   )

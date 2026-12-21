@@ -29,6 +29,13 @@ import {
 } from '../lib/lookAssignments'
 import { ownershipOf } from '../lib/ownership'
 import { applyCopiedDayPicks, canUndoCopiedDay } from '../lib/copyDay'
+import {
+  applyBulkWardrobePatch,
+  migrateItemCategoryInState,
+  undoBulkWardrobePatch,
+  type BulkEditUndoRecord,
+  type BulkWardrobePatch,
+} from '../lib/bulkEdit'
 import { prunePackedItemId } from '../lib/packing'
 import { createId, createItemId, getInclusiveDates } from '../lib/utils'
 import { undoWishlistTarget, type WishlistUndoEntry } from '../lib/wishlist'
@@ -73,6 +80,11 @@ interface StoreValue {
   setWishlistPriority: (itemId: string, priority: WishlistPriority) => void
   addItem: (draft: ItemDraft) => WardrobeItem
   updateItem: (item: WardrobeItem) => void
+  bulkUpdateItems: (
+    selectedIds: ReadonlySet<string>,
+    patch: BulkWardrobePatch,
+  ) => { modifiedCount: number; undoRecord: BulkEditUndoRecord | null }
+  undoBulkUpdate: (undoRecord: BulkEditUndoRecord) => Promise<boolean>
   deleteItem: (itemId: string) => void
   setSelection: (dayId: string, category: SelectionCategory, role: SelectionRole, itemId: string) => void
   applyLook: (
@@ -109,7 +121,16 @@ interface StoreValue {
     previousRecord: LookAssignment | null,
   ) => Promise<boolean>
   clearSelection: (dayId: string, category: SelectionCategory, role?: SelectionRole) => void
-  clearRoleSelections: (dayId: string, role: SelectionRole) => void
+  clearRoleSelections: (
+    dayId: string,
+    role: SelectionRole,
+  ) => { previousPicks: Partial<Record<SelectionCategory, string>> }
+  restoreRoleSelections: (
+    dayId: string,
+    role: SelectionRole,
+    expectedCurrentPicks: Partial<Record<SelectionCategory, string>>,
+    previousPicks: Partial<Record<SelectionCategory, string>>,
+  ) => Promise<boolean>
   togglePackedItem: (tripId: string, itemId: string) => void
   clearPackedItems: (tripId: string) => void
   setActiveTrip: (tripId: string) => void
@@ -425,40 +446,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         const from = WARDROBE_TO_SELECTION[previous.category]
         const to = WARDROBE_TO_SELECTION[item.category]
         if (from !== to) {
-          selections = { ...current.selections }
-          for (const [dayId, daySelections] of Object.entries(current.selections)) {
-            const source = daySelections[from]
-            if (!source || (source.primary !== item.id && source.secondary !== item.id)) continue
-
-            const nextDay = { ...daySelections }
-            const sourceCopy = { ...source }
-            const destination = { ...(daySelections[to] ?? {}) }
-
-            if (sourceCopy.primary === item.id) {
-              if (!destination.primary) destination.primary = item.id
-              delete sourceCopy.primary
-            }
-            if (sourceCopy.secondary === item.id) {
-              if (!destination.secondary) destination.secondary = item.id
-              delete sourceCopy.secondary
-            }
-
-            if (sourceCopy.primary || sourceCopy.secondary) nextDay[from] = sourceCopy
-            else delete nextDay[from]
-            if (destination.primary || destination.secondary) nextDay[to] = destination
-
-            selections[dayId] = nextDay
-          }
-
-          if (current.looks && current.looks.length > 0) {
-            looks = current.looks.map((look) => {
-              if (look.picks[from] !== item.id) return look
-              const nextPicks = { ...look.picks }
-              delete nextPicks[from]
-              if (!nextPicks[to]) nextPicks[to] = item.id
-              return { ...look, picks: nextPicks }
-            })
-          }
+          const migration = migrateItemCategoryInState(current, [{ id: item.id, from, to }])
+          selections = migration.selections
+          looks = migration.looks
         }
       }
 
@@ -478,6 +468,46 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       )
     }
   }, [])
+
+  const bulkUpdateItems = useCallback(
+    (selectedIds: ReadonlySet<string>, patch: BulkWardrobePatch) => {
+      let undoRecord: BulkEditUndoRecord | null = null
+      let modifiedCount = 0
+      const now = new Date().toISOString()
+
+      applyState((current) => {
+        const result = applyBulkWardrobePatch(current, selectedIds, patch, now)
+        undoRecord = result.undoRecord
+        modifiedCount = result.undoRecord?.affectedIds.length ?? 0
+        return result.nextState
+      })
+
+      return { modifiedCount, undoRecord }
+    },
+    [],
+  )
+
+  const undoBulkUpdate = useCallback(
+    async (undoRecord: BulkEditUndoRecord): Promise<boolean> => {
+      if (hasPendingStateSave()) return false
+
+      const latest = (await fetchLatestState()) ?? latestState.current
+      if (!undoBulkWardrobePatch(latest, undoRecord)) {
+        return false
+      }
+
+      let restored = false
+      latestState.current = latest
+      applyState((current) => {
+        const next = undoBulkWardrobePatch(current, undoRecord)
+        if (!next) return current
+        restored = true
+        return next
+      })
+      return restored
+    },
+    [],
+  )
 
   const deleteItem = useCallback((itemId: string) => {
     applyState((current) => {
@@ -784,10 +814,12 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   )
 
   const clearRoleSelections = useCallback((dayId: string, role: SelectionRole) => {
+    let previousPicks: Partial<Record<SelectionCategory, string>> = {}
     applyState((current) => {
       const daySelections = current.selections[dayId]
       if (!daySelections) return current
 
+      previousPicks = roleSelections(daySelections, role)
       const nextDay = applyRolePicks(daySelections, role, {})
       const nextSelections = { ...current.selections }
       if (Object.keys(nextDay).length > 0) {
@@ -801,7 +833,44 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         selections: nextSelections,
       }
     })
+    return { previousPicks }
   }, [])
+
+  const restoreRoleSelections = useCallback(
+    async (
+      dayId: string,
+      role: SelectionRole,
+      expectedCurrentPicks: Partial<Record<SelectionCategory, string>>,
+      previousPicks: Partial<Record<SelectionCategory, string>>,
+    ): Promise<boolean> => {
+      if (hasPendingStateSave()) return false
+
+      const latest = (await fetchLatestState()) ?? latestState.current
+      if (!canUndoCopiedDay(latest.selections, dayId, role, expectedCurrentPicks)) {
+        return false
+      }
+
+      let applied = false
+      latestState.current = latest
+      applyState((current) => {
+        if (!canUndoCopiedDay(current.selections, dayId, role, expectedCurrentPicks)) {
+          return current
+        }
+        applied = true
+        return {
+          ...current,
+          selections: applyCopiedDayPicks(
+            current.selections,
+            dayId,
+            role,
+            previousPicks,
+          ).nextSelections,
+        }
+      })
+      return applied
+    },
+    [],
+  )
 
   const togglePackedItem = useCallback((tripId: string, itemId: string) => {
     applyState((current) => {
@@ -1066,6 +1135,8 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       setWishlistPriority,
       addItem,
       updateItem,
+      bulkUpdateItems,
+      undoBulkUpdate,
       deleteItem,
       setSelection,
       applyLook,
@@ -1075,6 +1146,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       undoLookAssignment,
       clearSelection,
       clearRoleSelections,
+      restoreRoleSelections,
       togglePackedItem,
       clearPackedItems,
       setActiveTrip,
@@ -1105,6 +1177,8 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       setWishlistPriority,
       addItem,
       updateItem,
+      bulkUpdateItems,
+      undoBulkUpdate,
       deleteItem,
       setSelection,
       applyLook,
@@ -1114,6 +1188,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       undoLookAssignment,
       clearSelection,
       clearRoleSelections,
+      restoreRoleSelections,
       togglePackedItem,
       clearPackedItems,
       setActiveTrip,

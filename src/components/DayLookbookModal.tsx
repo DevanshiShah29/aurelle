@@ -68,7 +68,7 @@ export function DayLookbookModal({
     )
     const filtered = filterLooks(
       saved,
-      { query: search, collectionId: 'all', occasion: '' },
+      { query: search, occasion: '' },
       itemById,
       collectionById,
     )

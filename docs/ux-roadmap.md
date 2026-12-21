@@ -1,7 +1,7 @@
 # Aurelle — UX Enhancement Roadmap
 
-> Status: **Step 1 approved and closed. Step 2 approved and closed. Step 2b approved, implemented and signed off 2026-11-30. Day Planner experience review approved as the basis for Step 3. Step 3 scope approved 2026-11-30 with refinements to whole-look apply and clear-look undo; implementation not started. B-01–B-03 unscheduled. Steps 4–6 not started.**
-> **Baseline drift, recorded 2026-12-03:** the Looks Studio shipped at `b587c2f` without an approved scope (the nav is now Trip / Looks / Wardrobe and the `/calendar` route is gone), the Step 3 Phase 1 reorder is already in the tree (`d96ca99`), and persistence moved to Neon Postgres (`8ebdc2e`, `bd587c2f`). The looks retrofit direction and all ten decisions (D-1–D-10) were approved on 2026-12-03; **Track 0 is signed off in `5c5eb4f`**, **Phase 1 in `2425768`**, and **Phase 2 in `7ffb634` and `2ae8037`**. Phases 3–4 remain **unauthorised**.
+> Status: **Steps 1, 2, and 2b closed. Step 3c (Looks Studio) Phases 1–3 and D-10 lazy routing are shipped (`2425768`, `7ffb634`, `2ae8037`, `133f64d`, Phase D1); lookbook organisation, wishlist enhancements, insights, occasion styling, and mobile bottom sheets shipped (`826155f`, `f60d6c7`, `4fed18a`, `0d8421a`, `60300a3`). Phases A–C shipped Step 5 trip utilities, actionable insights, and look filters (`07f2417`, `a07df5b`, `cc15dd1`). Phase D (D1 lazy routes, D2 a11y/polish/unified day undo, D3 Wardrobe Manage mode & bulk edit) is implemented and verified (2026-12-21). Phase E holds B-08, Wardrobe batch upload, bulk ownership, and bulk deletion.**
+> **Architecture reconciled 2026-12-21:** Navigation now has four top-level destinations (`Lookbook`, `Wardrobe`, `Wishlist`, `Trips`, plus `/wardrobe/insights`). Persistence runs behind Neon Postgres `/api` with single-user authentication (`2759c6a`) and offline IndexedDB/local fallback.
 > Companion to `docs/app-ux-audit.md`, which remains a frozen snapshot of the app as it exists today. This document records *what we intend to change and in what order*; the audit records *what is there now*. Do not edit the audit to reflect planned work.
 
 ---
@@ -12,12 +12,12 @@
 
 In practice, that principle becomes these guardrails:
 
-1. **Three top-level destinations, no more.** Trip, Wardrobe, Outfits. New capabilities live inside these, not beside them.
+1. **Four top-level destinations (Lookbook, Wardrobe, Wishlist, Trips), no further expansion.** New capabilities live inside these (e.g. `/wardrobe/insights`), not beside them.
 2. **Progressive disclosure over new screens.** Bulk tools, filters and advanced controls appear on demand (a "manage" state, a sheet, a disclosure), never on the default surface.
 3. **Merge, don't delete.** Where the app repeats itself, consolidate into one canonical representation and demote the rest to a secondary view — don't remove content that gives the app its character.
 4. **Editorial surfaces stay calm.** No persistent toolbars, counters or multi-select chrome on browse screens. The wardrobe should still read like a lookbook.
 5. **Every addition must remove a scroll, a tap or a guess.** If it adds friction to the core loop (wardrobe → trip → day → two looks → calendar), it waits.
-6. **Local-first and private by default.** No accounts, sync, cloud storage or generative AI service.
+6. **Private by default with Neon Postgres `/api` persistence and offline fallback.** Single-user authentication gates the wardrobe when online; all styling remains deterministic and on-device with no generative AI service.
 
 ---
 
@@ -40,13 +40,13 @@ In practice, that principle becomes these guardrails:
 
 **Step 3 — Day Planner hierarchy & unified outfit workspace.** Make the current look the centre of the page, merge choosing and refining into one workspace, and turn the stylist into an assistant with explicit current-vs-suggested previews. Group the review findings into four experience changes rather than eleven isolated fixes. Scope approved 2026-11-30: `docs/step-3-day-planner-workflow.md`.
 
-**Step 3c — Looks Studio retrofit.** The Create & assign looks page shipped without a scope; the retrofit plan reviews it and proposes lookbook-first hierarchy, a previewed and remembered assignment model, one continuous workspace, and quiet guidance. Fourteen findings, four experience changes, ten decisions — all approved on 2026-12-03. Track 0 is signed off in `5c5eb4f`; Phase 1 in `2425768`; Phase 2 in `7ffb634` and `2ae8037`; Phases 3–4 are unauthorised. Scope: `docs/step-3c-looks-studio.md`.
+**Step 3c — Looks Studio retrofit.** Phases 1–3 (`2425768`, `7ffb634`, `2ae8037`, `133f64d`) and Phase 4 items (completeness chips, `duplicateLookName`, lookbook filters in `826155f`/`a07df5b`, and lazy `/looks` route in Phase D1) are shipped. Look-to-day propagation (**B-08**) is deferred to Phase E. Scope: `docs/step-3c-looks-studio.md`.
 
-**Step 4 — Wardrobe.** Batch upload with a queue and per-item progress; multi-select behind an explicit "Manage" mode; bulk category/season/warmth edits. The default grid stays single-purpose and uncluttered.
+**Step 4 — Wardrobe.** Multi-select behind an explicit **Manage** mode and atomic bulk editing (Category, Season, Warmth, Colour, Materials, Favourite) with preview and one-level undo shipped in **Phase D3**. **Batch upload**, **bulk ownership changes**, and **bulk deletion** are deferred to **Phase E**.
 
-**Step 5 — Trip utilities.** A packing list generated from the trip's selections, worn/packed checkboxes, repeat-wear awareness, copy-day, and print/export. Surface these as trip-level views, not as new top-level tabs.
+**Step 5 — Trip utilities.** Shipped in **Phases A & C** (`07f2417`, `cc15dd1`): packing list with packed checkboxes, rewear day badges, day lookbook apply, copy-day, and printable trip plan (`TripPrintView`).
 
-**Step 6 — Polish & resilience.** Raise minimum metadata type on mobile, add a real sample-data badge/reset path, an error boundary, an offline indicator and image fallbacks.
+**Step 6 — Polish & resilience.** `AppErrorBoundary`, offline `CloudOff` indicator, mobile bottom-sheet modals/iOS keyboard lift (`0d8421a`, `60300a3`), and accessibility/responsive fixes (**B-01, B-02, B-06, B-07, B-09** in **Phase D2**) are shipped. Sample-data reset and `B-05` load-time material migration remain unscheduled.
 
 ### Candidate pull-forwards
 
@@ -111,15 +111,16 @@ Every step follows the same gate:
 | 2026-12-03 | Phase 2 implemented. | `7ffb634`: assignment preview/confirm/full-role undo, `lookAssignments` with `normalizeState` support and all three pruning paths, one shared wearing/last-worn derivation, and Day Planner capture with a non-blocking duplicate hint (D-6: saving is always allowed). Fixture QA covered legacy load, replace/undo, edit-after-assign, re-assign, look/trip/range pruning, capture duplicates, normalize dedupe and cross-tab refusal; live Neon stayed at revision 171. Awaiting sign-off; Phases 3–4 remain unauthorised. |
 | 2026-12-03 | Phase 2 signed off. | Fixture-only visual pass at 390/656/1440: preview, both pill states and the undo strip render cleanly. The pass caught a narrow-width footer clip and segment wrap, fixed in `2ae8037` and re-verified. No live assignment or Neon write was made. The live lookbook changed concurrently during the pass (Look 9 gained accessory A1 at 07:24Z, revision 172); recorded, origin not attributed. Phases 3–4 remain unauthorised. |
 | 2026-12-03 | Roadmap status lags the repo. | Step 3 Phase 1 work (`d96ca99`, look-first reorder) and its review pack are already in the tree while the status line above still says implementation has not started. Reconcile status lines at the next approval boundary. |
+| 2026-12-21 | Phases A–C and Phase D (D1–D3) reconciled. | Phases A–C (`07f2417`, `a07df5b`, `cc15dd1`) shipped Step 5 trip utilities, actionable insights, direct wishlist entry and look studio filters. Phase D shipped: **D1** route-level lazy loading (`760.46 kB` → `458.72 kB` main chunk, `147.02 kB` gzip); **D2** B-01/B-02/B-06/B-07/B-09 fixes, `DayLookbookModal` `collectionId` filter fix, and unified role-scoped Day Planner undo including `clearRole`; **D3** Wardrobe Manage mode and atomic bulk editing with shared `migrateItemCategoryInState` and one-level undo. 120/120 unit tests pass; browser QA verified D1–D3 (noting Chrome's `resize_page` 500 px minimum window width leaves live 390 px verification of D3 Manage mode unverified in desktop tooling). B-08, batch upload, bulk ownership and bulk deletion are deferred to Phase E. |
 
 ---
 
 ## 5. Explicit non-goals
 
-- No account, backend, sync or multi-user support.
+- No multi-user support (single-user login gates the Neon-backed wardrobe).
 - No generative-AI styling service; the stylist stays deterministic and on-device.
 - No expansion into inventory management (purchase tracking, price, care schedules, barcode scanning) unless a later, separately approved scope argues for it.
-- No fourth top-level tab. New surfaces must fit the existing three.
+- No fifth top-level tab. New surfaces must fit the existing four (`Lookbook`, `Wardrobe`, `Wishlist`, `Trips`).
 - No dark mode in this roadmap. It can be proposed separately if the visual language can support it.
 - No live weather integration in this roadmap.
 
@@ -142,9 +143,9 @@ We will judge the roadmap by whether the core loop gets shorter and clearer, not
 
 ## 7. Next action
 
-Two tracks, in this order:
+Phase D (D1–D3) is implemented and verified. Remaining candidates for **Phase E** and future scoping:
 
-1. **Phase 2 is signed off** (`7ffb634`, `2ae8037`). Phases 3–4 remain unauthorised in `docs/step-3c-looks-studio.md` §9.1; Phase 3 is the next candidate and depends on Phase 1's single navigator.
-2. **Continue Step 3 implementation** in the approved phase order, resuming after the look-first reorder already in the tree (`d96ca99`). The approved scope is `docs/step-3-day-planner-workflow.md`; the review evidence is `docs/day-planner-experience-review.md`.
-
-No UX source changes were made in the Track 0 pass; the looks-page work was confined to draft-loss correctness. B-01, B-02 and B-03 stay unscheduled; the 515.78 kB bundle advisory is recorded for a future deliberate optimisation pass, not a reason to start one now.
+1. **Look-to-day propagation (B-08)** — explicit per-day preview and undo when propagating a saved look's edits to assigned trip days.
+2. **Wardrobe batch upload** — queued multi-photo upload with per-item progress and memory-safe background removal.
+3. **Bulk ownership transitions & bulk deletion** — scoped separately on top of Phase D3's Manage mode.
+4. **Remaining Step 3 / Step 6 residuals** — `B-05` load-time material normalization, sample-data reset path, and any remaining Day Planner Step 3 refinements.

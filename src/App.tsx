@@ -1,16 +1,31 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Component, Suspense, lazy, type ErrorInfo, type ReactNode } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { Toast, WishlistUndoNotice } from './components/ui'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { WardrobeProvider, useWardrobe } from './context/WardrobeContext'
-import { DayPlannerPage } from './pages/DayPlannerPage'
 import { LoginPage } from './pages/LoginPage'
-import { LooksPage } from './pages/LooksPage'
-import { TripPage } from './pages/TripPage'
-import { WardrobeInsightsPage } from './pages/WardrobeInsightsPage'
-import { WardrobePage } from './pages/WardrobePage'
-import { WishlistPage } from './pages/WishlistPage'
+
+const DayPlannerPage = lazy(() =>
+  import('./pages/DayPlannerPage').then((module) => ({ default: module.DayPlannerPage })),
+)
+const LooksPage = lazy(() =>
+  import('./pages/LooksPage').then((module) => ({ default: module.LooksPage })),
+)
+const TripPage = lazy(() =>
+  import('./pages/TripPage').then((module) => ({ default: module.TripPage })),
+)
+const WardrobeInsightsPage = lazy(() =>
+  import('./pages/WardrobeInsightsPage').then((module) => ({
+    default: module.WardrobeInsightsPage,
+  })),
+)
+const WardrobePage = lazy(() =>
+  import('./pages/WardrobePage').then((module) => ({ default: module.WardrobePage })),
+)
+const WishlistPage = lazy(() =>
+  import('./pages/WishlistPage').then((module) => ({ default: module.WishlistPage })),
+)
 
 function LoadingScreen() {
   return (
@@ -34,18 +49,20 @@ function AppRoutes() {
 
   return (
     <HashRouter>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route index element={<Navigate to="/looks" replace />} />
-          <Route path="/trip" element={<TripPage />} />
-          <Route path="/trip/day/:dayId" element={<DayPlannerPage />} />
-          <Route path="/looks" element={<LooksPage />} />
-          <Route path="/wishlist" element={<WishlistPage />} />
-          <Route path="/wardrobe/insights" element={<WardrobeInsightsPage />} />
-          <Route path="/wardrobe" element={<WardrobePage />} />
-          <Route path="*" element={<Navigate to="/looks" replace />} />
-        </Route>
-      </Routes>
+      <Suspense fallback={<LoadingScreen />}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route index element={<Navigate to="/looks" replace />} />
+            <Route path="/trip" element={<TripPage />} />
+            <Route path="/trip/day/:dayId" element={<DayPlannerPage />} />
+            <Route path="/looks" element={<LooksPage />} />
+            <Route path="/wishlist" element={<WishlistPage />} />
+            <Route path="/wardrobe/insights" element={<WardrobeInsightsPage />} />
+            <Route path="/wardrobe" element={<WardrobePage />} />
+            <Route path="*" element={<Navigate to="/looks" replace />} />
+          </Route>
+        </Routes>
+      </Suspense>
       <Toast />
       <WishlistUndoNotice />
     </HashRouter>

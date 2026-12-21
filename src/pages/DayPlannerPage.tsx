@@ -58,6 +58,7 @@ import { isWishlist } from '../lib/ownership'
 import { selectionCount } from '../lib/outfit'
 import { itemRewearDays } from '../lib/packing'
 import { findAssignment, roleSelections, samePicks } from '../lib/lookAssignments'
+import { shouldInvalidateDayUndo } from '../lib/copyDay'
 import { SLOT_LABELS, validateSlotAlternative } from '../lib/stylist'
 import { useScrollFade } from '../lib/useScrollFade'
 import {
@@ -119,31 +120,42 @@ const EMPTY_PICKER: PickerState = {
   filtersOpen: false,
 }
 
-interface RerollUndoState {
-  dayId: string
-  role: SelectionRole
-  category: SelectionCategory
-  swappedItemId: string
-  previousItemId: string
-  /** Every other slot at the moment of acceptance. Any difference invalidates undo. */
-  otherSelectionsKey: string
-}
-
-function selectionsKeyWithoutSlot(
-  selections: DaySelections,
-  category: SelectionCategory,
-  role: SelectionRole,
-) {
-  const rest: DaySelections = {}
-  SELECTION_CATEGORY_ORDER.forEach((key) => {
-    const selection = selections[key]
-    if (!selection) return
-    const copy = { ...selection }
-    if (key === category) delete copy[role]
-    if (copy.primary || copy.secondary) rest[key] = copy
-  })
-  return JSON.stringify(rest)
-}
+type DayUndoState =
+  | {
+      kind: 'reroll'
+      dayId: string
+      role: SelectionRole
+      category: SelectionCategory
+      swappedItemId: string
+      previousItemId: string
+      expectedPicks: Partial<Record<SelectionCategory, string>>
+    }
+  | {
+      kind: 'lookbook'
+      dayId: string
+      role: SelectionRole
+      lookName: string
+      recordId: string
+      expectedPicks: Partial<Record<SelectionCategory, string>>
+      previousPicks: Partial<Record<SelectionCategory, string>>
+      previousRecord: LookAssignment | null
+    }
+  | {
+      kind: 'copy'
+      dayId: string
+      role: SelectionRole
+      sourceDayNumber: number
+      sourceRole: SelectionRole
+      expectedPicks: Partial<Record<SelectionCategory, string>>
+      previousPicks: Partial<Record<SelectionCategory, string>>
+    }
+  | {
+      kind: 'clear'
+      dayId: string
+      role: SelectionRole
+      expectedPicks: Partial<Record<SelectionCategory, string>>
+      previousPicks: Partial<Record<SelectionCategory, string>>
+    }
 
 function rerollFailureMessage(reason: 'candidate-unavailable' | 'slot-changed' | 'no-change' | 'duplicates-primary') {
   switch (reason) {
@@ -355,6 +367,7 @@ export function DayPlannerPage() {
     activeTrip,
     setSelection,
     clearRoleSelections,
+    restoreRoleSelections,
     undoCopyDayLook,
     undoLookAssignment,
     updateItem,
@@ -375,7 +388,7 @@ export function DayPlannerPage() {
     role: SelectionRole
     category: SelectionCategory
   } | null>(null)
-  const [rerollUndo, setRerollUndo] = useState<RerollUndoState | null>(null)
+  const [dayUndo, setDayUndo] = useState<DayUndoState | null>(null)
   const [captureTarget, setCaptureTarget] = useState<{
     role: SelectionRole
     picks: Partial<Record<SelectionCategory, string>>
@@ -386,23 +399,6 @@ export function DayPlannerPage() {
   const [toolbarStopsOpen, setToolbarStopsOpen] = useState(false)
   const [lookbookModalRole, setLookbookModalRole] = useState<SelectionRole | null>(null)
   const [copyModalRole, setCopyModalRole] = useState<SelectionRole | null>(null)
-  const [copyUndo, setCopyUndo] = useState<{
-    dayId: string
-    targetRole: SelectionRole
-    sourceDayNumber: number
-    sourceRole: SelectionRole
-    appliedPicks: Partial<Record<SelectionCategory, string>>
-    previousPicks: Partial<Record<SelectionCategory, string>>
-  } | null>(null)
-  const [lookbookUndo, setLookbookUndo] = useState<{
-    dayId: string
-    role: SelectionRole
-    lookName: string
-    recordId: string
-    appliedPicks: Partial<Record<SelectionCategory, string>>
-    previousPicks: Partial<Record<SelectionCategory, string>>
-    previousRecord: LookAssignment | null
-  } | null>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const categoryJump = useScrollFade<HTMLDivElement>()
 
@@ -417,13 +413,11 @@ export function DayPlannerPage() {
     setRerollDayId(dayId)
     setCollapsedSections(new Set(SELECTION_SECTIONS.map((section) => section.key)))
     setRerollTarget(null)
-    setRerollUndo(null)
+    setDayUndo(null)
     setStopModal(null)
     setToolbarStopsOpen(false)
     setLookbookModalRole(null)
-    setLookbookUndo(null)
     setCopyModalRole(null)
-    setCopyUndo(null)
   }
   const activePicker = pickerDayId === dayId ? picker : EMPTY_PICKER
   const query = normalizeWardrobeQuery(activePicker.search)
@@ -468,27 +462,6 @@ export function DayPlannerPage() {
     [activeTrip, state.selections, day],
   )
 
-  useEffect(() => {
-    if (!lookbookUndo) return
-    if (!day || lookbookUndo.dayId !== day.id) {
-      setLookbookUndo(null)
-      return
-    }
-    const record = findAssignment(
-      state.lookAssignments ?? [],
-      lookbookUndo.dayId,
-      lookbookUndo.role,
-    )
-    const currentPicks = roleSelections(state.selections[lookbookUndo.dayId], lookbookUndo.role)
-    if (
-      !record ||
-      record.id !== lookbookUndo.recordId ||
-      !samePicks(currentPicks, lookbookUndo.appliedPicks)
-    ) {
-      setLookbookUndo(null)
-    }
-  }, [day, state.lookAssignments, state.selections, lookbookUndo])
-
   const selectedIds = useMemo(() => {
     const ids = new Set<string>()
     if (!daySelections) return ids
@@ -528,36 +501,6 @@ export function DayPlannerPage() {
       setRerollTarget(null)
     }
   }, [looks, rerollTarget])
-
-  // Undo is valid for one level only, and only while the acceptance is still
-  // the newest change. Another slot, the target slot, the day or the wardrobe
-  // can all make it unsafe; drop it rather than restoring over a newer choice.
-  useEffect(() => {
-    if (!rerollUndo) return
-    if (!day || rerollUndo.dayId !== day.id) {
-      setRerollUndo(null)
-      return
-    }
-    const currentId = daySelections?.[rerollUndo.category]?.[rerollUndo.role]
-    if (currentId !== rerollUndo.swappedItemId) {
-      setRerollUndo(null)
-      return
-    }
-    const previousItem = state.wardrobe.find((item) => item.id === rerollUndo.previousItemId)
-    if (
-      !previousItem ||
-      !SELECTION_TO_WARDROBE[rerollUndo.category].includes(previousItem.category)
-    ) {
-      setRerollUndo(null)
-      return
-    }
-    if (
-      selectionsKeyWithoutSlot(daySelections ?? {}, rerollUndo.category, rerollUndo.role) !==
-      rerollUndo.otherSelectionsKey
-    ) {
-      setRerollUndo(null)
-    }
-  }, [day, daySelections, rerollUndo, state.wardrobe])
 
   const primaryCount = selectionCount(daySelections, 'primary')
   const secondaryCount = selectionCount(daySelections, 'secondary')
@@ -645,20 +588,22 @@ export function DayPlannerPage() {
   const tempAverage = averageTemperature(day.weather)
 
   const rerollUndoFor = (role: SelectionRole) => {
-    if (!rerollUndo || rerollUndo.role !== role || rerollUndo.dayId !== day.id) return undefined
-    const currentId = daySelections?.[rerollUndo.category]?.[rerollUndo.role]
-    if (currentId !== rerollUndo.swappedItemId) return undefined
-    const previousItem = state.wardrobe.find((item) => item.id === rerollUndo.previousItemId)
-    const swappedItem = state.wardrobe.find((item) => item.id === rerollUndo.swappedItemId)
+    if (!dayUndo || dayUndo.kind !== 'reroll' || dayUndo.role !== role || dayUndo.dayId !== day.id) {
+      return undefined
+    }
+    const currentId = daySelections?.[dayUndo.category]?.[dayUndo.role]
+    if (currentId !== dayUndo.swappedItemId) return undefined
+    const previousItem = state.wardrobe.find((item) => item.id === dayUndo.previousItemId)
+    const swappedItem = state.wardrobe.find((item) => item.id === dayUndo.swappedItemId)
     if (
       !previousItem ||
       !swappedItem ||
-      !SELECTION_TO_WARDROBE[rerollUndo.category].includes(previousItem.category)
+      !SELECTION_TO_WARDROBE[dayUndo.category].includes(previousItem.category)
     ) {
       return undefined
     }
     return {
-      category: rerollUndo.category,
+      category: dayUndo.category,
       swappedItemName: swappedItem.name,
       previousItemName: previousItem.name,
       onUndo: undoReroll,
@@ -748,14 +693,19 @@ export function DayPlannerPage() {
     }
 
     const previousItemId = currentSelections[category]?.[role] ?? ''
+    const expectedPicks = {
+      ...roleSelections(currentSelections, role),
+      [category]: validation.item.id,
+    }
     setSelection(day.id, category, role, validation.item.id)
-    setRerollUndo({
+    setDayUndo({
+      kind: 'reroll',
       dayId: day.id,
       role,
       category,
       swappedItemId: validation.item.id,
       previousItemId,
-      otherSelectionsKey: selectionsKeyWithoutSlot(currentSelections, category, role),
+      expectedPicks,
     })
 
     const roleLabel = role === 'primary' ? 'Primary' : 'Backup'
@@ -766,30 +716,30 @@ export function DayPlannerPage() {
   }
 
   const undoReroll = () => {
-    if (!rerollUndo || !day || rerollUndo.dayId !== day.id) {
-      setRerollUndo(null)
+    if (!dayUndo || dayUndo.kind !== 'reroll' || !day || dayUndo.dayId !== day.id) {
+      setDayUndo(null)
       return
     }
-    const currentId = state.selections[day.id]?.[rerollUndo.category]?.[rerollUndo.role]
-    if (currentId !== rerollUndo.swappedItemId) {
-      setRerollUndo(null)
+    const currentId = state.selections[day.id]?.[dayUndo.category]?.[dayUndo.role]
+    if (currentId !== dayUndo.swappedItemId) {
+      setDayUndo(null)
       return
     }
-    const previousItem = state.wardrobe.find((item) => item.id === rerollUndo.previousItemId)
+    const previousItem = state.wardrobe.find((item) => item.id === dayUndo.previousItemId)
     if (
       !previousItem ||
-      !SELECTION_TO_WARDROBE[rerollUndo.category].includes(previousItem.category)
+      !SELECTION_TO_WARDROBE[dayUndo.category].includes(previousItem.category)
     ) {
-      setRerollUndo(null)
+      setDayUndo(null)
       notify('The previous piece is no longer available in this slot')
       return
     }
 
-    setSelection(day.id, rerollUndo.category, rerollUndo.role, previousItem.id)
-    setRerollUndo(null)
-    const roleLabel = rerollUndo.role === 'primary' ? 'Primary' : 'Backup'
+    setSelection(day.id, dayUndo.category, dayUndo.role, previousItem.id)
+    setDayUndo(null)
+    const roleLabel = dayUndo.role === 'primary' ? 'Primary' : 'Backup'
     notify(
-      `${roleLabel} ${SLOT_LABELS[rerollUndo.category].toLowerCase()} restored to ${previousItem.name} (${previousItem.id})`,
+      `${roleLabel} ${SLOT_LABELS[dayUndo.category].toLowerCase()} restored to ${previousItem.name} (${previousItem.id})`,
     )
   }
 
@@ -829,7 +779,18 @@ export function DayPlannerPage() {
   }
 
   const clearRole = (role: 'primary' | 'secondary') => {
-    clearRoleSelections(day.id, role)
+    const { previousPicks } = clearRoleSelections(day.id, role)
+    if (Object.keys(previousPicks).length > 0) {
+      setDayUndo({
+        kind: 'clear',
+        dayId: day.id,
+        role,
+        expectedPicks: {},
+        previousPicks,
+      })
+    } else {
+      setDayUndo(null)
+    }
     notify(`Cleared the ${role === 'primary' ? 'primary' : 'backup'} look`)
   }
 
@@ -839,13 +800,13 @@ export function DayPlannerPage() {
     picks: Partial<Record<SelectionCategory, string>>,
     result: LookAssignmentResult,
   ) => {
-    setCopyUndo(null)
-    setLookbookUndo({
+    setDayUndo({
+      kind: 'lookbook',
       dayId: day.id,
       role,
       lookName,
       recordId: result.record.id,
-      appliedPicks: { ...picks },
+      expectedPicks: { ...picks },
       previousPicks: result.previousPicks,
       previousRecord: result.previousRecord,
     })
@@ -858,55 +819,72 @@ export function DayPlannerPage() {
     appliedPicks: Partial<Record<SelectionCategory, string>>
     previousPicks: Partial<Record<SelectionCategory, string>>
   }) => {
-    setLookbookUndo(null)
-    setRerollUndo(null)
-    setCopyUndo({
+    setDayUndo({
+      kind: 'copy',
       dayId: day.id,
-      ...info,
+      role: info.targetRole,
+      sourceDayNumber: info.sourceDayNumber,
+      sourceRole: info.sourceRole,
+      expectedPicks: { ...info.appliedPicks },
+      previousPicks: info.previousPicks,
     })
   }
 
   useEffect(() => {
-    if (!copyUndo) return
-    if (!day || copyUndo.dayId !== day.id) {
-      setCopyUndo(null)
+    if (!dayUndo) return
+    if (shouldInvalidateDayUndo(dayUndo, day?.id, state.selections)) {
+      setDayUndo(null)
       return
     }
-    const currentPicks = roleSelections(state.selections[copyUndo.dayId], copyUndo.targetRole)
-    if (!samePicks(currentPicks, copyUndo.appliedPicks)) {
-      setCopyUndo(null)
+    if (dayUndo.kind === 'lookbook') {
+      const record = findAssignment(
+        state.lookAssignments ?? [],
+        dayUndo.dayId,
+        dayUndo.role,
+      )
+      if (!record || record.id !== dayUndo.recordId) {
+        setDayUndo(null)
+      }
+    } else if (dayUndo.kind === 'reroll') {
+      const previousItem = state.wardrobe.find((item) => item.id === dayUndo.previousItemId)
+      if (
+        !previousItem ||
+        !SELECTION_TO_WARDROBE[dayUndo.category].includes(previousItem.category)
+      ) {
+        setDayUndo(null)
+      }
     }
-  }, [day, state.selections, copyUndo])
+  }, [day?.id, state.selections, state.lookAssignments, state.wardrobe, dayUndo])
 
-  const handleUndoCopyDay = async () => {
-    const undo = copyUndo
-    if (!undo) return
-    const restored = await undoCopyDayLook(
-      undo.dayId,
-      undo.targetRole,
-      undo.appliedPicks,
-      undo.previousPicks,
-    )
-    setCopyUndo(null)
-    if (!restored) {
-      notify('That look changed — undo is no longer available.')
-      return
+  const handleUndoDay = async () => {
+    const undo = dayUndo
+    if (!undo || undo.kind === 'reroll') return
+    let restored = false
+    if (undo.kind === 'lookbook') {
+      restored = await undoLookAssignment(
+        undo.dayId,
+        undo.role,
+        undo.recordId,
+        undo.expectedPicks,
+        undo.previousPicks,
+        undo.previousRecord,
+      )
+    } else if (undo.kind === 'copy') {
+      restored = await undoCopyDayLook(
+        undo.dayId,
+        undo.role,
+        undo.expectedPicks,
+        undo.previousPicks,
+      )
+    } else if (undo.kind === 'clear') {
+      restored = await restoreRoleSelections(
+        undo.dayId,
+        undo.role,
+        undo.expectedPicks,
+        undo.previousPicks,
+      )
     }
-    notify('Restored the previous look.')
-  }
-
-  const handleUndoLookbook = async () => {
-    const undo = lookbookUndo
-    if (!undo) return
-    const restored = await undoLookAssignment(
-      undo.dayId,
-      undo.role,
-      undo.recordId,
-      undo.appliedPicks,
-      undo.previousPicks,
-      undo.previousRecord,
-    )
-    setLookbookUndo(null)
+    setDayUndo(null)
     if (!restored) {
       notify('That look changed — undo is no longer available.')
       return
@@ -1082,35 +1060,34 @@ export function DayPlannerPage() {
           </div>
         </div>
 
-        {lookbookUndo && (
+        {dayUndo && dayUndo.kind !== 'reroll' && (
           <div className="looks-undo" role="status">
             <span>
-              {Object.keys(lookbookUndo.previousPicks).length > 0 ? (
+              {dayUndo.kind === 'lookbook' ? (
+                Object.keys(dayUndo.previousPicks).length > 0 ? (
+                  <>
+                    Replaced {dayUndo.role === 'primary' ? 'primary' : 'backup'} look with “
+                    {dayUndo.lookName}”.
+                  </>
+                ) : (
+                  <>
+                    Applied “{dayUndo.lookName}” to{' '}
+                    {dayUndo.role === 'primary' ? 'primary' : 'backup'} look.
+                  </>
+                )
+              ) : dayUndo.kind === 'copy' ? (
                 <>
-                  Replaced {lookbookUndo.role === 'primary' ? 'primary' : 'backup'} look with “
-                  {lookbookUndo.lookName}”.
+                  Copied Day {dayUndo.sourceDayNumber} (
+                  {dayUndo.sourceRole === 'primary' ? 'Primary' : 'Backup'}) to{' '}
+                  {dayUndo.role === 'primary' ? 'Primary' : 'Backup'} look.
                 </>
               ) : (
                 <>
-                  Applied “{lookbookUndo.lookName}” to{' '}
-                  {lookbookUndo.role === 'primary' ? 'primary' : 'backup'} look.
+                  Cleared the {dayUndo.role === 'primary' ? 'primary' : 'backup'} look.
                 </>
               )}
             </span>
-            <button type="button" className="text-link" onClick={() => void handleUndoLookbook()}>
-              Undo
-            </button>
-          </div>
-        )}
-
-        {copyUndo && (
-          <div className="looks-undo" role="status">
-            <span>
-              Copied Day {copyUndo.sourceDayNumber} (
-              {copyUndo.sourceRole === 'primary' ? 'Primary' : 'Backup'}) to{' '}
-              {copyUndo.targetRole === 'primary' ? 'Primary' : 'Backup'} look.
-            </span>
-            <button type="button" className="text-link" onClick={() => void handleUndoCopyDay()}>
+            <button type="button" className="text-link" onClick={() => void handleUndoDay()}>
               Undo
             </button>
           </div>

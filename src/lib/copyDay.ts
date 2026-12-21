@@ -132,3 +132,21 @@ export function canUndoCopiedDay(
 ): boolean {
   return samePicks(roleSelections(selections[targetDayId], targetRole), expectedPicks)
 }
+
+/**
+ * Invalidate an active day undo only when the planner leaves that day or when
+ * the target role's selections diverge from the expected post-action state.
+ * Unrelated-role edits leave the undo intact.
+ */
+export function shouldInvalidateDayUndo(
+  undo: {
+    dayId: string
+    role: SelectionRole
+    expectedPicks: Partial<Record<SelectionCategory, string>>
+  },
+  currentDayId: string | undefined,
+  selections: Record<string, DaySelections>,
+): boolean {
+  if (!currentDayId || undo.dayId !== currentDayId) return true
+  return !samePicks(roleSelections(selections[undo.dayId], undo.role), undo.expectedPicks)
+}

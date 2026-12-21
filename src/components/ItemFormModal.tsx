@@ -106,6 +106,7 @@ export function ItemFormModal({
   const [materialGuideOpen, setMaterialGuideOpen] = useState(false)
   const [materialInput, setMaterialInput] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
+  const nameInputRef = useRef<HTMLInputElement>(null)
   const suggestedName = useRef('')
   const processing = photoStage !== 'idle'
 
@@ -149,6 +150,13 @@ export function ItemFormModal({
     setMaterialGuideOpen(false)
     setMaterialInput('')
     suggestedName.current = ''
+
+    if (confirmDeleteOnOpen) return
+    // Defer focus by one frame so opening the modal with Enter never submits the form.
+    const focusFrame = window.requestAnimationFrame(() => {
+      nameInputRef.current?.focus({ preventScroll: true })
+    })
+    return () => window.cancelAnimationFrame(focusFrame)
   }, [open, item, initialCategory, initialOwnership, confirmDeleteOnOpen])
 
   const nextId = item?.id ?? createItemId(draft.category, state.wardrobe, state.removedItemIds)
@@ -618,11 +626,11 @@ export function ItemFormModal({
               <label className="field">
                 <span className="field-label">Item name</span>
                 <input
+                  ref={nameInputRef}
                   className="text-input"
                   value={draft.name}
                   onChange={(event) => update('name', event.target.value)}
                   placeholder="e.g. Ivory lace blouse"
-                  autoFocus
                 />
               </label>
               <label className="field">
