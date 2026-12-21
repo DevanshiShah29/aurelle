@@ -512,6 +512,7 @@ export function ItemFormModal({
               }}
               role="button"
               tabIndex={0}
+              aria-label={draft.image ? 'Replace photo' : 'Add a photo'}
               onKeyDown={(event) => {
                 if (processing) return
                 if (event.key === 'Enter' || event.key === ' ') fileInput.current?.click()
@@ -548,6 +549,7 @@ export function ItemFormModal({
               type="file"
               accept="image/*"
               className="visually-hidden"
+              tabIndex={-1}
               onChange={(event) => {
                 void handleFile(event.target.files?.[0])
                 event.target.value = ''

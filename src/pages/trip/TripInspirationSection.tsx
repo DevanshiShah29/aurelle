@@ -57,7 +57,10 @@ export function TripInspirationSection({ trip }: { trip: Trip }) {
                       <Photo src={images[0].src} alt={scene.name} />
                       <span
                         className="sight-card-kind"
-                        style={{ background: SCENE_META[scene.kind].color }}
+                        style={{
+                          background: SCENE_META[scene.kind].softColor,
+                          color: SCENE_META[scene.kind].textColor,
+                        }}
                       >
                         {SCENE_META[scene.kind].label}
                       </span>
