@@ -15,7 +15,12 @@ import {
   type BulkWardrobePatch,
 } from '../lib/bulkEdit'
 import { cn } from '../lib/utils'
-import type { WardrobeCategory, WardrobeItem, WardrobeMaterial } from '../types'
+import type {
+  WardrobeCategory,
+  WardrobeItem,
+  WardrobeMaterial,
+  WardrobeOwnership,
+} from '../types'
 import { Modal } from './ui'
 
 interface BulkEditModalProps {
@@ -35,6 +40,9 @@ export function BulkEditModal({
 }: BulkEditModalProps) {
   const [applyCategory, setApplyCategory] = useState(false)
   const [category, setCategory] = useState<WardrobeCategory>('Tops')
+
+  const [applyOwnership, setApplyOwnership] = useState(false)
+  const [ownership, setOwnership] = useState<WardrobeOwnership>('owned')
 
   const [applySeason, setApplySeason] = useState(false)
   const [season, setSeason] = useState<string>('All seasons')
@@ -57,6 +65,8 @@ export function BulkEditModal({
     if (!open) return
     setApplyCategory(false)
     setCategory('Tops')
+    setApplyOwnership(false)
+    setOwnership('owned')
     setApplySeason(false)
     setSeason('All seasons')
     setApplyWarmth(false)
@@ -88,6 +98,7 @@ export function BulkEditModal({
   const patch = useMemo<BulkWardrobePatch>(() => {
     const next: BulkWardrobePatch = {}
     if (applyCategory) next.category = category
+    if (applyOwnership) next.ownership = ownership
     if (applySeason) next.season = season
     if (applyWarmth) next.warmth = warmth
     if (applyColor && color.trim()) next.color = color.trim()
@@ -103,6 +114,8 @@ export function BulkEditModal({
   }, [
     applyCategory,
     category,
+    applyOwnership,
+    ownership,
     applySeason,
     season,
     applyWarmth,
@@ -139,7 +152,7 @@ export function BulkEditModal({
       footer={
         <div className="modal-footer-split">
           <span className="bulk-footer-note">
-            Photos, IDs, ownership and wishlist details stay untouched.
+            Photos, IDs and wishlist details stay untouched.
           </span>
           <div className="modal-footer-actions">
             <button type="button" className="button button-quiet" onClick={onClose}>
@@ -188,6 +201,51 @@ export function BulkEditModal({
                   Moving categories keeps existing day and look assignments intact without
                   overwriting occupied slots.
                 </p>
+              </div>
+            )}
+          </div>
+
+          <div className={cn('bulk-field-row', applyOwnership && 'is-active')}>
+            <label className="bulk-field-toggle">
+              <input
+                type="checkbox"
+                checked={applyOwnership}
+                onChange={(event) => setApplyOwnership(event.target.checked)}
+              />
+              <span>Ownership</span>
+            </label>
+            {applyOwnership && (
+              <div className="bulk-field-control">
+                <div className="segmented-control" role="group" aria-label="Ownership">
+                  <button
+                    type="button"
+                    className={cn('segment', ownership === 'owned' && 'is-active')}
+                    aria-pressed={ownership === 'owned'}
+                    onClick={() => setOwnership('owned')}
+                  >
+                    Owned
+                  </button>
+                  <button
+                    type="button"
+                    className={cn('segment', ownership === 'wishlist' && 'is-active')}
+                    aria-pressed={ownership === 'wishlist'}
+                    onClick={() => setOwnership('wishlist')}
+                  >
+                    Wishlist
+                  </button>
+                </div>
+                {ownership === 'wishlist' ? (
+                  <p className="bulk-warning-note" role="note">
+                    Moving selected pieces to Wishlist will remove them from packed items and hide
+                    them from the Owned view. Their outfit assignments will remain intact. You can
+                    undo this change.
+                  </p>
+                ) : (
+                  <p className="field-hint">
+                    Existing wishlist priority and product links are preserved if you move pieces
+                    back later.
+                  </p>
+                )}
               </div>
             )}
           </div>

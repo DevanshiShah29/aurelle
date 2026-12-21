@@ -1,5 +1,6 @@
 import { WARDROBE_TO_SELECTION } from '../data/categories'
 import { canonicalMaterial, parseMaterialInput } from '../data/materials'
+import { ownershipOf } from './ownership'
 import { pruneEmptySelections } from './packing'
 import { samePicks } from './lookAssignments'
 import type {
@@ -9,12 +10,14 @@ import type {
   WardrobeCategory,
   WardrobeItem,
   WardrobeMaterial,
+  WardrobeOwnership,
 } from '../types'
 
 export type BulkMaterialsMode = 'replace' | 'add'
 
 export interface BulkWardrobePatch {
   category?: WardrobeCategory
+  ownership?: WardrobeOwnership
   season?: string
   warmth?: number
   color?: string
@@ -47,6 +50,9 @@ export interface BulkEditUndoRecord {
   affectedLookIds: string[]
   previousLookPicks: Record<string, Partial<Record<SelectionCategory, string>>>
   expectedLookPicks: Record<string, Partial<Record<SelectionCategory, string>>>
+  prunedPackedByTrip?: Record<string, string[]>
+  previousPackedByTrip?: Record<string, string[]>
+  expectedPackedByTrip?: Record<string, string[]>
 }
 
 function materialKey(value: string) {
@@ -107,6 +113,10 @@ function computePatchedItem(
     changedFields.push('category')
     next = { ...next, category: patch.category }
   }
+  if (patch.ownership !== undefined && patch.ownership !== ownershipOf(item)) {
+    changedFields.push('ownership')
+    next = { ...next, ownership: patch.ownership }
+  }
   if (patch.season !== undefined && patch.season !== item.season) {
     changedFields.push('season')
     next = { ...next, season: patch.season }
@@ -146,6 +156,7 @@ function computePatchedItem(
 
 const FIELD_LABELS: Record<keyof Omit<BulkWardrobePatch, 'materialsMode'>, string> = {
   category: 'Category',
+  ownership: 'Ownership',
   season: 'Season',
   warmth: 'Warmth',
   color: 'Colour',
@@ -321,6 +332,7 @@ export function applyBulkWardrobePatch(
   const previousItems: Record<string, WardrobeItem> = {}
   const expectedItems: Record<string, WardrobeItem> = {}
   const movedItems: Array<{ id: string; from: SelectionCategory; to: SelectionCategory }> = []
+  const movedToWishlistIds = new Set<string>()
 
   const nextWardrobe = state.wardrobe.map((item) => {
     if (!selectedIds.has(item.id)) return item
@@ -340,6 +352,10 @@ export function applyBulkWardrobePatch(
       }
     }
 
+    if (ownershipOf(item) === 'owned' && ownershipOf(updated) === 'wishlist') {
+      movedToWishlistIds.add(item.id)
+    }
+
     return updated
   })
 
@@ -349,11 +365,45 @@ export function applyBulkWardrobePatch(
 
   const migration = migrateItemCategoryInState(state, movedItems)
 
+  let nextPackedItemIds = state.packedItemIds
+  const prunedPackedByTrip: Record<string, string[]> = {}
+  const previousPackedByTrip: Record<string, string[]> = {}
+  const expectedPackedByTrip: Record<string, string[]> = {}
+
+  if (movedToWishlistIds.size > 0 && state.packedItemIds) {
+    const workingPacked: Record<string, string[]> = { ...state.packedItemIds }
+    let packingChanged = false
+
+    for (const [tripId, ids] of Object.entries(state.packedItemIds)) {
+      const pruned = ids.filter((id) => movedToWishlistIds.has(id))
+      if (pruned.length === 0) continue
+
+      const kept = ids.filter((id) => !movedToWishlistIds.has(id))
+      packingChanged = true
+      prunedPackedByTrip[tripId] = pruned
+      previousPackedByTrip[tripId] = [...ids]
+      expectedPackedByTrip[tripId] = kept
+
+      if (kept.length > 0) {
+        workingPacked[tripId] = kept
+      } else {
+        delete workingPacked[tripId]
+      }
+    }
+
+    if (packingChanged) {
+      nextPackedItemIds = workingPacked
+    }
+  }
+
+  const hasPrunedPacking = Object.keys(prunedPackedByTrip).length > 0
+
   const nextState: AppState = {
     ...state,
     wardrobe: nextWardrobe,
     selections: migration.selections,
     ...(migration.looks !== undefined ? { looks: migration.looks } : {}),
+    ...(nextPackedItemIds !== state.packedItemIds ? { packedItemIds: nextPackedItemIds } : {}),
   }
 
   return {
@@ -368,6 +418,9 @@ export function applyBulkWardrobePatch(
       affectedLookIds: migration.affectedLookIds,
       previousLookPicks: migration.previousLookPicks,
       expectedLookPicks: migration.expectedLookPicks,
+      ...(hasPrunedPacking
+        ? { prunedPackedByTrip, previousPackedByTrip, expectedPackedByTrip }
+        : {}),
     },
   }
 }
@@ -446,12 +499,24 @@ export function canUndoBulkWardrobePatch(
     }
   }
 
+  if (undoRecord.prunedPackedByTrip) {
+    for (const [tripId, prunedIds] of Object.entries(undoRecord.prunedPackedByTrip)) {
+      const currentPacked = new Set(state.packedItemIds?.[tripId] ?? [])
+      for (const id of prunedIds) {
+        if (currentPacked.has(id)) {
+          return false
+        }
+      }
+    }
+  }
+
   return true
 }
 
 /**
  * Atomically restore the exact pre-edit item snapshots and any affected day
- * selections and saved look picks, preserving all unrelated state.
+ * selections, saved look picks, and pruned trip packing entries, preserving all
+ * unrelated state.
  */
 export function undoBulkWardrobePatch(
   state: AppState,
@@ -484,10 +549,45 @@ export function undoBulkWardrobePatch(
     })
   }
 
+  let nextPackedItemIds = state.packedItemIds
+  if (undoRecord.prunedPackedByTrip) {
+    const validTripIds = new Set(state.trips.map((trip) => trip.id))
+    const workingPacked: Record<string, string[]> = { ...(state.packedItemIds ?? {}) }
+    let packingRestored = false
+
+    for (const [tripId, prunedIds] of Object.entries(undoRecord.prunedPackedByTrip)) {
+      if (!validTripIds.has(tripId)) continue
+      const currentTripPacked = state.packedItemIds?.[tripId] ?? []
+      const expectedTripPacked = undoRecord.expectedPackedByTrip?.[tripId] ?? []
+      const previousTripPacked = undoRecord.previousPackedByTrip?.[tripId] ?? []
+
+      if (arraysEqual(currentTripPacked, expectedTripPacked)) {
+        workingPacked[tripId] = [...previousTripPacked]
+      } else {
+        // Preserve any unrelated packing changes made on this trip after the bulk edit.
+        const existingSet = new Set(currentTripPacked)
+        const restored = [...currentTripPacked]
+        for (const id of prunedIds) {
+          if (!existingSet.has(id)) {
+            existingSet.add(id)
+            restored.push(id)
+          }
+        }
+        workingPacked[tripId] = restored
+      }
+      packingRestored = true
+    }
+
+    if (packingRestored) {
+      nextPackedItemIds = workingPacked
+    }
+  }
+
   return {
     ...state,
     wardrobe: nextWardrobe,
     selections: nextSelections,
     ...(nextLooks !== undefined ? { looks: nextLooks } : {}),
+    ...(nextPackedItemIds !== state.packedItemIds ? { packedItemIds: nextPackedItemIds } : {}),
   }
 }

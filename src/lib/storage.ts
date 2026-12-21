@@ -406,10 +406,25 @@ async function readServerState(): Promise<ServerSnapshot | null> {
   }
 }
 
+/**
+ * Select the authoritative state for validation: prefer dirty local state when
+ * offline/unsynced edits exist, otherwise revalidate against the server.
+ */
+export async function resolveLatestState(
+  readLocal: () => Promise<{ state: AppState; dirty?: boolean } | null>,
+  readServer: () => Promise<{ state: AppState } | null>,
+): Promise<AppState | null> {
+  const local = await readLocal()
+  if (local?.dirty) {
+    return local.state
+  }
+  const snapshot = await readServer()
+  return snapshot?.state ?? null
+}
+
 /** Fresh server state for actions that must not act on a stale snapshot. */
 export async function fetchLatestState(): Promise<AppState | null> {
-  const snapshot = await readServerState()
-  return snapshot?.state ?? null
+  return resolveLatestState(readLocalState, readServerState)
 }
 
 async function writeServerState(

@@ -550,6 +550,13 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         return result.nextState
       })
 
+      if (undoRecord) {
+        const affected = new Set((undoRecord as BulkEditUndoRecord).affectedIds)
+        setWishlistUndo((current) =>
+          current && affected.has(current.itemId) ? null : current,
+        )
+      }
+
       return { modifiedCount, undoRecord }
     },
     [],
@@ -557,7 +564,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
 
   const undoBulkUpdate = useCallback(
     async (undoRecord: BulkEditUndoRecord): Promise<boolean> => {
-      if (hasPendingStateSave()) return false
+      if (hasPendingStateSave()) {
+        await flushStateQueue()
+      }
 
       const latest = (await fetchLatestState()) ?? latestState.current
       if (!undoBulkWardrobePatch(latest, undoRecord)) {
@@ -574,7 +583,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       })
       return restored
     },
-    [],
+    [applyState],
   )
 
   const deleteItem = useCallback((itemId: string) => {

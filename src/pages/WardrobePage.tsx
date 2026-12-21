@@ -1103,7 +1103,7 @@ export function WardrobePage() {
                 <strong>
                   {selectedIds.size} {selectedIds.size === 1 ? 'piece' : 'pieces'} selected
                 </strong>
-                <span>Select pieces below to edit category, season, warmth, colour, materials or favourite status.</span>
+                <span>Select pieces below to edit category, ownership, season, warmth, colour, materials or favourite status.</span>
               </div>
               <div className="wardrobe-manage-actions">
                 <button
