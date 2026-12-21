@@ -41,7 +41,7 @@ import {
   removeImageBackground,
   type RemovalProgress,
 } from '../lib/background'
-import type { ItemDraft, WardrobeCategory, WardrobeItem, WardrobeMaterial, WishlistPriority } from '../types'
+import type { ItemDraft, WardrobeCategory, WardrobeItem, WardrobeMaterial, WardrobeOwnership, WishlistPriority } from '../types'
 import { MaterialGuideModal } from './MaterialGuideModal'
 import { ConfirmDialog, FormError, Modal, Photo } from './ui'
 
@@ -50,11 +50,15 @@ interface ItemFormModalProps {
   onClose: () => void
   item?: WardrobeItem | null
   initialCategory?: WardrobeCategory
+  initialOwnership?: WardrobeOwnership
   /** Open the existing delete confirmation immediately (used by Wishlist cards). */
   confirmDeleteOnOpen?: boolean
 }
 
-const emptyDraft = (category: WardrobeCategory): ItemDraft => ({
+const emptyDraft = (
+  category: WardrobeCategory,
+  ownership: WardrobeOwnership = 'owned',
+): ItemDraft => ({
   name: '',
   category,
   color: '',
@@ -69,7 +73,7 @@ const emptyDraft = (category: WardrobeCategory): ItemDraft => ({
   imageUrl: '',
   materials: [],
   // Most pieces are clothes you already own, so adding one stays effortless.
-  ownership: 'owned',
+  ownership,
   wishlistPriority: 'considering',
   productUrl: '',
 })
@@ -79,10 +83,11 @@ export function ItemFormModal({
   onClose,
   item,
   initialCategory = 'Tops',
+  initialOwnership = 'owned',
   confirmDeleteOnOpen = false,
 }: ItemFormModalProps) {
   const { state, addItem, updateItem, deleteItem, notify } = useWardrobe()
-  const [draft, setDraft] = useState<ItemDraft>(() => emptyDraft(initialCategory))
+  const [draft, setDraft] = useState<ItemDraft>(() => emptyDraft(initialCategory, initialOwnership))
   const [error, setError] = useState('')
   const [productError, setProductError] = useState('')
   const [priorityTouched, setPriorityTouched] = useState(false)
@@ -126,7 +131,7 @@ export function ItemFormModal({
         productUrl: item.productUrl ?? '',
       })
     } else {
-      setDraft(emptyDraft(initialCategory))
+      setDraft(emptyDraft(initialCategory, initialOwnership))
     }
     setError('')
     setProductError('')
@@ -144,7 +149,7 @@ export function ItemFormModal({
     setMaterialGuideOpen(false)
     setMaterialInput('')
     suggestedName.current = ''
-  }, [open, item, initialCategory, confirmDeleteOnOpen])
+  }, [open, item, initialCategory, initialOwnership, confirmDeleteOnOpen])
 
   const nextId = item?.id ?? createItemId(draft.category, state.wardrobe, state.removedItemIds)
 

@@ -218,6 +218,14 @@ describe('wardrobe insights — shares, empty state and purity', () => {
       ownedCount: 0,
       colours: [],
       categories: [],
+      seasons: [],
+      warmth: [],
+      materials: [],
+      utilisation: {
+        mostStyled: [],
+        versatileCount: 0,
+        neverUsed: [],
+      },
       coverage: { colourMissing: 0, materialMissing: 0, categoryMissing: 0 },
     })
   })
@@ -230,5 +238,98 @@ describe('wardrobe insights — shares, empty state and purity', () => {
     const before = JSON.parse(JSON.stringify(items))
     buildWardrobeInsights(items)
     assert.deepEqual(items, before)
+  })
+})
+
+describe('wardrobe insights — seasons, warmth, materials and utilisation', () => {
+  it('separates saved-look usage from trip-day usage and deduplicates Primary/Backup per day', () => {
+    const items = [
+      item('T1', { name: 'Ivory Top', season: 'Summer', warmth: 1, materials: ['Cotton'] }),
+      item('T2', { name: 'Wool Knit', season: 'Winter', warmth: 5, materials: ['Wool', 'Cashmere'] }),
+      item('T3', { name: 'Unused Top', season: 'Summer', warmth: 2, materials: ['Linen'] }),
+      item('W1', { ownership: 'wishlist', season: 'Winter', warmth: 5, materials: ['Silk'] }),
+    ]
+
+    const looks = [
+      {
+        id: 'look-1',
+        name: 'Look 1',
+        notes: '',
+        picks: { tops: 'T1' },
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'look-2',
+        name: 'Look 2',
+        notes: '',
+        picks: { tops: 'T1', knitwear: 'T2' },
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]
+
+    const selections = {
+      'day-1': {
+        // T1 appears in both Primary and Backup on day-1 -> must count as 1 trip day.
+        tops: { primary: 'T1', secondary: 'T1' },
+        knitwear: { primary: 'T2' },
+      },
+      'day-2': {
+        tops: { secondary: 'T1' },
+      },
+    }
+
+    const result = buildWardrobeInsights(items, looks, selections)
+
+    assert.equal(result.ownedCount, 3)
+    assert.equal(result.seasons.find((row) => row.label === 'Summer')?.count, 2)
+    assert.equal(result.warmth.find((row) => row.key === 'light')?.count, 2)
+    assert.equal(result.warmth.find((row) => row.key === 'warm')?.count, 1)
+    assert.equal(result.materials.find((row) => row.label === 'Wool')?.count, 1)
+
+    const t1 = result.utilisation.mostStyled.find((entry) => entry.item.id === 'T1')
+    const t2 = result.utilisation.mostStyled.find((entry) => entry.item.id === 'T2')
+    assert.equal(t1?.savedLookCount, 2)
+    assert.equal(t1?.tripDayCount, 2)
+    assert.equal(t2?.savedLookCount, 1)
+    assert.equal(t2?.tripDayCount, 1)
+
+    assert.equal(result.utilisation.versatileCount, 2)
+    assert.deepEqual(
+      result.utilisation.neverUsed.map((entry) => entry.id),
+      ['T3'],
+    )
+  })
+
+  it('ignores selections belonging to deleted trips when trips are provided', () => {
+    const items = [
+      item('T1', { name: 'Ivory Top' }),
+      item('T2', { name: 'Linen Skirt', category: 'Skirts' }),
+    ]
+    const trips = [
+      {
+        id: 'trip-1',
+        name: 'Active Trip',
+        startDate: '2026-10-01',
+        endDate: '2026-10-01',
+        destination: 'Mussoorie',
+        description: '',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        days: [{ id: 'day-1', dayNumber: 1, date: '2026-10-01', title: 'Day 1', destination: '', places: [], activities: [], weather: { low: null, high: null, condition: '', note: '' }, note: '' }],
+      },
+    ]
+    const selections = {
+      'day-1': { tops: { primary: 'T1' } },
+      'deleted-trip-day': { skirts: { primary: 'T2' } },
+    }
+
+    const result = buildWardrobeInsights(items, [], selections, trips)
+    const t1 = result.utilisation.mostStyled.find((entry) => entry.item.id === 'T1')
+    assert.equal(t1?.tripDayCount, 1)
+    assert.deepEqual(
+      result.utilisation.neverUsed.map((entry) => entry.id),
+      ['T2'],
+    )
   })
 })

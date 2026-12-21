@@ -1,11 +1,11 @@
-import type { WardrobeItem } from '../types'
+import type { DaySelections, SavedLook, Trip, WardrobeItem } from '../types'
 import {
   COLOUR_GROUPS,
   needsColour,
   primaryColourGroup,
   type ColourGroupKey,
 } from '../data/colourGroups'
-import { CATEGORY_META, WARDROBE_CATEGORIES } from '../data/categories'
+import { CATEGORY_META, SELECTION_CATEGORY_ORDER, WARDROBE_CATEGORIES } from '../data/categories'
 import { itemMaterials } from '../data/materials'
 import { isOwned } from './ownership'
 
@@ -44,10 +44,38 @@ export interface WardrobeInsightCoverage {
   categoryMissing: number
 }
 
+export interface DistributionInsightRow {
+  key: string
+  label: string
+  count: number
+  share: number
+}
+
+export interface PieceUtilisationEntry {
+  item: WardrobeItem
+  /** Number of distinct saved looks in the Lookbook containing this piece. */
+  savedLookCount: number
+  /** Number of distinct trip days wearing this piece (Primary and/or Backup counted once per day). */
+  tripDayCount: number
+}
+
+export interface WardrobeUtilisationInsights {
+  /** Owned pieces sorted by combined saved-look + trip-day usage (most styled first). */
+  mostStyled: PieceUtilisationEntry[]
+  /** Owned pieces used in 2 or more distinct saved looks or trip days. */
+  versatileCount: number
+  /** Owned pieces not yet included in any saved look or trip day. */
+  neverUsed: WardrobeItem[]
+}
+
 export interface WardrobeInsights {
   ownedCount: number
   colours: ColourInsightRow[]
   categories: CategoryInsightRow[]
+  seasons: DistributionInsightRow[]
+  warmth: DistributionInsightRow[]
+  materials: DistributionInsightRow[]
+  utilisation: WardrobeUtilisationInsights
   coverage: WardrobeInsightCoverage
 }
 
@@ -62,12 +90,20 @@ const OTHER_CATEGORY_ROW = {
 
 const SUPPORTED_CATEGORIES = new Set<string>(WARDROBE_CATEGORIES)
 
-export function buildWardrobeInsights(items: readonly WardrobeItem[]): WardrobeInsights {
+export function buildWardrobeInsights(
+  items: readonly WardrobeItem[],
+  looks: readonly SavedLook[] = [],
+  selections: Record<string, DaySelections> = {},
+  trips?: readonly Trip[],
+): WardrobeInsights {
   const owned = items.filter(isOwned)
   const ownedCount = owned.length
 
   const colourCounts = new Map<ColourGroupKey, number>()
   const categoryCounts = new Map<string, number>()
+  const seasonCounts = new Map<string, number>()
+  const warmthCounts = new Map<'light' | 'medium' | 'warm', number>()
+  const materialCounts = new Map<string, number>()
   let colourMissing = 0
   let materialMissing = 0
   let categoryMissing = 0
@@ -85,10 +121,82 @@ export function buildWardrobeInsights(items: readonly WardrobeItem[]): WardrobeI
       categoryMissing += 1
     }
 
-    if (itemMaterials(item).length === 0) materialMissing += 1
+    const seasonLabel = item.season?.trim() || 'Unspecified'
+    seasonCounts.set(seasonLabel, (seasonCounts.get(seasonLabel) ?? 0) + 1)
+
+    const warmthBand = item.warmth <= 2 ? 'light' : item.warmth === 3 ? 'medium' : 'warm'
+    warmthCounts.set(warmthBand, (warmthCounts.get(warmthBand) ?? 0) + 1)
+
+    const materials = new Set(itemMaterials(item))
+    if (materials.size === 0) {
+      materialMissing += 1
+    } else {
+      for (const material of materials) {
+        materialCounts.set(material, (materialCounts.get(material) ?? 0) + 1)
+      }
+    }
   }
 
   const shareFor = (count: number) => (ownedCount > 0 ? count / ownedCount : 0)
+
+  const lookCountByItem = new Map<string, number>()
+  for (const look of looks) {
+    const seenInLook = new Set<string>()
+    for (const category of SELECTION_CATEGORY_ORDER) {
+      const id = look.picks?.[category]
+      if (id) seenInLook.add(id)
+    }
+    for (const id of seenInLook) {
+      lookCountByItem.set(id, (lookCountByItem.get(id) ?? 0) + 1)
+    }
+  }
+
+  const validDayIds = trips
+    ? new Set(trips.flatMap((trip) => trip.days.map((day) => day.id)))
+    : null
+  const tripDayCountByItem = new Map<string, number>()
+  for (const [dayId, daySelections] of Object.entries(selections)) {
+    if (validDayIds && !validDayIds.has(dayId)) continue
+    if (!daySelections) continue
+    // Deduplicate Primary and Backup within the same day so a piece worn in
+    // both roles on Day N counts as 1 trip day, never 2.
+    const seenOnDay = new Set<string>()
+    for (const category of SELECTION_CATEGORY_ORDER) {
+      const slot = daySelections[category]
+      if (!slot) continue
+      if (slot.primary) seenOnDay.add(slot.primary)
+      if (slot.secondary) seenOnDay.add(slot.secondary)
+    }
+    for (const id of seenOnDay) {
+      tripDayCountByItem.set(id, (tripDayCountByItem.get(id) ?? 0) + 1)
+    }
+  }
+
+  const styledEntries: PieceUtilisationEntry[] = []
+  const neverUsed: WardrobeItem[] = []
+  let versatileCount = 0
+
+  for (const item of owned) {
+    const savedLookCount = lookCountByItem.get(item.id) ?? 0
+    const tripDayCount = tripDayCountByItem.get(item.id) ?? 0
+    if (savedLookCount === 0 && tripDayCount === 0) {
+      neverUsed.push(item)
+    } else {
+      styledEntries.push({ item, savedLookCount, tripDayCount })
+      if (savedLookCount + tripDayCount >= 2) {
+        versatileCount += 1
+      }
+    }
+  }
+
+  styledEntries.sort(
+    (a, b) =>
+      b.savedLookCount + b.tripDayCount - (a.savedLookCount + a.tripDayCount) ||
+      b.tripDayCount - a.tripDayCount ||
+      b.savedLookCount - a.savedLookCount ||
+      a.item.name.localeCompare(b.item.name),
+  )
+  neverUsed.sort((a, b) => a.name.localeCompare(b.name))
 
   const colours: ColourInsightRow[] = COLOUR_GROUPS.flatMap((group) => {
     const count = colourCounts.get(group.key) ?? 0
@@ -133,10 +241,48 @@ export function buildWardrobeInsights(items: readonly WardrobeItem[]): WardrobeI
     })
   }
 
+  const seasons: DistributionInsightRow[] = Array.from(seasonCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([label, count]) => ({
+      key: label.toLowerCase(),
+      label,
+      count,
+      share: shareFor(count),
+    }))
+
+  const warmthOrder: Array<{ key: 'light' | 'medium' | 'warm'; label: string }> = [
+    { key: 'light', label: 'Light (1–2)' },
+    { key: 'medium', label: 'Medium (3)' },
+    { key: 'warm', label: 'Warm (4–5)' },
+  ]
+  const warmth: DistributionInsightRow[] = warmthOrder.flatMap(({ key, label }) => {
+    const count = warmthCounts.get(key) ?? 0
+    if (count === 0) return []
+    return [{ key, label, count, share: shareFor(count) }]
+  })
+
+  const materials: DistributionInsightRow[] = Array.from(materialCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 8)
+    .map(([label, count]) => ({
+      key: label.toLowerCase(),
+      label,
+      count,
+      share: shareFor(count),
+    }))
+
   return {
     ownedCount,
     colours,
     categories,
+    seasons,
+    warmth,
+    materials,
+    utilisation: {
+      mostStyled: styledEntries.slice(0, 6),
+      versatileCount,
+      neverUsed,
+    },
     coverage: { colourMissing, materialMissing, categoryMissing },
   }
 }

@@ -56,10 +56,24 @@ import {
   type LookSort,
 } from '../lib/lookbook'
 import { isOwned, isWishlist } from '../lib/ownership'
+import { evaluateOutfit } from '../lib/outfit'
+import { buildIncomingSelections } from '../lib/lookAssignments'
 import type { OccasionSuggestion } from '../lib/occasionStylist'
 import { useScrollFade } from '../lib/useScrollFade'
 import { cn } from '../lib/utils'
-import { matchesWardrobeFilters, normalizeWardrobeQuery } from '../lib/wardrobeFilter'
+import {
+  matchesWardrobeFilters,
+  normalizeWardrobeQuery,
+  SEASON_FILTERS,
+  WARMTH_BAND_LABELS,
+  type SeasonFilter,
+  type WarmthBand,
+} from '../lib/wardrobeFilter'
+import {
+  COLOUR_GROUPS,
+  itemColourGroups,
+  type ColourGroupKey,
+} from '../data/colourGroups'
 import type {
   LookAssignment,
   LookAssignmentResult,
@@ -67,9 +81,22 @@ import type {
   SavedLook,
   SelectionCategory,
   SelectionRole,
+  TripDay,
   WardrobeItem,
   WardrobeOwnership,
 } from '../types'
+
+const STUDIO_REFERENCE_DAY: TripDay = {
+  id: 'studio-preview',
+  dayNumber: 1,
+  date: '',
+  title: '',
+  destination: '',
+  places: [],
+  activities: [],
+  weather: { low: null, high: null, condition: '', note: '' },
+  note: '',
+}
 
 const CATEGORY_SHORT_LABEL: Record<SelectionCategory, string> = {
   tops: 'Tops',
@@ -240,6 +267,10 @@ export function LooksPage() {
   const [search, setSearch] = useState('')
   const [ownershipFilter, setOwnershipFilter] = useState<WardrobeOwnership | null>(null)
   const [favouritesOnly, setFavouritesOnly] = useState(false)
+  const [seasonFilter, setSeasonFilter] = useState<SeasonFilter | null>(null)
+  const [warmthFilter, setWarmthFilter] = useState<WarmthBand | null>(null)
+  const [colourFilter, setColourFilter] = useState<ColourGroupKey | null>(null)
+  const [pickerFiltersOpen, setPickerFiltersOpen] = useState(false)
 
   const [assignTarget, setAssignTarget] = useState<{
     id: string
@@ -306,17 +337,68 @@ export function LooksPage() {
 
   const activeWardrobeCategories = SELECTION_TO_WARDROBE[activeCategory]
   const activeCategoryLabel = (activeWardrobeCategories[0] ?? CATEGORY_SHORT_LABEL[activeCategory]).toLowerCase()
+  const studioColourGroups = useMemo(() => {
+    const present = new Set<ColourGroupKey>()
+    state.wardrobe.forEach((item) => {
+      itemColourGroups(item).forEach((group) => present.add(group))
+      if (!item.color.trim()) present.add('other')
+    })
+    return COLOUR_GROUPS.filter((group) => present.has(group.key))
+  }, [state.wardrobe])
+
+  const extraFilterCount =
+    (seasonFilter ? 1 : 0) + (warmthFilter ? 1 : 0) + (colourFilter ? 1 : 0)
+
   const categoryItems = useMemo(() => {
     const query = normalizeWardrobeQuery(search)
     return state.wardrobe.filter((item) => {
       if (!activeWardrobeCategories.includes(item.category)) return false
+      if (picks[activeCategory] === item.id) return true
       return matchesWardrobeFilters(item, {
         query,
         ownership: ownershipFilter,
         favouritesOnly,
+        season: seasonFilter,
+        warmth: warmthFilter,
+        colour: colourFilter,
       })
     })
-  }, [state.wardrobe, activeWardrobeCategories, search, ownershipFilter, favouritesOnly])
+  }, [
+    state.wardrobe,
+    activeWardrobeCategories,
+    picks,
+    activeCategory,
+    search,
+    ownershipFilter,
+    favouritesOnly,
+    seasonFilter,
+    warmthFilter,
+    colourFilter,
+  ])
+
+  const studioEvaluation = useMemo(() => {
+    if (selectedPieces.length === 0) return null
+    const selections = buildIncomingSelections(picks, 'primary')
+    return evaluateOutfit(
+      STUDIO_REFERENCE_DAY,
+      selections,
+      'primary',
+      state.wardrobe,
+      state.preferences,
+    ).evaluation
+  }, [selectedPieces.length, picks, state.wardrobe, state.preferences])
+
+  const studioConflictNote = useMemo(() => {
+    const hasIndian = Boolean(picks.indianDresses)
+    const hasWestern = Boolean(picks.westernDresses)
+    if (hasIndian && hasWestern) {
+      return 'Both an Indian and a Western dress are selected — choose one for a cleaner silhouette.'
+    }
+    if ((hasIndian || hasWestern) && (picks.bottoms || picks.skirts)) {
+      return 'A dress plus separate bottoms are selected — choose one as the base.'
+    }
+    return null
+  }, [picks])
 
   const collections = state.lookCollections ?? []
   const collectionById = useMemo(
@@ -1017,13 +1099,32 @@ export function LooksPage() {
             </p>
           )}
 
-          <LookSlotNavigator
-            variant="canvas"
-            picks={picks}
-            itemById={itemById}
-            activeCategory={activeCategory}
-            onSelect={setActiveCategory}
-          />
+          {studioEvaluation && (
+            <div className="studio-compatibility" aria-label="Outfit compatibility">
+              <div className="studio-compatibility-row">
+                <span
+                  className={cn(
+                    'studio-compat-status',
+                    studioEvaluation.complete && !studioConflictNote ? 'is-complete' : 'is-partial',
+                  )}
+                >
+                  {studioConflictNote
+                    ? 'Silhouette conflict'
+                    : studioEvaluation.complete
+                      ? 'Look complete'
+                      : (studioEvaluation.warnings[0] ?? 'Add a base and shoes to complete')}
+                </span>
+                {selectedPieces.length >= 2 && (
+                  <span className="studio-compat-colour">
+                    Colour harmony: <strong>{studioEvaluation.metrics.color.toFixed(1)}</strong>/10
+                  </span>
+                )}
+              </div>
+              {studioConflictNote && (
+                <p className="studio-compat-conflict">{studioConflictNote}</p>
+              )}
+            </div>
+          )}
 
           <div className="looks-canvas-actions">
             <button
@@ -1114,8 +1215,77 @@ export function LooksPage() {
               >
                 Favourites
               </FilterChip>
+              <FilterChip
+                active={pickerFiltersOpen || extraFilterCount > 0}
+                onClick={() => setPickerFiltersOpen((cur) => !cur)}
+              >
+                <SlidersHorizontal size={12} aria-hidden="true" />
+                More{extraFilterCount > 0 ? ` (${extraFilterCount})` : ''}
+              </FilterChip>
             </div>
           </div>
+
+          {pickerFiltersOpen && (
+            <div className="looks-picker-extra-filters" aria-label="Season, warmth and colour filters">
+              <div className="looks-extra-filter-group">
+                <span>Season</span>
+                <div className="looks-extra-filter-chips">
+                  <FilterChip active={!seasonFilter} onClick={() => setSeasonFilter(null)}>
+                    Any
+                  </FilterChip>
+                  {SEASON_FILTERS.map((season) => (
+                    <FilterChip
+                      key={season}
+                      active={seasonFilter === season}
+                      onClick={() => setSeasonFilter((cur) => (cur === season ? null : season))}
+                    >
+                      {season}
+                    </FilterChip>
+                  ))}
+                </div>
+              </div>
+
+              <div className="looks-extra-filter-group">
+                <span>Warmth</span>
+                <div className="looks-extra-filter-chips">
+                  <FilterChip active={!warmthFilter} onClick={() => setWarmthFilter(null)}>
+                    Any
+                  </FilterChip>
+                  {(['light', 'medium', 'warm'] as const).map((band) => (
+                    <FilterChip
+                      key={band}
+                      active={warmthFilter === band}
+                      onClick={() => setWarmthFilter((cur) => (cur === band ? null : band))}
+                    >
+                      {WARMTH_BAND_LABELS[band]}
+                    </FilterChip>
+                  ))}
+                </div>
+              </div>
+
+              {studioColourGroups.length > 0 && (
+                <div className="looks-extra-filter-group">
+                  <span>Colour</span>
+                  <div className="looks-extra-filter-chips">
+                    <FilterChip active={!colourFilter} onClick={() => setColourFilter(null)}>
+                      Any
+                    </FilterChip>
+                    {studioColourGroups.map((group) => (
+                      <FilterChip
+                        key={group.key}
+                        active={colourFilter === group.key}
+                        onClick={() =>
+                          setColourFilter((cur) => (cur === group.key ? null : group.key))
+                        }
+                      >
+                        {group.label}
+                      </FilterChip>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <div id="looks-picker-panel" className="looks-picker-results">
             {categoryItems.length === 0 ? (

@@ -3,6 +3,7 @@ import {
   ExternalLink,
   Heart,
   Pencil,
+  Plus,
   Shirt,
   SlidersHorizontal,
   Sparkles,
@@ -86,6 +87,12 @@ export function WishlistPage() {
     PRIORITY_FILTERS.find((option) => option.value === priorityFilter)?.label ?? 'All'
   const sortLabel = SORT_OPTIONS.find((option) => option.value === sort)?.label ?? 'Must-have first'
 
+  const openAdd = () => {
+    setEditingItem(null)
+    setDeleteOnOpen(false)
+    setFormOpen(true)
+  }
+
   const openEdit = (item: WardrobeItem) => {
     setEditingItem(item)
     setDeleteOnOpen(false)
@@ -115,6 +122,12 @@ export function WishlistPage() {
             want, mark pieces as owned, and see how they pair with what you already have.
           </p>
         </div>
+        <div className="header-actions">
+          <button type="button" className="button button-primary" onClick={openAdd}>
+            <Plus size={17} aria-hidden="true" />
+            Add to wishlist
+          </button>
+        </div>
       </header>
 
       {wishlistItems.length === 0 ? (
@@ -122,11 +135,12 @@ export function WishlistPage() {
           icon={<Heart size={34} strokeWidth={1.2} />}
           eyebrow="Nothing saved yet"
           title="Your wishlist is empty"
-          copy="Mark a piece as Wishlist when you add or edit it in your wardrobe, and it will gather here."
+          copy="Save pieces you're considering here, or mark any existing wardrobe piece as Wishlist."
           action={
-            <Link to="/wardrobe" className="button button-primary">
-              Go to wardrobe
-            </Link>
+            <button type="button" className="button button-primary" onClick={openAdd}>
+              <Plus size={17} aria-hidden="true" />
+              Add your first wishlist piece
+            </button>
           }
         />
       ) : (
@@ -337,6 +351,7 @@ export function WishlistPage() {
         open={formOpen}
         onClose={closeForm}
         item={editingItem}
+        initialOwnership="wishlist"
         confirmDeleteOnOpen={deleteOnOpen}
       />
 

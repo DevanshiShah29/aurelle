@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   CheckCircle2,
   ChevronDown,
@@ -159,9 +159,11 @@ function WardrobeAddCard({ onAdd }: { onAdd: () => void }) {
 
 export function WardrobePage() {
   const { state, updateItem, notify } = useWardrobe()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [filter, setFilter] = useState<Filter>('All')
   const [colourFilter, setColourFilter] = useState<ColourFilter>('All')
   const [materialFilter, setMaterialFilter] = useState<WardrobeMaterial[]>([])
+  const [missingMaterialOnly, setMissingMaterialOnly] = useState(false)
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('owned')
   const [favouritesOnly, setFavouritesOnly] = useState(false)
   const [search, setSearch] = useState('')
@@ -179,6 +181,22 @@ export function WardrobePage() {
   const controlsRef = useRef<HTMLDivElement>(null)
   const colourTriggerRef = useRef<HTMLButtonElement>(null)
   const materialTriggerRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    const paramColour = searchParams.get('colour')
+    const paramMissing = searchParams.get('missing')
+    if (!paramColour && !paramMissing) return
+
+    if (paramColour && COLOUR_GROUPS.some((group) => group.key === paramColour)) {
+      setColourFilter(paramColour as ColourGroupKey)
+      setOwnershipFilter('owned')
+    }
+    if (paramMissing === 'material') {
+      setMissingMaterialOnly(true)
+      setOwnershipFilter('owned')
+    }
+    setSearchParams({}, { replace: true })
+  }, [searchParams, setSearchParams])
 
   useEffect(() => {
     if (!openPopover) return
@@ -209,10 +227,12 @@ export function WardrobePage() {
       const matchesFavourite = !favouritesOnly || Boolean(item.favourite)
       const matchesColour =
         colourFilter === 'All' || itemColourGroups(item).includes(colourFilter)
+      const matchesMissingMaterial = !missingMaterialOnly || itemMaterials(item).length === 0
       return (
         matchesFilter &&
         matchesFavourite &&
         matchesColour &&
+        matchesMissingMaterial &&
         matchesMaterial(item, materialFilter) &&
         matchesOwnership(item, ownershipFilter === 'All' ? null : ownershipFilter) &&
         matchesWardrobeQuery(item, search)
@@ -246,7 +266,7 @@ export function WardrobePage() {
         sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     }
     return sorted
-  }, [state.wardrobe, filter, colourFilter, materialFilter, ownershipFilter, favouritesOnly, search, sort])
+  }, [state.wardrobe, filter, colourFilter, materialFilter, missingMaterialOnly, ownershipFilter, favouritesOnly, search, sort])
 
   const counts = useMemo(() => {
     const map = new Map<WardrobeCategory, number>()
@@ -306,8 +326,13 @@ export function WardrobePage() {
   }, [materialCounts, materialFilter])
 
   const uncategorisedItems = useMemo(
-    () => state.wardrobe.filter(needsColour),
-    [state.wardrobe],
+    () =>
+      state.wardrobe.filter(
+        (item) =>
+          needsColour(item) &&
+          matchesOwnership(item, ownershipFilter === 'All' ? null : ownershipFilter),
+      ),
+    [state.wardrobe, ownershipFilter],
   )
   const colourBatchRunning = colourBatch?.running ?? false
 
@@ -375,6 +400,7 @@ export function WardrobePage() {
     setFilter('All')
     setColourFilter('All')
     setMaterialFilter([])
+    setMissingMaterialOnly(false)
     setOwnershipFilter('owned')
     setFavouritesOnly(false)
   }
@@ -391,6 +417,7 @@ export function WardrobePage() {
     ownershipFilter !== 'owned' ||
     colourFilter !== 'All' ||
     materialFilter.length > 0 ||
+    missingMaterialOnly ||
     search.trim() !== ''
 
   /**
@@ -881,6 +908,17 @@ export function WardrobePage() {
                       <X size={12} aria-hidden="true" />
                     </button>
                   )}
+                  {missingMaterialOnly && (
+                    <button
+                      type="button"
+                      className="wardrobe-active-pill"
+                      onClick={() => setMissingMaterialOnly(false)}
+                    >
+                      <Layers size={11} aria-hidden="true" />
+                      <span>Missing material</span>
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  )}
                   {materialFilter.map((material) => (
                     <button
                       key={material}
@@ -908,6 +946,31 @@ export function WardrobePage() {
                 </button>
               </div>
             )}
+            {(uncategorisedItems.length > 0 || colourBatchRunning) && (
+              <div className="wardrobe-autofill-bar">
+                <span>
+                  {colourBatchRunning
+                    ? `Detecting colours (${colourBatch?.done ?? 0}/${colourBatch?.total ?? 0})…`
+                    : `${uncategorisedItems.length} ${uncategorisedItems.length === 1 ? 'piece has' : 'pieces have'} no colour group yet.`}
+                </span>
+                <button
+                  type="button"
+                  className="colour-autofill-button"
+                  onClick={() => void autoFillMissingColours()}
+                  disabled={colourBatchRunning}
+                >
+                  {colourBatchRunning ? (
+                    <span className="spinner spinner-tiny" />
+                  ) : (
+                    <Sparkles size={13} />
+                  )}
+                  {colourBatchRunning
+                    ? `Filling ${colourBatch?.done ?? 0}/${colourBatch?.total ?? 0}…`
+                    : `Auto-fill missing colours (${uncategorisedItems.length})`}
+                </button>
+              </div>
+            )}
+
           </section>
 
           <div className="wardrobe-results-head">

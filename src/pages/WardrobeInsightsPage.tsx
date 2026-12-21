@@ -1,8 +1,19 @@
 import { useMemo } from 'react'
-import { ArrowLeft, Info, Layers, Palette } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CloudSun,
+  Info,
+  Layers,
+  Palette,
+  Shirt,
+  Sparkles,
+  Thermometer,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { EmptyState } from '../components/ui'
+import { EmptyState, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
+import { CATEGORY_META } from '../data/categories'
 import {
   buildWardrobeInsights,
   categoryCoverageNote,
@@ -27,8 +38,12 @@ function swatchStyle(row: ColourInsightRow) {
 
 export function WardrobeInsightsPage() {
   const { state } = useWardrobe()
-  const insights = useMemo(() => buildWardrobeInsights(state.wardrobe), [state.wardrobe])
-  const { ownedCount, colours, categories, coverage } = insights
+  const insights = useMemo(
+    () => buildWardrobeInsights(state.wardrobe, state.looks ?? [], state.selections, state.trips),
+    [state.wardrobe, state.looks, state.selections, state.trips],
+  )
+  const { ownedCount, colours, categories, seasons, warmth, materials, utilisation, coverage } =
+    insights
 
   return (
     <div className="page insights-page">
@@ -135,7 +150,179 @@ export function WardrobeInsightsPage() {
                 ))}
               </ul>
             </section>
+            <section className="insights-panel" aria-labelledby="insights-seasons-heading">
+              <div className="insights-panel-head">
+                <span className="insights-panel-icon" aria-hidden="true">
+                  <CloudSun size={17} />
+                </span>
+                <div>
+                  <h2 id="insights-seasons-heading">Seasons &amp; warmth</h2>
+                  <p>How your owned wardrobe balances across weather and warmth bands.</p>
+                </div>
+              </div>
+
+              <div className="insights-split-lists">
+                <div>
+                  <h3 className="insights-subhead">By season</h3>
+                  <ul className="insights-list">
+                    {seasons.map((row) => (
+                      <li key={row.key} className="insights-row">
+                        <div className="insights-row-head">
+                          <span className="insights-row-label">{row.label}</span>
+                          <span className="insights-row-count">{formatCount(row.count)}</span>
+                          <span className="insights-row-share">{formatPercent(row.share)}</span>
+                        </div>
+                        <div className="insights-bar" aria-hidden="true">
+                          <span style={{ width: `${row.share * 100}%`, backgroundColor: '#9c7863' }} />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div>
+                  <h3 className="insights-subhead">
+                    <Thermometer size={13} aria-hidden="true" /> By warmth
+                  </h3>
+                  <ul className="insights-list">
+                    {warmth.map((row) => (
+                      <li key={row.key} className="insights-row">
+                        <div className="insights-row-head">
+                          <span className="insights-row-label">{row.label}</span>
+                          <span className="insights-row-count">{formatCount(row.count)}</span>
+                          <span className="insights-row-share">{formatPercent(row.share)}</span>
+                        </div>
+                        <div className="insights-bar" aria-hidden="true">
+                          <span style={{ width: `${row.share * 100}%`, backgroundColor: '#b96b73' }} />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </section>
+
+            <section className="insights-panel" aria-labelledby="insights-materials-heading">
+              <div className="insights-panel-head">
+                <span className="insights-panel-icon" aria-hidden="true">
+                  <Sparkles size={17} />
+                </span>
+                <div>
+                  <h2 id="insights-materials-heading">Top materials</h2>
+                  <p>Pieces featuring each fabric (multi-fabric pieces appear in each).</p>
+                </div>
+              </div>
+
+              {materials.length === 0 ? (
+                <p className="insights-empty-note">
+                  No materials recorded or inferred yet. Add materials in the wardrobe editor to
+                  see your fabric mix.
+                </p>
+              ) : (
+                <ul className="insights-list">
+                  {materials.map((row) => (
+                    <li key={row.key} className="insights-row">
+                      <div className="insights-row-head">
+                        <span className="insights-row-label">{row.label}</span>
+                        <span className="insights-row-count">{formatCount(row.count)}</span>
+                        <span className="insights-row-share">{formatPercent(row.share)}</span>
+                      </div>
+                      <div className="insights-bar" aria-hidden="true">
+                        <span style={{ width: `${row.share * 100}%`, backgroundColor: '#6b7e72' }} />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
+
+          <section
+            className="insights-panel insights-utilisation-panel"
+            aria-labelledby="insights-utilisation-heading"
+          >
+            <div className="insights-panel-head">
+              <span className="insights-panel-icon" aria-hidden="true">
+                <Sparkles size={17} />
+              </span>
+              <div>
+                <h2 id="insights-utilisation-heading">Outfit &amp; trip utilisation</h2>
+                <p>
+                  Saved lookbook usage and actual trip days are tracked separately — Primary and
+                  Backup on the same day count as one trip day.
+                </p>
+              </div>
+            </div>
+
+            <div className="insights-utilisation-stats">
+              <div className="insights-stat-pill">
+                <strong>{utilisation.versatileCount}</strong>
+                <span>Versatile pieces (2+ saved looks or trip days)</span>
+              </div>
+              <div className="insights-stat-pill">
+                <strong>{utilisation.neverUsed.length}</strong>
+                <span>Never used in a look or trip yet</span>
+              </div>
+            </div>
+
+            {utilisation.mostStyled.length > 0 && (
+              <div className="insights-utilisation-block">
+                <h3 className="insights-subhead">Most-styled &amp; versatile</h3>
+                <ul className="insights-piece-list">
+                  {utilisation.mostStyled.map(({ item, savedLookCount, tripDayCount }) => {
+                    const meta = CATEGORY_META[item.category]
+                    return (
+                      <li key={item.id} className="insights-piece-row">
+                        <span className="insights-piece-thumb" style={{ background: meta.softColor }}>
+                          <Photo src={item.image} alt={item.name} fallback={<Shirt size={16} />} />
+                        </span>
+                        <div className="insights-piece-info">
+                          <strong>{item.name}</strong>
+                          <span>
+                            {item.id} · {item.category}
+                          </span>
+                        </div>
+                        <div className="insights-piece-metrics">
+                          <span className="insights-metric-badge">
+                            In {savedLookCount} {savedLookCount === 1 ? 'saved look' : 'saved looks'}
+                          </span>
+                          <span className="insights-metric-badge is-trip">
+                            Worn on {tripDayCount} {tripDayCount === 1 ? 'trip day' : 'trip days'}
+                          </span>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {utilisation.neverUsed.length > 0 && (
+              <div className="insights-utilisation-block">
+                <div className="insights-utilisation-subhead-row">
+                  <h3 className="insights-subhead">
+                    Never used yet ({utilisation.neverUsed.length})
+                  </h3>
+                  <Link to="/looks" className="text-link">
+                    Style in Lookbook
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </Link>
+                </div>
+                <div className="insights-unused-chips">
+                  {utilisation.neverUsed.slice(0, 8).map((item) => (
+                    <span key={item.id} className="insights-unused-chip">
+                      {item.name} ({item.id})
+                    </span>
+                  ))}
+                  {utilisation.neverUsed.length > 8 && (
+                    <span className="insights-unused-more">
+                      +{utilisation.neverUsed.length - 8} more
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
 
           <section
             className="insights-panel insights-coverage-panel"
@@ -155,6 +342,12 @@ export function WardrobeInsightsPage() {
               <li>
                 <strong>Colour</strong>
                 <span>{colourCoverageNote(coverage.colourMissing)}</span>
+                {coverage.colourMissing > 0 && (
+                  <Link to="/wardrobe?colour=other" className="insights-coverage-action">
+                    Review &amp; auto-fill {coverage.colourMissing} in wardrobe
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </Link>
+                )}
               </li>
               <li>
                 <strong>Categories</strong>
@@ -163,6 +356,12 @@ export function WardrobeInsightsPage() {
               <li>
                 <strong>Materials</strong>
                 <span>{materialCoverageNote(coverage.materialMissing)}</span>
+                {coverage.materialMissing > 0 && (
+                  <Link to="/wardrobe?missing=material" className="insights-coverage-action">
+                    Review {coverage.materialMissing} in wardrobe
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </Link>
+                )}
               </li>
             </ul>
           </section>
