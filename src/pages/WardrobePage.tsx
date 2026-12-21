@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Grid2X2,
+  Images,
   Layers,
   Palette,
   Plus,
@@ -16,6 +17,7 @@ import {
   Star,
   X,
 } from 'lucide-react'
+import { BatchUploadModal } from '../components/BatchUploadModal'
 import { BulkEditModal } from '../components/BulkEditModal'
 import { ItemFormModal } from '../components/ItemFormModal'
 import { MaterialGuideModal } from '../components/MaterialGuideModal'
@@ -196,6 +198,7 @@ export function WardrobePage() {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<Sort>('colour')
   const [formOpen, setFormOpen] = useState(false)
+  const [batchOpen, setBatchOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<WardrobeItem | null>(null)
   const [materialGuideOpen, setMaterialGuideOpen] = useState(false)
   const [openPopover, setOpenPopover] = useState<'colour' | 'material' | null>(null)
@@ -594,6 +597,10 @@ export function WardrobePage() {
             <Sparkles size={16} aria-hidden="true" />
             Wardrobe insights
           </Link>
+          <button type="button" className="button button-quiet" onClick={() => setBatchOpen(true)}>
+            <Images size={16} aria-hidden="true" />
+            Batch upload
+          </button>
           <button type="button" className="button button-primary" onClick={openAdd}>
             <Plus size={17} />
             Add a piece
@@ -609,10 +616,16 @@ export function WardrobePage() {
             title="A wardrobe waiting to be filled"
             copy="Upload photos of your favourite tops, skirts, dresses, shoes and layers. Nothing is invented — every outfit is built from your actual clothes."
             action={
-              <button type="button" className="button button-primary" onClick={openAdd}>
-                <Plus size={17} />
-                Add your first piece
-              </button>
+              <div className="empty-state-actions">
+                <button type="button" className="button button-primary" onClick={openAdd}>
+                  <Plus size={17} />
+                  Add your first piece
+                </button>
+                <button type="button" className="button button-quiet" onClick={() => setBatchOpen(true)}>
+                  <Images size={16} aria-hidden="true" />
+                  Batch upload
+                </button>
+              </div>
             }
           />
           <div className="wardrobe-how-it-works">
@@ -1311,6 +1324,13 @@ export function WardrobePage() {
         onClose={() => setFormOpen(false)}
         item={editingItem}
         initialCategory={filter === 'All' ? 'Tops' : filter}
+      />
+
+      <BatchUploadModal
+        open={batchOpen}
+        onClose={() => setBatchOpen(false)}
+        initialCategory={filter === 'All' ? 'Tops' : filter}
+        initialOwnership="owned"
       />
 
       <MaterialGuideModal

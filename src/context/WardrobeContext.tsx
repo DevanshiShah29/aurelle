@@ -39,6 +39,7 @@ import {
   type BulkEditUndoRecord,
   type BulkWardrobePatch,
 } from '../lib/bulkEdit'
+import { applyBatchAddItems } from '../lib/batchUpload'
 import { prunePackedItemId } from '../lib/packing'
 import { createId, createItemId, getInclusiveDates } from '../lib/utils'
 import { undoWishlistTarget, type WishlistUndoEntry } from '../lib/wishlist'
@@ -68,6 +69,13 @@ interface NewTripInput {
   description: string
 }
 
+export interface BatchAddResult {
+  ok: boolean
+  items: WardrobeItem[]
+  conflict?: boolean
+  error?: string
+}
+
 interface StoreValue {
   state: AppState
   isLoaded: boolean
@@ -82,6 +90,7 @@ interface StoreValue {
   dismissWishlistUndo: () => void
   setWishlistPriority: (itemId: string, priority: WishlistPriority) => void
   addItem: (draft: ItemDraft) => WardrobeItem
+  addItems: (drafts: ItemDraft[]) => Promise<BatchAddResult>
   updateItem: (item: WardrobeItem) => void
   bulkUpdateItems: (
     selectedIds: ReadonlySet<string>,
@@ -225,20 +234,32 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     setState(next)
     setSaveStatus('saving')
     queueStateSave(next)
-    flushStateQueue()
+    return flushStateQueue()
       .then((persisted) => {
+        if (!persisted) {
+          setSaveStatus('error')
+          return { ok: false as const, conflict: false }
+        }
         setSaveStatus('saved')
         // The hosted copy may have swapped inline photos for their stable URLs
         // or returned the latest copy after a 409 revision conflict.
-        if (persisted && latestState.current === next && persisted.state !== next) {
+        if (latestState.current === next && persisted.state !== next) {
           latestState.current = persisted.state
           setState(persisted.state)
           if (persisted.conflict) {
             setToast('Another tab or device updated your wardrobe — loaded the latest version.')
           }
         }
+        return {
+          ok: !persisted.conflict,
+          conflict: persisted.conflict,
+          state: persisted.state,
+        }
       })
-      .catch(() => setSaveStatus('error'))
+      .catch(() => {
+        setSaveStatus('error')
+        return { ok: false as const, conflict: false }
+      })
   }, [])
 
   useEffect(() => {
@@ -436,6 +457,44 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     }))
     return item
   }, [])
+
+  const addItems = useCallback(
+    async (drafts: ItemDraft[]): Promise<BatchAddResult> => {
+      if (drafts.length === 0) return { ok: true, items: [] }
+
+      const timestamp = new Date().toISOString()
+      const previousState = latestState.current
+      const { nextState, items } = applyBatchAddItems(previousState, drafts, timestamp)
+      const outcome = await applyState(() => nextState)
+
+      if (!outcome.ok) {
+        // Roll back optimistic wardrobe additions so retrying never duplicates items.
+        if (latestState.current === nextState) {
+          latestState.current = previousState
+          setState(previousState)
+        } else if (!outcome.conflict) {
+          const addedIds = new Set(items.map((entry) => entry.id))
+          const rolledBack: AppState = {
+            ...latestState.current,
+            wardrobe: latestState.current.wardrobe.filter((entry) => !addedIds.has(entry.id)),
+          }
+          latestState.current = rolledBack
+          setState(rolledBack)
+        }
+        return {
+          ok: false,
+          items: [],
+          conflict: outcome.conflict,
+          error: outcome.conflict
+            ? 'Another tab or device updated your wardrobe. Your new items were kept in the queue — try adding again.'
+            : 'Could not save these pieces. Check your connection or storage space and try again.',
+        }
+      }
+
+      return { ok: true, items }
+    },
+    [applyState],
+  )
 
   const updateItem = useCallback((item: WardrobeItem) => {
     const previousOwnership = latestState.current.wardrobe.find(
@@ -1194,6 +1253,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       dismissWishlistUndo,
       setWishlistPriority,
       addItem,
+      addItems,
       updateItem,
       bulkUpdateItems,
       undoBulkUpdate,
@@ -1238,6 +1298,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       dismissWishlistUndo,
       setWishlistPriority,
       addItem,
+      addItems,
       updateItem,
       bulkUpdateItems,
       undoBulkUpdate,
