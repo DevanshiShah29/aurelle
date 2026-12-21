@@ -12951,3 +12951,218 @@ button.mannequin-legend-item:hover svg {
     justify-content: flex-start;
   }
 }
+
+/* ---------- Phase C — Copy-day modal & Trip print / Save PDF ---------- */
+
+.copy-day-route-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--ink, #1e1a17);
+  margin: 0 0 4px;
+}
+
+.look-empty-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.trip-print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body {
+    background: #fff !important;
+    color: #111 !important;
+    font-size: 10.5pt;
+    line-height: 1.45;
+  }
+
+  .sidebar,
+  .mobile-topbar,
+  .mobile-nav,
+  .skip-link,
+  .toast,
+  .undo-notice,
+  .trip-page > :not(.trip-print-sheet) {
+    display: none !important;
+  }
+
+  .app-content,
+  .page,
+  .trip-page {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+  }
+
+  .trip-print-sheet {
+    display: block !important;
+    color: #111;
+  }
+
+  .trip-print-header {
+    border-bottom: 1.5px solid #111;
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+  }
+
+  .trip-print-kicker {
+    font-size: 8.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin: 0 0 4px;
+  }
+
+  .trip-print-header h1 {
+    font-size: 20pt;
+    margin: 0 0 4px;
+  }
+
+  .trip-print-meta,
+  .trip-print-desc {
+    margin: 2px 0;
+    font-size: 9.5pt;
+    color: #333;
+  }
+
+  .trip-print-section {
+    margin-bottom: 18px;
+  }
+
+  .trip-print-section h2 {
+    font-size: 13pt;
+    border-bottom: 1px solid #888;
+    padding-bottom: 4px;
+    margin: 0 0 10px;
+    page-break-after: avoid;
+  }
+
+  .trip-print-day {
+    border: 1px solid #bbb;
+    border-radius: 4px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .trip-print-day-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 10.5pt;
+    margin-bottom: 4px;
+  }
+
+  .trip-print-day-note {
+    margin: 2px 0 6px;
+    font-size: 9pt;
+    color: #333;
+  }
+
+  .trip-print-roles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .trip-print-role h3 {
+    font-size: 9pt;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 4px;
+  }
+
+  .trip-print-role ul,
+  .trip-print-packing-group ul,
+  .trip-print-wishlist ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .trip-print-role li {
+    font-size: 9.5pt;
+    margin: 2px 0;
+  }
+
+  .trip-print-cat {
+    font-weight: 600;
+  }
+
+  .trip-print-empty {
+    font-size: 9pt;
+    color: #555;
+    font-style: italic;
+    margin: 0;
+  }
+
+  .trip-print-packing-groups {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .trip-print-packing-group,
+  .trip-print-wishlist {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .trip-print-packing-group h3,
+  .trip-print-wishlist h3 {
+    font-size: 10pt;
+    margin: 0 0 4px;
+  }
+
+  .trip-print-packing-item {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 9.5pt;
+    margin: 3px 0;
+  }
+
+  .trip-print-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    height: 12px;
+    border: 1.25px solid #111;
+    font-size: 8.5pt;
+    font-weight: 700;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .trip-print-box-wishlist {
+    border-style: dashed;
+  }
+
+  .trip-print-item-name {
+    font-weight: 500;
+  }
+
+  .trip-print-item-meta {
+    color: #444;
+    font-size: 8.5pt;
+  }
+
+  .trip-print-wishlist {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px dashed #888;
+  }
+}
+

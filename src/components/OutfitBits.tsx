@@ -5,6 +5,7 @@ import {
   CloudRain,
   CloudSnow,
   CloudSun,
+  Copy,
   Heart,
   Layers3,
   RefreshCw,
@@ -205,6 +206,7 @@ export function OutfitLookCard({
   onJumpToSelections,
   onCapture,
   onApplyLookbook,
+  onCopyFromDay,
   compact = false,
   reroll,
 }: {
@@ -213,6 +215,7 @@ export function OutfitLookCard({
   onJumpToSelections?: () => void
   onCapture?: () => void
   onApplyLookbook?: () => void
+  onCopyFromDay?: () => void
   compact?: boolean
   reroll?: SlotRerollConfig
 }) {
@@ -264,7 +267,7 @@ export function OutfitLookCard({
               <span className="look-warning">{evaluation.warnings[0]}</span>
             )}
           </div>
-          {(onCapture || onApplyLookbook) && (
+          {(onCapture || onApplyLookbook || onCopyFromDay) && (
             <div className="look-card-actions-row">
               {onCapture && (
                 <button type="button" className="look-capture" onClick={onCapture}>
@@ -276,6 +279,12 @@ export function OutfitLookCard({
                 <button type="button" className="look-capture" onClick={onApplyLookbook}>
                   <Layers3 size={13} />
                   Apply from lookbook
+                </button>
+              )}
+              {onCopyFromDay && (
+                <button type="button" className="look-capture" onClick={onCopyFromDay}>
+                  <Copy size={13} />
+                  Copy from day
                 </button>
               )}
             </div>
@@ -325,10 +334,19 @@ export function OutfitLookCard({
         <div className="look-tip-hint">
           <WeatherIcon condition={day.weather.condition} size={15} />
           <span>{day.weather.condition ? `${weatherLabel(day)} · ${day.weather.condition}` : 'Add the forecast for weather-smart styling'}</span>
-          {onApplyLookbook && (
-            <button type="button" className="text-link look-empty-apply" onClick={onApplyLookbook}>
-              Apply saved look
-            </button>
+          {(onApplyLookbook || onCopyFromDay) && (
+            <div className="look-empty-actions">
+              {onApplyLookbook && (
+                <button type="button" className="text-link look-empty-apply" onClick={onApplyLookbook}>
+                  Apply saved look
+                </button>
+              )}
+              {onCopyFromDay && (
+                <button type="button" className="text-link look-empty-apply" onClick={onCopyFromDay}>
+                  Copy from day
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}

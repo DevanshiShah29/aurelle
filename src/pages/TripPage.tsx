@@ -6,6 +6,7 @@ import {
   MapPin,
   Pencil,
   Plus,
+  Printer,
 } from 'lucide-react'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import type { AppShellContext } from '../components/AppShell'
@@ -22,6 +23,7 @@ import { TripGlanceCard } from './trip/TripGlanceCard'
 import { TripInspirationSection } from './trip/TripInspirationSection'
 import { TripItinerarySection } from './trip/TripItinerarySection'
 import { TripPackingSection } from './trip/TripPackingSection'
+import { TripPrintView } from './trip/TripPrintView'
 import { TripRouteSection } from './trip/TripRouteSection'
 import { TripSubNav, type TripView } from './trip/TripSubNav'
 
@@ -210,6 +212,10 @@ export function TripPage() {
               <Pencil size={15} />
               Edit trip
             </button>
+            <button type="button" className="button button-glass button-large" onClick={() => window.print()}>
+              <Printer size={15} />
+              Print / Save PDF
+            </button>
           </div>
         </div>
 
@@ -243,6 +249,13 @@ export function TripPage() {
       {view === 'inspiration' && showRouteViews && <TripInspirationSection trip={activeTrip} />}
 
       <TripFormModal open={editTripOpen} onClose={() => setEditTripOpen(false)} trip={activeTrip} />
+
+      <TripPrintView
+        trip={activeTrip}
+        selections={state.selections}
+        wardrobe={state.wardrobe}
+        packedItemIds={state.packedItemIds?.[activeTrip.id] ?? []}
+      />
     </div>
   )
 }

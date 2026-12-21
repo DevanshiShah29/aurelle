@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
+import { DayCopyModal } from '../components/DayCopyModal'
 import { DayEditModal } from '../components/DayEditModal'
 import { DayLookbookModal } from '../components/DayLookbookModal'
 import { ItemFormModal } from '../components/ItemFormModal'
@@ -354,6 +355,7 @@ export function DayPlannerPage() {
     activeTrip,
     setSelection,
     clearRoleSelections,
+    undoCopyDayLook,
     undoLookAssignment,
     updateItem,
     createLook,
@@ -383,6 +385,15 @@ export function DayPlannerPage() {
   const [stopModal, setStopModal] = useState<{ sceneNumber: number; imageIndex: number } | null>(null)
   const [toolbarStopsOpen, setToolbarStopsOpen] = useState(false)
   const [lookbookModalRole, setLookbookModalRole] = useState<SelectionRole | null>(null)
+  const [copyModalRole, setCopyModalRole] = useState<SelectionRole | null>(null)
+  const [copyUndo, setCopyUndo] = useState<{
+    dayId: string
+    targetRole: SelectionRole
+    sourceDayNumber: number
+    sourceRole: SelectionRole
+    appliedPicks: Partial<Record<SelectionCategory, string>>
+    previousPicks: Partial<Record<SelectionCategory, string>>
+  } | null>(null)
   const [lookbookUndo, setLookbookUndo] = useState<{
     dayId: string
     role: SelectionRole
@@ -411,6 +422,8 @@ export function DayPlannerPage() {
     setToolbarStopsOpen(false)
     setLookbookModalRole(null)
     setLookbookUndo(null)
+    setCopyModalRole(null)
+    setCopyUndo(null)
   }
   const activePicker = pickerDayId === dayId ? picker : EMPTY_PICKER
   const query = normalizeWardrobeQuery(activePicker.search)
@@ -826,6 +839,7 @@ export function DayPlannerPage() {
     picks: Partial<Record<SelectionCategory, string>>,
     result: LookAssignmentResult,
   ) => {
+    setCopyUndo(null)
     setLookbookUndo({
       dayId: day.id,
       role,
@@ -835,6 +849,50 @@ export function DayPlannerPage() {
       previousPicks: result.previousPicks,
       previousRecord: result.previousRecord,
     })
+  }
+
+  const handleCopiedDay = (info: {
+    targetRole: SelectionRole
+    sourceDayNumber: number
+    sourceRole: SelectionRole
+    appliedPicks: Partial<Record<SelectionCategory, string>>
+    previousPicks: Partial<Record<SelectionCategory, string>>
+  }) => {
+    setLookbookUndo(null)
+    setRerollUndo(null)
+    setCopyUndo({
+      dayId: day.id,
+      ...info,
+    })
+  }
+
+  useEffect(() => {
+    if (!copyUndo) return
+    if (!day || copyUndo.dayId !== day.id) {
+      setCopyUndo(null)
+      return
+    }
+    const currentPicks = roleSelections(state.selections[copyUndo.dayId], copyUndo.targetRole)
+    if (!samePicks(currentPicks, copyUndo.appliedPicks)) {
+      setCopyUndo(null)
+    }
+  }, [day, state.selections, copyUndo])
+
+  const handleUndoCopyDay = async () => {
+    const undo = copyUndo
+    if (!undo) return
+    const restored = await undoCopyDayLook(
+      undo.dayId,
+      undo.targetRole,
+      undo.appliedPicks,
+      undo.previousPicks,
+    )
+    setCopyUndo(null)
+    if (!restored) {
+      notify('That look changed — undo is no longer available.')
+      return
+    }
+    notify('Restored the previous look.')
   }
 
   const handleUndoLookbook = async () => {
@@ -1045,6 +1103,19 @@ export function DayPlannerPage() {
           </div>
         )}
 
+        {copyUndo && (
+          <div className="looks-undo" role="status">
+            <span>
+              Copied Day {copyUndo.sourceDayNumber} (
+              {copyUndo.sourceRole === 'primary' ? 'Primary' : 'Backup'}) to{' '}
+              {copyUndo.targetRole === 'primary' ? 'Primary' : 'Backup'} look.
+            </span>
+            <button type="button" className="text-link" onClick={() => void handleUndoCopyDay()}>
+              Undo
+            </button>
+          </div>
+        )}
+
         <div className="look-board">
           <OutfitLookCard
             look={looks.primary}
@@ -1052,6 +1123,7 @@ export function DayPlannerPage() {
             onJumpToSelections={scrollToSelections}
             onCapture={() => captureLook('primary')}
             onApplyLookbook={() => setLookbookModalRole('primary')}
+            onCopyFromDay={() => setCopyModalRole('primary')}
             reroll={{
               openCategory: rerollTarget?.role === 'primary' ? rerollTarget.category : null,
               wardrobe: state.wardrobe,
@@ -1071,6 +1143,7 @@ export function DayPlannerPage() {
             onJumpToSelections={scrollToSelections}
             onCapture={() => captureLook('secondary')}
             onApplyLookbook={() => setLookbookModalRole('secondary')}
+            onCopyFromDay={() => setCopyModalRole('secondary')}
             reroll={{
               openCategory: rerollTarget?.role === 'secondary' ? rerollTarget.category : null,
               wardrobe: state.wardrobe,
@@ -1576,6 +1649,15 @@ export function DayPlannerPage() {
         day={day}
         initialRole={lookbookModalRole ?? 'primary'}
         onApplied={handleLookbookApplied}
+      />
+
+      <DayCopyModal
+        open={copyModalRole !== null}
+        onClose={() => setCopyModalRole(null)}
+        trip={activeTrip}
+        day={day}
+        initialRole={copyModalRole ?? 'primary'}
+        onCopied={handleCopiedDay}
       />
 
       <DayEditModal

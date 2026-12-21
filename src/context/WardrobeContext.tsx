@@ -28,6 +28,7 @@ import {
   upsertAssignment,
 } from '../lib/lookAssignments'
 import { ownershipOf } from '../lib/ownership'
+import { applyCopiedDayPicks, canUndoCopiedDay } from '../lib/copyDay'
 import { prunePackedItemId } from '../lib/packing'
 import { createId, createItemId, getInclusiveDates } from '../lib/utils'
 import { undoWishlistTarget, type WishlistUndoEntry } from '../lib/wishlist'
@@ -79,6 +80,20 @@ interface StoreValue {
     role: SelectionRole,
     picks: Partial<Record<SelectionCategory, string>>,
   ) => void
+  copyDayLook: (
+    targetDayId: string,
+    targetRole: SelectionRole,
+    sourcePicks: Partial<Record<SelectionCategory, string>>,
+  ) => {
+    appliedPicks: Partial<Record<SelectionCategory, string>>
+    previousPicks: Partial<Record<SelectionCategory, string>>
+  }
+  undoCopyDayLook: (
+    targetDayId: string,
+    targetRole: SelectionRole,
+    expectedPicks: Partial<Record<SelectionCategory, string>>,
+    previousPicks: Partial<Record<SelectionCategory, string>>,
+  ) => Promise<boolean>
   assignLook: (
     dayId: string,
     role: SelectionRole,
@@ -565,6 +580,75 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const copyDayLook = useCallback(
+    (
+      targetDayId: string,
+      targetRole: SelectionRole,
+      sourcePicks: Partial<Record<SelectionCategory, string>>,
+    ) => {
+      let result: {
+        appliedPicks: Partial<Record<SelectionCategory, string>>
+        previousPicks: Partial<Record<SelectionCategory, string>>
+      } | null = null
+
+      applyState((current) => {
+        const applied = applyCopiedDayPicks(
+          current.selections,
+          targetDayId,
+          targetRole,
+          sourcePicks,
+        )
+        result = {
+          appliedPicks: applied.appliedPicks,
+          previousPicks: applied.previousPicks,
+        }
+        return {
+          ...current,
+          selections: applied.nextSelections,
+        }
+      })
+
+      return result!
+    },
+    [],
+  )
+
+  const undoCopyDayLook = useCallback(
+    async (
+      targetDayId: string,
+      targetRole: SelectionRole,
+      expectedPicks: Partial<Record<SelectionCategory, string>>,
+      previousPicks: Partial<Record<SelectionCategory, string>>,
+    ): Promise<boolean> => {
+      if (hasPendingStateSave()) return false
+
+      const latest = (await fetchLatestState()) ?? latestState.current
+      if (!canUndoCopiedDay(latest.selections, targetDayId, targetRole, expectedPicks)) {
+        return false
+      }
+
+      let applied = false
+      latestState.current = latest
+      applyState((current) => {
+        if (!canUndoCopiedDay(current.selections, targetDayId, targetRole, expectedPicks)) {
+          return current
+        }
+        applied = true
+        return {
+          ...current,
+          selections: applyCopiedDayPicks(
+            current.selections,
+            targetDayId,
+            targetRole,
+            previousPicks,
+          ).nextSelections,
+        }
+      })
+      return applied
+    },
+    [],
+  )
+
   const assignLook = useCallback(
     (
       dayId: string,
@@ -985,6 +1069,8 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       deleteItem,
       setSelection,
       applyLook,
+      copyDayLook,
+      undoCopyDayLook,
       assignLook,
       undoLookAssignment,
       clearSelection,
@@ -1022,6 +1108,8 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       deleteItem,
       setSelection,
       applyLook,
+      copyDayLook,
+      undoCopyDayLook,
       assignLook,
       undoLookAssignment,
       clearSelection,

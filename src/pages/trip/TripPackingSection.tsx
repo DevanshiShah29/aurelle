@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Check, ExternalLink, Heart, Luggage, RotateCcw, Shirt } from 'lucide-react'
+import { Check, ExternalLink, Heart, Luggage, Printer, RotateCcw, Shirt } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { EmptyState, OwnershipBadge, Photo } from '../../components/ui'
 import { useWardrobe } from '../../context/WardrobeContext'
@@ -42,6 +42,14 @@ export function TripPackingSection({ trip }: { trip: Trip }) {
                 Reset packed
               </button>
             )}
+            <button
+              type="button"
+              className="button button-ghost button-small"
+              onClick={() => window.print()}
+            >
+              <Printer size={13} aria-hidden="true" />
+              Print / Save PDF
+            </button>
           </div>
         )}
       </div>
