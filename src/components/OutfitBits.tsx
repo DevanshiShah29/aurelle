@@ -204,6 +204,7 @@ export function OutfitLookCard({
   day,
   onJumpToSelections,
   onCapture,
+  onApplyLookbook,
   compact = false,
   reroll,
 }: {
@@ -211,6 +212,7 @@ export function OutfitLookCard({
   day: TripDay
   onJumpToSelections?: () => void
   onCapture?: () => void
+  onApplyLookbook?: () => void
   compact?: boolean
   reroll?: SlotRerollConfig
 }) {
@@ -262,11 +264,21 @@ export function OutfitLookCard({
               <span className="look-warning">{evaluation.warnings[0]}</span>
             )}
           </div>
-          {onCapture && (
-            <button type="button" className="look-capture" onClick={onCapture}>
-              <BookmarkPlus size={13} />
-              Save to lookbook
-            </button>
+          {(onCapture || onApplyLookbook) && (
+            <div className="look-card-actions-row">
+              {onCapture && (
+                <button type="button" className="look-capture" onClick={onCapture}>
+                  <BookmarkPlus size={13} />
+                  Save to lookbook
+                </button>
+              )}
+              {onApplyLookbook && (
+                <button type="button" className="look-capture" onClick={onApplyLookbook}>
+                  <Layers3 size={13} />
+                  Apply from lookbook
+                </button>
+              )}
+            </div>
           )}
           {wishlistCount > 0 && (
             <p className="look-ownership-note">
@@ -313,6 +325,11 @@ export function OutfitLookCard({
         <div className="look-tip-hint">
           <WeatherIcon condition={day.weather.condition} size={15} />
           <span>{day.weather.condition ? `${weatherLabel(day)} · ${day.weather.condition}` : 'Add the forecast for weather-smart styling'}</span>
+          {onApplyLookbook && (
+            <button type="button" className="text-link look-empty-apply" onClick={onApplyLookbook}>
+              Apply saved look
+            </button>
+          )}
         </div>
       )}
     </article>

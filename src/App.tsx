@@ -1,3 +1,4 @@
+import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { Toast, WishlistUndoNotice } from './components/ui'
@@ -66,10 +67,53 @@ function AuthGate() {
   )
 }
 
+interface ErrorBoundaryState {
+  hasError: boolean
+}
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { hasError: false }
+
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true }
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Aurelle render error:', error, info)
+  }
+
+  render() {
+    if (!this.state.hasError) return this.props.children
+    return (
+      <div className="loading-screen">
+        <div className="loading-brand error-boundary-card">
+          <span className="brand-mark brand-mark-large">
+            <span>A</span>
+          </span>
+          <span className="loading-word">Something went askew</span>
+          <span className="loading-rule" />
+          <p className="error-boundary-copy">
+            Your wardrobe is safely saved. Reload the page to pick up where you left off.
+          </p>
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => window.location.reload()}
+          >
+            Reload Aurelle
+          </button>
+        </div>
+      </div>
+    )
+  }
+}
+
 export default function App() {
   return (
-    <AuthProvider>
-      <AuthGate />
-    </AuthProvider>
+    <AppErrorBoundary>
+      <AuthProvider>
+        <AuthGate />
+      </AuthProvider>
+    </AppErrorBoundary>
   )
 }

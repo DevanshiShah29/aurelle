@@ -14,12 +14,14 @@ import { EmptyState } from '../components/ui'
 import { ROUTE_TRIP_ID } from '../data/route'
 import { useWardrobe } from '../context/WardrobeContext'
 import { outfitCompletion } from '../lib/outfit'
+import { isOwned } from '../lib/ownership'
 import { cn, daysUntil, formatDateRange, tripNightCount } from '../lib/utils'
 import { TripCompactHeader } from './trip/TripCompactHeader'
 import { TripExtras } from './trip/TripExtras'
 import { TripGlanceCard } from './trip/TripGlanceCard'
 import { TripInspirationSection } from './trip/TripInspirationSection'
 import { TripItinerarySection } from './trip/TripItinerarySection'
+import { TripPackingSection } from './trip/TripPackingSection'
 import { TripRouteSection } from './trip/TripRouteSection'
 import { TripSubNav, type TripView } from './trip/TripSubNav'
 
@@ -34,9 +36,11 @@ export function TripPage() {
   const requestedView = searchParams.get('view')
   const showRouteViews = activeTrip?.id === ROUTE_TRIP_ID
   const view: TripView =
-    showRouteViews && (requestedView === 'route' || requestedView === 'inspiration')
-      ? requestedView
-      : 'itinerary'
+    requestedView === 'packing'
+      ? 'packing'
+      : showRouteViews && (requestedView === 'route' || requestedView === 'inspiration')
+        ? requestedView
+        : 'itinerary'
 
   const [compactViewport, setCompactViewport] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -141,7 +145,11 @@ export function TripPage() {
             ? 'A saved journey'
             : ''
 
-  const placeGlanceAfterSubnav = showRouteViews && compactViewport
+  const ownedWardrobeCount = useMemo(
+    () => state.wardrobe.filter(isOwned).length,
+    [state.wardrobe],
+  )
+  const placeGlanceAfterSubnav = compactViewport
   const glanceCard = (
     <TripGlanceCard
       className={placeGlanceAfterSubnav ? 'trip-glance-card--follow' : undefined}
@@ -150,13 +158,13 @@ export function TripPage() {
       plannedDays={plannedDays}
       completedLooks={completedLooks}
       totalLooks={totalLooks}
-      wardrobeCount={state.wardrobe.length}
+      wardrobeCount={ownedWardrobeCount}
       weatherRange={weatherRange}
     />
   )
 
   return (
-    <div className={cn('page trip-page', showRouteViews && 'has-subnav')}>
+    <div className="page trip-page has-subnav">
       {view !== 'itinerary' && <TripCompactHeader trip={activeTrip} percent={percent} />}
 
       <section className={cn('trip-hero', view !== 'itinerary' && 'is-view-hidden')}>
@@ -208,7 +216,7 @@ export function TripPage() {
         {!placeGlanceAfterSubnav && glanceCard}
       </section>
 
-      {showRouteViews && <TripSubNav view={view} />}
+      <TripSubNav view={view} showRouteViews={showRouteViews} />
 
       {placeGlanceAfterSubnav && view === 'itinerary' && glanceCard}
 
@@ -222,6 +230,8 @@ export function TripPage() {
           />
         </>
       )}
+
+      {view === 'packing' && <TripPackingSection trip={activeTrip} />}
 
       {view === 'route' && showRouteViews && (
         <TripRouteSection

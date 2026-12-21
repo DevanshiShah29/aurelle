@@ -272,6 +272,8 @@ export interface AppState {
   lookCollections?: LookCollection[]
   /** Which saved look was last assigned to each day/role. Metadata only. */
   lookAssignments?: LookAssignment[]
+  /** Owned item IDs marked as packed, keyed by trip ID. */
+  packedItemIds?: Record<string, string[]>
   preferences: string[]
   /** Database-managed `/api/images/:hash` references for material textures, sightseeing spots & stays. */
   materialImages?: Record<string, { image: string; thumb: string }>

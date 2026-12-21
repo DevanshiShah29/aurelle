@@ -28,6 +28,7 @@ import {
   upsertAssignment,
 } from '../lib/lookAssignments'
 import { ownershipOf } from '../lib/ownership'
+import { prunePackedItemId } from '../lib/packing'
 import { createId, createItemId, getInclusiveDates } from '../lib/utils'
 import { undoWishlistTarget, type WishlistUndoEntry } from '../lib/wishlist'
 import type {
@@ -93,6 +94,9 @@ interface StoreValue {
     previousRecord: LookAssignment | null,
   ) => Promise<boolean>
   clearSelection: (dayId: string, category: SelectionCategory, role?: SelectionRole) => void
+  clearRoleSelections: (dayId: string, role: SelectionRole) => void
+  togglePackedItem: (tripId: string, itemId: string) => void
+  clearPackedItems: (tripId: string) => void
   setActiveTrip: (tripId: string) => void
   createTrip: (input: NewTripInput) => string
   updateTrip: (tripId: string, input: NewTripInput) => void
@@ -338,6 +342,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         wardrobe: current.wardrobe.map((item) =>
           item.id === entry.itemId ? { ...item, ownership: 'wishlist' } : item,
         ),
+        packedItemIds: prunePackedItemId(current.packedItemIds, entry.itemId),
       }
     })
     setWishlistUndo(null)
@@ -491,11 +496,13 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         }
         return changed ? { ...look, picks: nextPicks } : look
       })
+      const packedItemIds = prunePackedItemId(current.packedItemIds, itemId)
       return {
         ...current,
         wardrobe: current.wardrobe.filter((item) => item.id !== itemId),
         removedItemIds,
         selections,
+        packedItemIds,
         ...(looks !== undefined ? { looks } : {}),
       }
     })
@@ -515,15 +522,23 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
           updatedCategory[role] = itemId
         }
 
+        const nextDaySelections: DaySelections = { ...daySelections }
+        if (updatedCategory.primary || updatedCategory.secondary) {
+          nextDaySelections[category] = updatedCategory
+        } else {
+          delete nextDaySelections[category]
+        }
+
+        const nextSelections = { ...current.selections }
+        if (Object.keys(nextDaySelections).length > 0) {
+          nextSelections[dayId] = nextDaySelections
+        } else {
+          delete nextSelections[dayId]
+        }
+
         return {
           ...current,
-          selections: {
-            ...current.selections,
-            [dayId]: {
-              ...daySelections,
-              [category]: updatedCategory,
-            },
-          },
+          selections: nextSelections,
         }
       })
     },
@@ -657,25 +672,82 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
         if (!role) {
           const nextDay = { ...daySelections }
           delete nextDay[category]
-          return { ...current, selections: { ...current.selections, [dayId]: nextDay } }
+          const nextSelections = { ...current.selections }
+          if (Object.keys(nextDay).length > 0) nextSelections[dayId] = nextDay
+          else delete nextSelections[dayId]
+          return { ...current, selections: nextSelections }
         }
 
         const nextCategory = { ...categorySelection }
         delete nextCategory[role]
+        const nextDay = { ...daySelections }
+        if (nextCategory.primary || nextCategory.secondary) {
+          nextDay[category] = nextCategory
+        } else {
+          delete nextDay[category]
+        }
+        const nextSelections = { ...current.selections }
+        if (Object.keys(nextDay).length > 0) nextSelections[dayId] = nextDay
+        else delete nextSelections[dayId]
+
         return {
           ...current,
-          selections: {
-            ...current.selections,
-            [dayId]: {
-              ...daySelections,
-              [category]: nextCategory,
-            },
-          },
+          selections: nextSelections,
         }
       })
     },
     [],
   )
+
+  const clearRoleSelections = useCallback((dayId: string, role: SelectionRole) => {
+    applyState((current) => {
+      const daySelections = current.selections[dayId]
+      if (!daySelections) return current
+
+      const nextDay = applyRolePicks(daySelections, role, {})
+      const nextSelections = { ...current.selections }
+      if (Object.keys(nextDay).length > 0) {
+        nextSelections[dayId] = nextDay
+      } else {
+        delete nextSelections[dayId]
+      }
+
+      return {
+        ...current,
+        selections: nextSelections,
+      }
+    })
+  }, [])
+
+  const togglePackedItem = useCallback((tripId: string, itemId: string) => {
+    applyState((current) => {
+      const existing = current.packedItemIds?.[tripId] ?? []
+      const has = existing.includes(itemId)
+      const nextIds = has ? existing.filter((id) => id !== itemId) : [...existing, itemId]
+      const nextPacked = { ...(current.packedItemIds ?? {}) }
+      if (nextIds.length > 0) {
+        nextPacked[tripId] = nextIds
+      } else {
+        delete nextPacked[tripId]
+      }
+      return {
+        ...current,
+        packedItemIds: nextPacked,
+      }
+    })
+  }, [])
+
+  const clearPackedItems = useCallback((tripId: string) => {
+    applyState((current) => {
+      if (!current.packedItemIds?.[tripId]?.length) return current
+      const nextPacked = { ...current.packedItemIds }
+      delete nextPacked[tripId]
+      return {
+        ...current,
+        packedItemIds: nextPacked,
+      }
+    })
+  }, [])
 
   const setActiveTrip = useCallback((tripId: string) => {
     applyState((current) => ({ ...current, activeTripId: tripId }))
@@ -752,10 +824,13 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       const selections = { ...current.selections }
       trip?.days.forEach((day) => delete selections[day.id])
       const removedDayIds = new Set(trip?.days.map((day) => day.id) ?? [])
+      const nextPacked = { ...(current.packedItemIds ?? {}) }
+      delete nextPacked[tripId]
       return {
         ...current,
         trips,
         selections,
+        packedItemIds: nextPacked,
         ...(removedDayIds.size > 0
           ? {
               lookAssignments: (current.lookAssignments ?? []).filter(
@@ -913,6 +988,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       assignLook,
       undoLookAssignment,
       clearSelection,
+      clearRoleSelections,
+      togglePackedItem,
+      clearPackedItems,
       setActiveTrip,
       createTrip,
       updateTrip,
@@ -947,6 +1025,9 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       assignLook,
       undoLookAssignment,
       clearSelection,
+      clearRoleSelections,
+      togglePackedItem,
+      clearPackedItems,
       setActiveTrip,
       createTrip,
       updateTrip,

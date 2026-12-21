@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { DayEditModal } from '../components/DayEditModal'
+import { DayLookbookModal } from '../components/DayLookbookModal'
 import { ItemFormModal } from '../components/ItemFormModal'
 import {
   buildBothLooks,
@@ -54,7 +55,8 @@ import { ROUTE_TRIP_ID, scenesForDay } from '../data/route'
 import { stayForDay } from '../data/stays'
 import { isWishlist } from '../lib/ownership'
 import { selectionCount } from '../lib/outfit'
-import { roleSelections, samePicks } from '../lib/lookAssignments'
+import { itemRewearDays } from '../lib/packing'
+import { findAssignment, roleSelections, samePicks } from '../lib/lookAssignments'
 import { SLOT_LABELS, validateSlotAlternative } from '../lib/stylist'
 import { useScrollFade } from '../lib/useScrollFade'
 import {
@@ -74,6 +76,8 @@ import {
 } from '../lib/utils'
 import type {
   DaySelections,
+  LookAssignment,
+  LookAssignmentResult,
   SelectionCategory,
   SelectionRole,
   SelectionSectionMeta,
@@ -253,6 +257,7 @@ function ItemSelectionCard({
   day,
   primary,
   secondary,
+  rewearDays,
   onSelect,
   onToggleFavourite,
 }: {
@@ -260,6 +265,7 @@ function ItemSelectionCard({
   day: TripDay
   primary: boolean
   secondary: boolean
+  rewearDays?: number[]
   onSelect: (role: 'primary' | 'secondary') => void
   onToggleFavourite: () => void
 }) {
@@ -308,6 +314,11 @@ function ItemSelectionCard({
             <i style={{ background: colourSwatchBackground(item.color, meta.color) }} />
             {item.color || 'Colour not set'} · {item.style || 'Personal'}
           </span>
+          {rewearDays && rewearDays.length > 0 && (
+            <span className="selection-rewear-pill" title={`Also planned on Day ${rewearDays.join(', ')}`}>
+              Also on {rewearDays.length === 1 ? `Day ${rewearDays[0]}` : `Days ${rewearDays.join(', ')}`}
+            </span>
+          )}
         </div>
         <div className="selection-roles">
           <button
@@ -338,8 +349,16 @@ function ItemSelectionCard({
 
 export function DayPlannerPage() {
   const { dayId } = useParams()
-  const { state, activeTrip, setSelection, clearSelection, updateItem, createLook, notify } =
-    useWardrobe()
+  const {
+    state,
+    activeTrip,
+    setSelection,
+    clearRoleSelections,
+    undoLookAssignment,
+    updateItem,
+    createLook,
+    notify,
+  } = useWardrobe()
   const [editDayOpen, setEditDayOpen] = useState(false)
   const [addItemOpen, setAddItemOpen] = useState(false)
   const [addCategory, setAddCategory] = useState<WardrobeItem['category']>('Tops')
@@ -363,6 +382,16 @@ export function DayPlannerPage() {
   const captureLock = useRef(false)
   const [stopModal, setStopModal] = useState<{ sceneNumber: number; imageIndex: number } | null>(null)
   const [toolbarStopsOpen, setToolbarStopsOpen] = useState(false)
+  const [lookbookModalRole, setLookbookModalRole] = useState<SelectionRole | null>(null)
+  const [lookbookUndo, setLookbookUndo] = useState<{
+    dayId: string
+    role: SelectionRole
+    lookName: string
+    recordId: string
+    appliedPicks: Partial<Record<SelectionCategory, string>>
+    previousPicks: Partial<Record<SelectionCategory, string>>
+    previousRecord: LookAssignment | null
+  } | null>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const categoryJump = useScrollFade<HTMLDivElement>()
 
@@ -380,6 +409,8 @@ export function DayPlannerPage() {
     setRerollUndo(null)
     setStopModal(null)
     setToolbarStopsOpen(false)
+    setLookbookModalRole(null)
+    setLookbookUndo(null)
   }
   const activePicker = pickerDayId === dayId ? picker : EMPTY_PICKER
   const query = normalizeWardrobeQuery(activePicker.search)
@@ -418,6 +449,32 @@ export function DayPlannerPage() {
 
   const day = activeTrip?.days.find((entry) => entry.id === dayId) ?? null
   const daySelections = day ? state.selections[day.id] : undefined
+
+  const rewearByItemId = useMemo(
+    () => (activeTrip && day ? itemRewearDays(activeTrip, state.selections, day.id) : new Map<string, number[]>()),
+    [activeTrip, state.selections, day],
+  )
+
+  useEffect(() => {
+    if (!lookbookUndo) return
+    if (!day || lookbookUndo.dayId !== day.id) {
+      setLookbookUndo(null)
+      return
+    }
+    const record = findAssignment(
+      state.lookAssignments ?? [],
+      lookbookUndo.dayId,
+      lookbookUndo.role,
+    )
+    const currentPicks = roleSelections(state.selections[lookbookUndo.dayId], lookbookUndo.role)
+    if (
+      !record ||
+      record.id !== lookbookUndo.recordId ||
+      !samePicks(currentPicks, lookbookUndo.appliedPicks)
+    ) {
+      setLookbookUndo(null)
+    }
+  }, [day, state.lookAssignments, state.selections, lookbookUndo])
 
   const selectedIds = useMemo(() => {
     const ids = new Set<string>()
@@ -759,11 +816,52 @@ export function DayPlannerPage() {
   }
 
   const clearRole = (role: 'primary' | 'secondary') => {
-    SELECTION_SECTIONS.forEach((section) => {
-      section.blocks.forEach((block) => clearSelection(day.id, block.key, role))
-    })
+    clearRoleSelections(day.id, role)
     notify(`Cleared the ${role === 'primary' ? 'primary' : 'backup'} look`)
   }
+
+  const handleLookbookApplied = (
+    role: SelectionRole,
+    lookName: string,
+    picks: Partial<Record<SelectionCategory, string>>,
+    result: LookAssignmentResult,
+  ) => {
+    setLookbookUndo({
+      dayId: day.id,
+      role,
+      lookName,
+      recordId: result.record.id,
+      appliedPicks: { ...picks },
+      previousPicks: result.previousPicks,
+      previousRecord: result.previousRecord,
+    })
+  }
+
+  const handleUndoLookbook = async () => {
+    const undo = lookbookUndo
+    if (!undo) return
+    const restored = await undoLookAssignment(
+      undo.dayId,
+      undo.role,
+      undo.recordId,
+      undo.appliedPicks,
+      undo.previousPicks,
+      undo.previousRecord,
+    )
+    setLookbookUndo(null)
+    if (!restored) {
+      notify('That look changed — undo is no longer available.')
+      return
+    }
+    notify('Restored the previous look.')
+  }
+
+  const dayIndex = activeTrip.days.findIndex((entry) => entry.id === day.id)
+  const prevDay = dayIndex > 0 ? activeTrip.days[dayIndex - 1] : null
+  const nextDay =
+    dayIndex >= 0 && dayIndex < activeTrip.days.length - 1
+      ? activeTrip.days[dayIndex + 1]
+      : null
 
   return (
     <div className="page day-planner-page">
@@ -926,12 +1024,34 @@ export function DayPlannerPage() {
           </div>
         </div>
 
+        {lookbookUndo && (
+          <div className="looks-undo" role="status">
+            <span>
+              {Object.keys(lookbookUndo.previousPicks).length > 0 ? (
+                <>
+                  Replaced {lookbookUndo.role === 'primary' ? 'primary' : 'backup'} look with “
+                  {lookbookUndo.lookName}”.
+                </>
+              ) : (
+                <>
+                  Applied “{lookbookUndo.lookName}” to{' '}
+                  {lookbookUndo.role === 'primary' ? 'primary' : 'backup'} look.
+                </>
+              )}
+            </span>
+            <button type="button" className="text-link" onClick={() => void handleUndoLookbook()}>
+              Undo
+            </button>
+          </div>
+        )}
+
         <div className="look-board">
           <OutfitLookCard
             look={looks.primary}
             day={day}
             onJumpToSelections={scrollToSelections}
             onCapture={() => captureLook('primary')}
+            onApplyLookbook={() => setLookbookModalRole('primary')}
             reroll={{
               openCategory: rerollTarget?.role === 'primary' ? rerollTarget.category : null,
               wardrobe: state.wardrobe,
@@ -950,6 +1070,7 @@ export function DayPlannerPage() {
             day={day}
             onJumpToSelections={scrollToSelections}
             onCapture={() => captureLook('secondary')}
+            onApplyLookbook={() => setLookbookModalRole('secondary')}
             reroll={{
               openCategory: rerollTarget?.role === 'secondary' ? rerollTarget.category : null,
               wardrobe: state.wardrobe,
@@ -1381,6 +1502,7 @@ export function DayPlannerPage() {
                                 day={day}
                                 primary={blockSelection?.primary === item.id}
                                 secondary={blockSelection?.secondary === item.id}
+                                rewearDays={rewearByItemId.get(item.id)}
                                 onSelect={(role) => {
                                   setSelection(day.id, block.key, role, item.id)
                                 }}
@@ -1428,17 +1550,33 @@ export function DayPlannerPage() {
       )}
 
       <div className="day-bottom-nav">
-        <Link to="/trip" className="button button-quiet">
-          <ArrowLeft size={15} />
-          Itinerary
-        </Link>
-        {day.dayNumber < activeTrip.days.length && (
-          <Link to={`/trip/day/${activeTrip.days[day.dayNumber].id}`} className="button button-secondary">
+        <div className="day-bottom-nav-group">
+          <Link to="/trip" className="button button-quiet">
+            <ArrowLeft size={15} />
+            Itinerary
+          </Link>
+          {prevDay && (
+            <Link to={`/trip/day/${prevDay.id}`} className="button button-secondary">
+              <ArrowLeft size={15} />
+              Previous day
+            </Link>
+          )}
+        </div>
+        {nextDay && (
+          <Link to={`/trip/day/${nextDay.id}`} className="button button-secondary">
             Next day
             <ArrowRight size={15} />
           </Link>
         )}
       </div>
+
+      <DayLookbookModal
+        open={lookbookModalRole !== null}
+        onClose={() => setLookbookModalRole(null)}
+        day={day}
+        initialRole={lookbookModalRole ?? 'primary'}
+        onApplied={handleLookbookApplied}
+      />
 
       <DayEditModal
         open={editDayOpen}

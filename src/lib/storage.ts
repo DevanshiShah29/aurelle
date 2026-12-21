@@ -13,6 +13,7 @@ import { openAurelleDb, STATE_STORE_NAME } from './indexedDb'
 import { extractApiImageHash, putOfflineImageBlob } from './imageCache'
 import { normalizeAssignments } from './lookAssignments'
 import { normalizeLookCollections } from './lookbook'
+import { normalizePackedItemIds, pruneEmptySelections } from './packing'
 import { withDefaultOwnership } from './ownership'
 import type {
   AppState,
@@ -263,7 +264,7 @@ function normalizeState(value: unknown): AppState | null {
       candidate.activeTripId && trips.some((trip) => trip.id === candidate.activeTripId)
         ? candidate.activeTripId
         : (trips[0]?.id ?? null),
-    selections: migrateLegacyDressSelections(rawSelections, migratedWardrobe),
+    selections: pruneEmptySelections(migrateLegacyDressSelections(rawSelections, migratedWardrobe)),
     looks: Array.isArray(candidate.looks)
       ? candidate.looks.filter(
           (look): look is SavedLook =>
@@ -277,6 +278,7 @@ function normalizeState(value: unknown): AppState | null {
       : [],
     lookCollections: normalizeLookCollections(candidate.lookCollections),
     lookAssignments: normalizeAssignments(candidate.lookAssignments),
+    packedItemIds: normalizePackedItemIds(candidate.packedItemIds, trips, migratedWardrobe),
     preferences:
       Array.isArray(candidate.preferences) && candidate.preferences.length > 0
         ? candidate.preferences
