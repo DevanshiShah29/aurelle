@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Layers3,
   Plus,
-  Sparkles,
   Sun,
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -176,14 +175,6 @@ export function HomePage() {
           <p className="page-subtitle">{subtitle}</p>
         </div>
         <div className="header-actions home-header-actions">
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => navigate('/looks?occasion=1')}
-          >
-            <Sparkles size={16} aria-hidden="true" />
-            Style for an occasion
-          </button>
           <button
             type="button"
             className="button button-primary"

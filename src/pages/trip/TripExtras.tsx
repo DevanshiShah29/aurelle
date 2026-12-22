@@ -1,43 +1,14 @@
-import { ArrowRight, ArrowUpRight, Pencil, Plus, Shirt } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Plus, Shirt } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { WardrobeItem } from '../../types'
 
 export function TripExtras({
-  preferences,
   wardrobe,
-  onOpenPreferences,
 }: {
-  preferences: string[]
   wardrobe: WardrobeItem[]
-  onOpenPreferences: () => void
 }) {
   return (
     <section className="trip-extras">
-      <article className="style-profile-card">
-        <div className="extras-card-head">
-          <div>
-            <p className="eyebrow">Your point of view</p>
-            <h2>Style profile</h2>
-          </div>
-          <button type="button" className="icon-button" onClick={onOpenPreferences} aria-label="Edit style profile">
-            <Pencil size={15} />
-          </button>
-        </div>
-        <p className="style-quote">
-          {preferences.length > 0
-            ? `“${preferences.slice(0, 3).join(' · ')}”`
-            : '“Your point of view, in your own words.”'}
-        </p>
-        <div className="style-tag-list">
-          {preferences.map((preference) => (
-            <span key={preference}>{preference}</span>
-          ))}
-        </div>
-        <button type="button" className="text-link" onClick={onOpenPreferences}>
-          Refine my style notes
-          <ArrowRight size={14} />
-        </button>
-      </article>
 
       <article className="wardrobe-snapshot">
         <div className="extras-card-head">

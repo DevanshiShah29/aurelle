@@ -9,6 +9,9 @@ import { LoginPage } from './pages/LoginPage'
 const HomePage = lazy(() =>
   import('./pages/HomePage').then((module) => ({ default: module.HomePage })),
 )
+const CalendarPage = lazy(() =>
+  import('./pages/CalendarPage').then((module) => ({ default: module.CalendarPage })),
+)
 const DayPlannerPage = lazy(() =>
   import('./pages/DayPlannerPage').then((module) => ({ default: module.DayPlannerPage })),
 )
@@ -57,6 +60,7 @@ function AppRoutes() {
           <Route element={<AppShell />}>
             <Route index element={<Navigate to="/home" replace />} />
             <Route path="/home" element={<HomePage />} />
+            <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/trip" element={<TripPage />} />
             <Route path="/trip/day/:dayId" element={<DayPlannerPage />} />
             <Route path="/looks" element={<LooksPage />} />

@@ -115,6 +115,10 @@ export interface WardrobeItem {
    * field; the material helper falls back to the words in name/notes.
    */
   materials?: WardrobeMaterial[]
+  /** Optional purchase or target price. */
+  price?: number
+  /** Currency symbol for `price` (defaults to '₹' when omitted). */
+  priceCurrency?: string
   createdAt: string
   updatedAt: string
 }
@@ -272,6 +276,8 @@ export interface AppState {
   lookCollections?: LookCollection[]
   /** Which saved look was last assigned to each day/role. Metadata only. */
   lookAssignments?: LookAssignment[]
+  /** Saved look IDs assigned to calendar dates, keyed by ISO date (`YYYY-MM-DD`). */
+  calendarLooks?: Record<string, string>
   /** Owned item IDs marked as packed, keyed by trip ID. */
   packedItemIds?: Record<string, string[]>
   preferences: string[]
@@ -357,4 +363,6 @@ export interface ItemDraft {
   ownership: WardrobeOwnership
   wishlistPriority?: WishlistPriority
   productUrl?: string
+  price?: number
+  priceCurrency?: string
 }

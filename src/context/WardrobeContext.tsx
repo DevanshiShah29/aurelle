@@ -167,6 +167,7 @@ interface StoreValue {
   }) => SavedLook
   updateLook: (look: SavedLook) => void
   deleteLook: (lookId: string) => void
+  setCalendarLook: (dateIso: string, lookId: string | null) => void
   createCollection: (name: string) => LookCollection
   updateCollection: (collection: LookCollection) => void
   deleteCollection: (collectionId: string) => void
@@ -1191,13 +1192,35 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const deleteLook = useCallback((lookId: string) => {
-    applyState((current) => ({
-      ...current,
-      looks: (current.looks ?? []).filter((look) => look.id !== lookId),
-      lookAssignments: (current.lookAssignments ?? []).filter(
-        (record) => record.lookId !== lookId,
-      ),
-    }))
+    applyState((current) => {
+      const nextCalendarLooks: Record<string, string> = {}
+      for (const [dateIso, assignedId] of Object.entries(current.calendarLooks ?? {})) {
+        if (assignedId !== lookId) nextCalendarLooks[dateIso] = assignedId
+      }
+      return {
+        ...current,
+        looks: (current.looks ?? []).filter((look) => look.id !== lookId),
+        lookAssignments: (current.lookAssignments ?? []).filter(
+          (record) => record.lookId !== lookId,
+        ),
+        calendarLooks: nextCalendarLooks,
+      }
+    })
+  }, [])
+
+  const setCalendarLook = useCallback((dateIso: string, lookId: string | null) => {
+    applyState((current) => {
+      const next = { ...(current.calendarLooks ?? {}) }
+      if (lookId) {
+        next[dateIso] = lookId
+      } else {
+        delete next[dateIso]
+      }
+      return {
+        ...current,
+        calendarLooks: next,
+      }
+    })
   }, [])
 
   const createCollection = useCallback((name: string) => {
@@ -1289,6 +1312,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       createLook,
       updateLook,
       deleteLook,
+      setCalendarLook,
       createCollection,
       updateCollection,
       deleteCollection,
@@ -1334,6 +1358,7 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
       createLook,
       updateLook,
       deleteLook,
+      setCalendarLook,
       createCollection,
       updateCollection,
       deleteCollection,

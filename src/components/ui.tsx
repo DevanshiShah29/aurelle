@@ -48,19 +48,23 @@ export function Modal({
   onClose,
   title,
   kicker,
+  headerLeading,
   children,
   footer,
   size = 'medium',
   variant = 'card',
+  className,
 }: {
   open: boolean
   onClose: () => void
   title: string
-  kicker?: string
+  kicker?: ReactNode
+  headerLeading?: ReactNode
   children: ReactNode
   footer?: ReactNode
   size?: 'small' | 'medium' | 'large'
   variant?: 'card' | 'sheet'
+  className?: string
 }) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -161,7 +165,7 @@ export function Modal({
     >
       <div
         ref={panelRef}
-        className={cn('modal-panel', `modal-${size}`, variant === 'sheet' && 'modal-sheet')}
+        className={cn('modal-panel', `modal-${size}`, variant === 'sheet' && 'modal-sheet', className)}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -170,10 +174,20 @@ export function Modal({
       >
         {variant === 'sheet' && <div className="modal-grabber" aria-hidden="true" />}
         <div className="modal-header">
-          <div>
-            {kicker && <p className="eyebrow">{kicker}</p>}
-            <h2 id={titleId}>{title}</h2>
-          </div>
+          {headerLeading ? (
+            <div className="modal-header-main">
+              {headerLeading}
+              <div className="modal-header-titles">
+                {kicker && <p className="eyebrow">{kicker}</p>}
+                <h2 id={titleId}>{title}</h2>
+              </div>
+            </div>
+          ) : (
+            <div>
+              {kicker && <p className="eyebrow">{kicker}</p>}
+              <h2 id={titleId}>{title}</h2>
+            </div>
+          )}
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close dialog">
             <X size={19} />
           </button>

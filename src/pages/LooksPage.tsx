@@ -28,7 +28,6 @@ import {
 import { Link, useSearchParams } from 'react-router-dom'
 import { AssignLookModal } from '../components/AssignLookModal'
 import { LookMannequin } from '../components/LookMannequin'
-import { OccasionStylingModal } from '../components/OccasionStylingModal'
 import { PropagateLookModal } from '../components/PropagateLookModal'
 import {
   ConfirmDialog,
@@ -66,7 +65,6 @@ import {
 import { isOwned, isWishlist } from '../lib/ownership'
 import { evaluateOutfit } from '../lib/outfit'
 import { buildIncomingSelections } from '../lib/lookAssignments'
-import type { OccasionSuggestion } from '../lib/occasionStylist'
 import { useScrollFade } from '../lib/useScrollFade'
 import { cn } from '../lib/utils'
 import {
@@ -237,7 +235,6 @@ type DraftGuard =
   | { kind: 'cancel' }
   | { kind: 'close' }
   | { kind: 'edit'; look: SavedLook }
-  | { kind: 'occasion'; suggestion: OccasionSuggestion; occasion: string }
 
 type LookbookUndo =
   | {
@@ -313,7 +310,6 @@ export function LooksPage() {
   const [occasionInput, setOccasionInput] = useState('')
   const [newCollectionInput, setNewCollectionInput] = useState('')
   const [newCollectionOpen, setNewCollectionOpen] = useState(false)
-  const [occasionStylingOpen, setOccasionStylingOpen] = useState(false)
 
   // Lookbook browsing state.
   const [collectionFilter, setCollectionFilter] = useState<string | 'all'>('all')
@@ -573,15 +569,12 @@ export function LooksPage() {
 
   useEffect(() => {
     const composeParam = searchParams.get('compose')
-    const occasionParam = searchParams.get('occasion')
     const lookParam = searchParams.get('look')
-    if (!composeParam && !occasionParam && !lookParam) return
+    if (!composeParam && !lookParam) return
 
     if (composeParam) {
       resetStudio()
       setComposerOpen(true)
-    } else if (occasionParam) {
-      setOccasionStylingOpen(true)
     } else if (lookParam) {
       const target = (state.looks ?? []).find((l) => l.id === lookParam)
       if (target) applyLookToStudio(target)
@@ -643,63 +636,6 @@ export function LooksPage() {
     )
     if (firstCategory) setActiveCategory(firstCategory)
     setComposerOpen(true)
-  }
-
-  const applyOccasionSuggestion = (suggestion: OccasionSuggestion, occasion: string) => {
-    const nextPicks: Partial<Record<SelectionCategory, string>> = {}
-    for (const category of SELECTION_CATEGORY_ORDER) {
-      const itemId = suggestion.picks[category]
-      if (itemId && itemById.has(itemId)) nextPicks[category] = itemId
-    }
-
-    setEditingLookId(null)
-    setName('')
-    setNotes('')
-    setPicks(nextPicks)
-    setDraftCollectionId(null)
-    const normalized = normalizeOccasion(occasion)
-    setDraftOccasions(normalized ? [normalized] : [])
-    setDraftFavourite(false)
-    setOccasionInput('')
-    setNewCollectionInput('')
-    setNewCollectionOpen(false)
-    setSavedNote(null)
-    setAnnouncement('')
-    const firstCategory = SELECTION_CATEGORY_ORDER.find((category) =>
-      Boolean(nextPicks[category]),
-    )
-    if (firstCategory) setActiveCategory(firstCategory)
-    setComposerOpen(true)
-    window.setTimeout(() => nameInputRef.current?.focus(), 200)
-  }
-
-  const handleOccasionSuggestion = (
-    suggestion: OccasionSuggestion,
-    occasion: string,
-  ): string | null => {
-    const liveById = new Map(state.wardrobe.map((item) => [item.id, item]))
-    const picks = SELECTION_CATEGORY_ORDER.flatMap((category) => {
-      const itemId = suggestion.picks[category]
-      return itemId ? [itemId] : []
-    })
-    if (picks.length === 0) {
-      return 'This suggestion no longer has any available pieces. Try another occasion.'
-    }
-    for (const itemId of picks) {
-      const item = liveById.get(itemId)
-      if (!item || !isOwned(item)) {
-        return 'Some pieces in this suggestion are no longer available in your owned wardrobe. Nothing was opened — try the occasion again.'
-      }
-    }
-
-    if (hasUnsavedChanges) {
-      setDraftGuard({ kind: 'occasion', suggestion, occasion })
-      return null
-    }
-
-    applyOccasionSuggestion(suggestion, occasion)
-    setOccasionStylingOpen(false)
-    return null
   }
 
   const requestEditLook = (look: SavedLook) => {
@@ -991,7 +927,6 @@ export function LooksPage() {
     if (draftGuard.kind === 'new') return 'Start a new look?'
     if (draftGuard.kind === 'cancel') return 'Discard your changes?'
     if (draftGuard.kind === 'close') return 'Close the composer?'
-    if (draftGuard.kind === 'occasion') return 'Open this occasion look?'
     return `Open “${draftGuard.look.name}”?`
   })()
 
@@ -1013,9 +948,6 @@ export function LooksPage() {
     const unsaved = editingLook
       ? `Your changes to “${editingLook.name}” aren’t saved yet.`
       : 'Your current draft isn’t saved yet.'
-    if (draftGuard.kind === 'occasion') {
-      return `${unsaved} Opening this occasion suggestion will discard ${editingLook ? 'them' : 'it'}.`
-    }
     return `${unsaved} Opening “${draftGuard.look.name}” will discard ${editingLook ? 'them' : 'it'}.`
   })()
 
@@ -1024,7 +956,6 @@ export function LooksPage() {
     if (draftGuard.kind === 'new') return 'Start new look'
     if (draftGuard.kind === 'cancel') return 'Discard changes'
     if (draftGuard.kind === 'close') return 'Discard and close'
-    if (draftGuard.kind === 'occasion') return 'Discard and open'
     return 'Discard and open'
   })()
 
@@ -1985,15 +1916,6 @@ export function LooksPage() {
           </p>
         </div>
         <div className="page-header-actions looks-header-actions">
-          <button
-            type="button"
-            className="button button-secondary looks-occasion-btn"
-            onClick={() => setOccasionStylingOpen(true)}
-          >
-            <Sparkles size={18} className="looks-occasion-sparkle" aria-hidden="true" />
-            <span className="looks-occasion-label-full">Style for an occasion</span>
-            <span className="looks-occasion-label-short">For an occasion</span>
-          </button>
           {composerOpen ? (
             <button
               type="button"
@@ -2086,12 +2008,6 @@ export function LooksPage() {
         }}
       />
 
-      <OccasionStylingModal
-        open={occasionStylingOpen}
-        onClose={() => setOccasionStylingOpen(false)}
-        onUseSuggestion={handleOccasionSuggestion}
-      />
-
       <ConfirmDialog
         open={Boolean(draftGuard)}
         title={draftGuardTitle}
@@ -2110,9 +2026,6 @@ export function LooksPage() {
           } else if (draftGuard.kind === 'close') {
             resetStudio()
             setComposerOpen(false)
-          } else if (draftGuard.kind === 'occasion') {
-            applyOccasionSuggestion(draftGuard.suggestion, draftGuard.occasion)
-            setOccasionStylingOpen(false)
           } else {
             applyLookToStudio(draftGuard.look)
             focusStudioName()

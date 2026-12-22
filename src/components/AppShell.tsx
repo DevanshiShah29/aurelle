@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  CalendarDays,
   Check,
   CloudOff,
   Ellipsis,
@@ -11,7 +12,6 @@ import {
   Plus,
   Route,
   Shirt,
-  Sparkles,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -19,12 +19,7 @@ import { useWardrobe } from '../context/WardrobeContext'
 import { isOwned, isWishlist } from '../lib/ownership'
 import { cn, formatDateRange } from '../lib/utils'
 import { MoreSheet } from './MoreSheet'
-import { PreferencesModal } from './PreferencesModal'
 import { TripFormModal } from './TripFormModal'
-
-export interface AppShellContext {
-  openStyleProfile: () => void
-}
 
 const navItems = [
   {
@@ -33,6 +28,13 @@ const navItems = [
     shortLabel: 'Home',
     icon: Home,
     match: (path: string) => path === '/' || path.startsWith('/home'),
+  },
+  {
+    to: '/calendar',
+    label: 'Calendar',
+    shortLabel: 'Calendar',
+    icon: CalendarDays,
+    match: (path: string) => path.startsWith('/calendar'),
   },
   {
     to: '/looks',
@@ -73,7 +75,6 @@ export function AppShell() {
   const location = useLocation()
   const navigate = useNavigate()
   const [newTripOpen, setNewTripOpen] = useState(false)
-  const [styleProfileOpen, setStyleProfileOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
 
   useEffect(() => {
@@ -192,14 +193,6 @@ export function AppShell() {
 
         <div className="sidebar-footer">
           <div className="sidebar-footer-row">
-            <button
-              type="button"
-              className="sidebar-style-profile"
-              onClick={() => setStyleProfileOpen(true)}
-            >
-              <Sparkles size={14} />
-              Style profile
-            </button>
             <div className={cn('save-indicator', saveStatus === 'error' && 'is-error')}>
               {saveStatus === 'error' ? <CloudOff size={14} /> : saveStatus === 'saving' ? <span className="save-pulse" /> : <Check size={14} />}
               {saveLabel}
@@ -255,7 +248,7 @@ export function AppShell() {
       </div>
 
       <main className="app-content" id="main-content" tabIndex={-1}>
-        <Outlet context={{ openStyleProfile: () => setStyleProfileOpen(true) }} />
+        <Outlet />
       </main>
 
       <nav className="mobile-nav" aria-label="Mobile navigation">
@@ -289,10 +282,6 @@ export function AppShell() {
           setMoreOpen(false)
           setNewTripOpen(true)
         }}
-        onOpenStyleProfile={() => {
-          setMoreOpen(false)
-          setStyleProfileOpen(true)
-        }}
         onSignOut={() => {
           setMoreOpen(false)
           void logout()
@@ -304,8 +293,6 @@ export function AppShell() {
         onClose={() => setNewTripOpen(false)}
         onSaved={() => navigate('/trip')}
       />
-
-      <PreferencesModal open={styleProfileOpen} onClose={() => setStyleProfileOpen(false)} />
     </div>
   )
 }

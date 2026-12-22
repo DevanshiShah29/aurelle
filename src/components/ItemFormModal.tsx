@@ -2,14 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Heart,
   ImagePlus,
   Link2,
   Palette,
   Plus,
   ScanSearch,
+  Shirt,
+  SlidersHorizontal,
   Sparkles,
   Star,
+  Tag,
   Trash2,
   UploadCloud,
 } from 'lucide-react'
@@ -21,7 +25,6 @@ import {
   WALKING_LABELS,
   WARMTH_LABELS,
   WARDROBE_CATEGORIES,
-  CATEGORY_META,
 } from '../data/categories'
 import {
   MAX_SECONDARY_COLOURS,
@@ -41,7 +44,14 @@ import {
   removeImageBackground,
   type RemovalProgress,
 } from '../lib/background'
-import type { ItemDraft, WardrobeCategory, WardrobeItem, WardrobeMaterial, WardrobeOwnership, WishlistPriority } from '../types'
+import type {
+  ItemDraft,
+  WardrobeCategory,
+  WardrobeItem,
+  WardrobeMaterial,
+  WardrobeOwnership,
+  WishlistPriority,
+} from '../types'
 import { MaterialGuideModal } from './MaterialGuideModal'
 import { ConfirmDialog, FormError, Modal, Photo } from './ui'
 
@@ -54,6 +64,13 @@ interface ItemFormModalProps {
   /** Open the existing delete confirmation immediately (used by Wishlist cards). */
   confirmDeleteOnOpen?: boolean
 }
+
+const CURRENCY_OPTIONS = [
+  { symbol: '₹', label: '₹ INR' },
+  { symbol: '$', label: '$ USD' },
+  { symbol: '€', label: '€ EUR' },
+  { symbol: '£', label: '£ GBP' },
+] as const
 
 const emptyDraft = (
   category: WardrobeCategory,
@@ -76,6 +93,8 @@ const emptyDraft = (
   ownership,
   wishlistPriority: 'considering',
   productUrl: '',
+  price: undefined,
+  priceCurrency: '₹',
 })
 
 export function ItemFormModal({
@@ -130,6 +149,8 @@ export function ItemFormModal({
         ownership: ownershipOf(item),
         wishlistPriority: wishlistPriorityOf(item),
         productUrl: item.productUrl ?? '',
+        price: item.price,
+        priceCurrency: item.priceCurrency ?? '₹',
       })
     } else {
       setDraft(emptyDraft(initialCategory, initialOwnership))
@@ -196,6 +217,13 @@ export function ItemFormModal({
     return usage
   }, [item, state.selections, state.trips])
 
+  const looksCount = useMemo(() => {
+    if (!item) return 0
+    return (state.looks ?? []).filter((look) => Object.values(look.picks).includes(item.id)).length
+  }, [item, state.looks])
+
+  const wearsCount = itemUsage.length
+
   const update = <K extends keyof ItemDraft>(key: K, value: ItemDraft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }))
   }
@@ -222,7 +250,7 @@ export function ItemFormModal({
       const detected = await detectDominantColour(image, draft.category, itemName)
       if (!detected) return
       setDraft((current) => (current.color.trim() ? current : { ...current, color: detected.name }))
-      setColourNote(`Detected ${detected.name.toLowerCase()} from the photo — adjust if needed.`)
+      setColourNote(`Detected ${detected.name} from photo`)
     } catch {
       // Detection is a convenience; choosing a swatch always works.
     } finally {
@@ -247,7 +275,7 @@ export function ItemFormModal({
           (colour) => colour.toLowerCase() !== detected.name.toLowerCase(),
         ),
       }))
-      setColourNote(`Detected ${detected.name.toLowerCase()} from the photo — adjust if needed.`)
+      setColourNote(`Detected ${detected.name} from photo`)
     } catch {
       setColourNote('Could not read a colour from this photo — choose one below.')
     } finally {
@@ -401,6 +429,15 @@ export function ItemFormModal({
     const baseDraft = { ...draft }
     delete baseDraft.wishlistPriority
     delete baseDraft.productUrl
+    delete baseDraft.price
+    delete baseDraft.priceCurrency
+
+    const validPrice =
+      typeof draft.price === 'number' && Number.isFinite(draft.price) && draft.price > 0
+        ? Math.round(draft.price)
+        : undefined
+    const currencySymbol = draft.priceCurrency || '₹'
+
     const draftPriority: WishlistPriority =
       draft.wishlistPriority === 'must-have' ? 'must-have' : 'considering'
 
@@ -416,6 +453,13 @@ export function ItemFormModal({
         season: draft.season,
         notes: draft.notes.trim(),
         imageUrl: draft.imageUrl?.trim() || undefined,
+      }
+      if (validPrice !== undefined) {
+        next.price = validPrice
+        next.priceCurrency = currencySymbol
+      } else {
+        delete next.price
+        delete next.priceCurrency
       }
       // Wishlist fields are only written while the piece is on the wishlist.
       // Changing ownership to owned preserves any stored priority/product link.
@@ -439,6 +483,10 @@ export function ItemFormModal({
         imageUrl: draft.imageUrl?.trim() || undefined,
         materials,
       }
+      if (validPrice !== undefined) {
+        newDraft.price = validPrice
+        newDraft.priceCurrency = currencySymbol
+      }
       if (isWishlistDraft) {
         if (draftPriority === 'must-have') newDraft.wishlistPriority = 'must-have'
         if (trimmedProductUrl) newDraft.productUrl = trimmedProductUrl
@@ -449,666 +497,944 @@ export function ItemFormModal({
     onClose()
   }
 
-  const categoryColor = CATEGORY_META[draft.category].color
   const primaryKey = draft.color.trim().toLowerCase()
   const secondaryCount = draft.secondaryColors?.length ?? 0
   const selectedMaterials = draft.materials ?? []
   const draftIsMustHave = draft.wishlistPriority === 'must-have'
+  const currencySymbol = draft.priceCurrency || '₹'
+  const priceAmount = typeof draft.price === 'number' && draft.price > 0 ? draft.price : 0
+
+  const costPerWearPill = useMemo(() => {
+    if (draft.ownership === 'wishlist') {
+      return {
+        tone: 'wishlist' as const,
+        text: priceAmount > 0 ? `Budget · ${currencySymbol}${priceAmount.toLocaleString()}` : 'Wishlist item',
+      }
+    }
+    if (priceAmount > 0 && wearsCount > 0) {
+      const cpw = Math.round(priceAmount / wearsCount)
+      return {
+        tone: 'owned' as const,
+        text: `~ ${currencySymbol}${cpw.toLocaleString()} / wear · ${wearsCount} ${wearsCount === 1 ? 'wear' : 'wears'}`,
+      }
+    }
+    if (priceAmount > 0) {
+      return {
+        tone: 'owned' as const,
+        text: `${currencySymbol}${priceAmount.toLocaleString()}`,
+      }
+    }
+    if (wearsCount > 0) {
+      return {
+        tone: 'owned' as const,
+        text: `${wearsCount} ${wearsCount === 1 ? 'wear' : 'wears'} logged`,
+      }
+    }
+    return null
+  }, [currencySymbol, draft.ownership, priceAmount, wearsCount])
+
+  const mobilePriceSummary = useMemo(() => {
+    const prefix = draft.ownership === 'wishlist' ? 'Wishlist' : 'Owned'
+    return priceAmount > 0 ? `${prefix} · ${currencySymbol}${priceAmount.toLocaleString()}` : prefix
+  }, [currencySymbol, draft.ownership, priceAmount])
+
+  const mobileColourMaterialSummary = useMemo(() => {
+    const parts: string[] = []
+    if (draft.color.trim()) parts.push(draft.color.trim())
+    if (selectedMaterials.length > 0) parts.push(selectedMaterials.slice(0, 2).join(', '))
+    return parts.join(' · ') || 'Unset'
+  }, [draft.color, selectedMaterials])
+
+  const mobileFitSummary = `Warmth ${draft.warmth} · ${COMFORT_LABELS[draft.comfort]}`
+
+  const kickerContent = item ? (
+    <span className="edit-piece-kicker">
+      <span>Wardrobe piece</span>
+      <span className="edit-piece-kicker-mobile-id">· {nextId}</span>
+      <span aria-hidden="true">·</span>
+      <span className="edit-piece-kicker-meta">
+        In {looksCount} {looksCount === 1 ? 'look' : 'looks'}
+        {wearsCount > 0 && (
+          <span className="edit-piece-kicker-wears">
+            {' '}
+            · {wearsCount} {wearsCount === 1 ? 'wear' : 'wears'}
+          </span>
+        )}
+      </span>
+    </span>
+  ) : (
+    'A new favourite'
+  )
 
   return (
     <>
       <Modal
         open={open}
         onClose={onClose}
+        className="edit-piece-modal"
         title={item ? 'Edit this piece' : 'Add to your wardrobe'}
-        kicker={item ? 'Wardrobe piece' : 'A new favourite'}
+        kicker={kickerContent}
+        headerLeading={
+          <span className="edit-piece-header-badge" aria-hidden="true">
+            {nextId}
+          </span>
+        }
         size="large"
         variant="sheet"
         footer={
-          <div className="modal-footer-split">
+          <div className="edit-piece-footer">
             {item ? (
               <button
                 type="button"
-                className="button button-quiet button-danger-text"
+                className="edit-piece-delete-btn"
                 onClick={() => setConfirmDeleteOpen(true)}
+                aria-label="Delete piece"
               >
                 <Trash2 size={16} />
-                Delete item
+                <span className="edit-piece-delete-label">Delete piece</span>
               </button>
             ) : (
               <span />
             )}
-            <div className="modal-footer-actions">
-              <button type="button" className="button button-quiet" onClick={onClose}>
+            <div className="edit-piece-footer-actions">
+              <button type="button" className="edit-piece-cancel-btn" onClick={onClose}>
                 Cancel
               </button>
-              <button type="submit" form="item-form" className="button button-primary" disabled={processing}>
+              <button
+                type="submit"
+                form="item-form"
+                className="edit-piece-save-btn"
+                disabled={processing}
+              >
                 {item ? 'Save changes' : 'Add to wardrobe'}
               </button>
             </div>
           </div>
         }
       >
-        <form id="item-form" onSubmit={handleSubmit} className="item-form-layout" noValidate>
-          <div className="item-photo-column">
-            <div
-              className={cn(
-                'photo-dropzone',
-                dragging && 'is-dragging',
-                draft.image && 'has-photo',
-              )}
-              onDragOver={(event) => {
-                event.preventDefault()
-                setDragging(true)
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(event) => {
-                event.preventDefault()
-                setDragging(false)
-                void handleFile(event.dataTransfer.files[0])
-              }}
-              onClick={() => {
-                if (!processing) fileInput.current?.click()
-              }}
-              role="button"
-              tabIndex={0}
-              aria-label={draft.image ? 'Replace photo' : 'Add a photo'}
-              onKeyDown={(event) => {
-                if (processing) return
-                if (event.key === 'Enter' || event.key === ' ') fileInput.current?.click()
-              }}
-            >
-              {draft.image ? (
-                <>
-                  <Photo src={draft.image} alt="Wardrobe item preview" className="dropzone-image" />
-                  {processing ? (
-                    <div className="photo-processing-overlay">
-                      <span className="spinner" />
-                      <span>{processingLabel}</span>
-                    </div>
-                  ) : (
-                    <span className="photo-replace">
-                      <ImagePlus size={15} />
-                      Replace photo
-                    </span>
+        <form id="item-form" onSubmit={handleSubmit} className="edit-piece-grid" noValidate>
+          {/* Left Column (4 cols on desktop): Photo, Link, Background Removal & Linked ID */}
+          <div className="edit-piece-left-col">
+            <div className="edit-piece-photo-card">
+              <div className="edit-piece-photo-top">
+                <div
+                  className={cn(
+                    'edit-piece-dropzone',
+                    dragging && 'is-dragging',
+                    draft.image && 'has-photo',
                   )}
-                </>
-              ) : (
-                <div className="dropzone-empty">
-                  <span className="dropzone-icon">
-                    {processing ? <span className="spinner" /> : <UploadCloud size={26} />}
-                  </span>
-                  <strong>{processing ? processingLabel : 'Drop a photo here'}</strong>
-                  <span>or click to browse</span>
-                  <small>JPG, PNG or WebP · stored on this device</small>
-                </div>
-              )}
-            </div>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/*"
-              className="visually-hidden"
-              tabIndex={-1}
-              onChange={(event) => {
-                void handleFile(event.target.files?.[0])
-                event.target.value = ''
-              }}
-            />
-
-            <div className="photo-url-separator">
-              <span>or paste a link</span>
-            </div>
-            <div className="photo-url-row">
-              <input
-                className="text-input"
-                type="url"
-                inputMode="url"
-                value={urlValue}
-                onChange={(event) => setUrlValue(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
+                  onDragOver={(event) => {
                     event.preventDefault()
-                    void handleUrl()
-                  }
-                }}
-                placeholder="https://…/coat.jpg"
-                disabled={processing}
-                aria-label="Image URL"
-                spellCheck={false}
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                className="button button-primary button-small photo-url-button"
-                onClick={() => void handleUrl()}
-                disabled={processing || !urlValue.trim()}
-              >
-                {processing ? <span className="spinner spinner-light" /> : <Link2 size={15} />}
-                Use
-              </button>
-            </div>
-            <p className="field-hint">
-              Direct link to a .jpg, .png or .webp image. No photo needed.
-            </p>
+                    setDragging(true)
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    setDragging(false)
+                    void handleFile(event.dataTransfer.files[0])
+                  }}
+                  onClick={() => {
+                    if (!processing) fileInput.current?.click()
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={draft.image ? 'Replace photo' : 'Add a photo'}
+                  onKeyDown={(event) => {
+                    if (processing) return
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      fileInput.current?.click()
+                    }
+                  }}
+                >
+                  {draft.image ? (
+                    <>
+                      <Photo src={draft.image} alt="Wardrobe item preview" className="edit-piece-preview-img" />
+                      <span className="edit-piece-photo-id-pill">
+                        {nextId} · {draft.category}
+                      </span>
+                      {processing ? (
+                        <div className="photo-processing-overlay">
+                          <span className="spinner" />
+                          <span>{processingLabel}</span>
+                        </div>
+                      ) : (
+                        <span className="edit-piece-replace-pill">
+                          <ImagePlus size={14} />
+                          <span>Replace photo</span>
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <div className="dropzone-empty">
+                      <span className="dropzone-icon">
+                        {processing ? <span className="spinner" /> : <UploadCloud size={26} />}
+                      </span>
+                      <strong>{processing ? processingLabel : 'Drop a photo here'}</strong>
+                      <span>or click to browse</span>
+                      <small>JPG, PNG or WebP · stored on this device</small>
+                    </div>
+                  )}
+                </div>
 
-            <label className="photo-toggle">
+                {/* Mobile compact photo controls beside the thumbnail */}
+                <div className="edit-piece-mobile-photo-actions">
+                  <button
+                    type="button"
+                    className="edit-piece-mobile-replace-btn"
+                    onClick={() => {
+                      if (!processing) fileInput.current?.click()
+                    }}
+                    disabled={processing}
+                  >
+                    <ImagePlus size={15} />
+                    <span>{draft.image ? 'Replace photo' : 'Add photo'}</span>
+                  </button>
+                  <label className="edit-piece-mobile-bg-toggle">
+                    <input
+                      type="checkbox"
+                      checked={removeBg}
+                      onChange={(event) => setRemoveBg(event.target.checked)}
+                      disabled={processing}
+                    />
+                    <span>Remove background</span>
+                  </label>
+                </div>
+              </div>
+
               <input
-                type="checkbox"
-                checked={removeBg}
-                onChange={(event) => setRemoveBg(event.target.checked)}
-                disabled={processing}
+                ref={fileInput}
+                type="file"
+                accept="image/*"
+                className="visually-hidden"
+                tabIndex={-1}
+                onChange={(event) => {
+                  void handleFile(event.target.files?.[0])
+                  event.target.value = ''
+                }}
               />
-              <span>
-                <span className="photo-toggle-label">
-                  <Sparkles size={14} />
-                  Remove background automatically
-                </span>
-                <small>
-                  Uses an on-device AI model — your photos never leave this device.
-                </small>
-              </span>
-            </label>
-            {photoError && <FormError>{photoError}</FormError>}
 
-            <div className="id-card" style={{ borderColor: `${categoryColor}33` }}>
-              <div className="id-card-icon" style={{ background: CATEGORY_META[draft.category].softColor, color: categoryColor }}>
-                <Link2 size={17} />
+              {/* Image URL Input */}
+              <div className="edit-piece-url-block">
+                <span className="edit-piece-micro-label">Or paste an image link</span>
+                <div className="edit-piece-url-row">
+                  <input
+                    className="edit-piece-url-input"
+                    type="url"
+                    inputMode="url"
+                    value={urlValue}
+                    onChange={(event) => setUrlValue(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        void handleUrl()
+                      }
+                    }}
+                    placeholder="https://…/blouse.jpg"
+                    disabled={processing}
+                    aria-label="Image URL"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                  <button
+                    type="button"
+                    className="edit-piece-url-btn"
+                    onClick={() => void handleUrl()}
+                    disabled={processing || !urlValue.trim()}
+                  >
+                    {processing ? <span className="spinner spinner-tiny" /> : null}
+                    Use
+                  </button>
+                </div>
               </div>
-              <div>
-                <span className="field-label">Wardrobe ID</span>
-                <strong>{nextId}</strong>
-                <p>{item ? 'Kept fixed so your outfit plans stay linked.' : 'Created automatically · links to every outfit.'}</p>
+
+              {/* Desktop Background Removal Toggle */}
+              <label className="edit-piece-bg-card">
+                <input
+                  type="checkbox"
+                  checked={removeBg}
+                  onChange={(event) => setRemoveBg(event.target.checked)}
+                  disabled={processing}
+                />
+                <span className="edit-piece-bg-copy">
+                  <span className="edit-piece-bg-title">
+                    <Sparkles size={14} className="edit-piece-primary-icon" />
+                    <span>Remove background</span>
+                  </span>
+                  <span className="edit-piece-bg-sub">
+                    Processed on-device; photos stay private.
+                  </span>
+                </span>
+              </label>
+
+              {photoError && <FormError>{photoError}</FormError>}
+            </div>
+
+            {/* Fixed Wardrobe ID Card */}
+            <div className="edit-piece-id-card">
+              <div className="edit-piece-id-left">
+                <span className="edit-piece-id-circle">{nextId}</span>
+                <div className="edit-piece-id-text">
+                  <strong>Wardrobe ID · {nextId}</strong>
+                  <span>
+                    {item
+                      ? 'Kept fixed so outfit plans stay linked.'
+                      : 'Created automatically · links to every outfit.'}
+                  </span>
+                </div>
               </div>
+              {item && (
+                <span className="edit-piece-looks-pill">
+                  <Shirt size={13} className="edit-piece-primary-icon" />
+                  <span>
+                    In {looksCount} {looksCount === 1 ? 'look' : 'looks'}
+                  </span>
+                </span>
+              )}
             </div>
           </div>
 
-          <div className="item-fields-column">
-            <div className="form-grid-two">
-              <label className="field">
-                <span className="field-label">Item name</span>
-                <input
-                  ref={nameInputRef}
-                  className="text-input"
-                  value={draft.name}
-                  onChange={(event) => update('name', event.target.value)}
-                  placeholder="e.g. Ivory lace blouse"
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Category</span>
-                <select
-                  className="text-input select-input"
-                  value={draft.category}
-                  onChange={(event) => update('category', event.target.value as WardrobeCategory)}
-                >
-                  {WARDROBE_CATEGORIES.map((category) => (
-                    <option key={category}>{category}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <div className="field ownership-field">
-              <span className="field-label">Ownership</span>
-              <div className="segmented-control ownership-control" role="group" aria-label="Ownership">
-                <button
-                  type="button"
-                  className={cn('segment', draft.ownership === 'owned' && 'is-active')}
-                  aria-pressed={draft.ownership === 'owned'}
-                  onClick={() => update('ownership', 'owned')}
-                >
-                  <CheckCircle2 size={14} />
-                  I own this
-                </button>
-                <button
-                  type="button"
-                  className={cn('segment', draft.ownership === 'wishlist' && 'is-active')}
-                  aria-pressed={draft.ownership === 'wishlist'}
-                  onClick={() => update('ownership', 'wishlist')}
-                >
-                  <Heart
-                    size={14}
-                    fill={draft.ownership === 'wishlist' ? 'currentColor' : 'none'}
-                  />
-                  Wishlist
-                </button>
-              </div>
-              <span className="field-hint">
-                {draft.ownership === 'wishlist'
-                  ? 'Kept for outfit inspiration and clearly marked as not owned. It stays available when you plan looks.'
-                  : 'A real piece in your wardrobe, ready to wear and plan with.'}
-              </span>
-            </div>
-
-            {draft.ownership === 'wishlist' && (
-              <div className="wishlist-form-fields">
-                <div className="field">
-                  <span className="field-label">Wishlist priority</span>
-                  <div
-                    className="segmented-control wishlist-priority-control"
-                    role="group"
-                    aria-label="Wishlist priority"
+          {/* Right Column (8 cols on desktop): 3 Scannable Editorial Group Cards */}
+          <div className="edit-piece-right-col">
+            {/* Card 1: Basics, Ownership & Price */}
+            <details open className="edit-piece-section-card">
+              <summary className="edit-piece-section-summary">
+                <div className="edit-piece-section-heading">
+                  <Tag size={17} className="edit-piece-primary-icon edit-piece-desktop-icon" />
+                  <span className="edit-piece-desktop-title">Basics, ownership &amp; price</span>
+                  <span className="edit-piece-mobile-title">Basics &amp; Price</span>
+                </div>
+                <div className="edit-piece-summary-right">
+                  {costPerWearPill && (
+                    <span
+                      className={cn(
+                        'edit-piece-cpw-pill edit-piece-desktop-pill',
+                        costPerWearPill.tone === 'wishlist' && 'is-wishlist',
+                      )}
+                    >
+                      {costPerWearPill.text}
+                    </span>
+                  )}
+                  <span
+                    className={cn(
+                      'edit-piece-cpw-pill edit-piece-mobile-pill',
+                      draft.ownership === 'wishlist' && 'is-wishlist',
+                    )}
                   >
-                    <button
-                      type="button"
-                      className={cn('segment', !draftIsMustHave && 'is-active')}
-                      aria-pressed={!draftIsMustHave}
-                      onClick={() => {
-                        setPriorityTouched(true)
-                        update('wishlistPriority', 'considering')
-                      }}
-                    >
-                      <Heart size={14} fill={!draftIsMustHave ? 'currentColor' : 'none'} />
-                      Considering
-                    </button>
-                    <button
-                      type="button"
-                      className={cn('segment', draftIsMustHave && 'is-active')}
-                      aria-pressed={draftIsMustHave}
-                      onClick={() => {
-                        setPriorityTouched(true)
-                        update('wishlistPriority', 'must-have')
-                      }}
-                    >
-                      <Star size={14} fill={draftIsMustHave ? 'currentColor' : 'none'} />
-                      Must-have
-                    </button>
-                  </div>
-                  <span className="field-hint">
-                    A light signal for how much you want it. Unset priority reads as Considering.
+                    {mobilePriceSummary}
                   </span>
+                  <ChevronDown size={18} className="edit-piece-chevron" aria-hidden="true" />
+                </div>
+              </summary>
+
+              <div className="edit-piece-section-body">
+                <div className="edit-piece-two-col">
+                  <label className="edit-piece-field">
+                    <span className="edit-piece-label">Item name</span>
+                    <input
+                      ref={nameInputRef}
+                      className="edit-piece-input"
+                      value={draft.name}
+                      onChange={(event) => update('name', event.target.value)}
+                      placeholder="e.g. Ivory lace blouse"
+                    />
+                  </label>
+                  <label className="edit-piece-field">
+                    <span className="edit-piece-label">Category</span>
+                    <select
+                      className="edit-piece-input edit-piece-select"
+                      value={draft.category}
+                      onChange={(event) => update('category', event.target.value as WardrobeCategory)}
+                    >
+                      {WARDROBE_CATEGORIES.map((category) => (
+                        <option key={category}>{category}</option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
 
-                <label className="field">
-                  <span className="field-label">
-                    Product link <span className="field-optional">optional</span>
+                <div className="edit-piece-two-col edit-piece-align-end">
+                  <div className="edit-piece-field">
+                    <span className="edit-piece-label">Ownership</span>
+                    <div className="edit-piece-pill-switch" role="group" aria-label="Ownership">
+                      <button
+                        type="button"
+                        className={cn(
+                          'edit-piece-pill-opt',
+                          draft.ownership === 'owned' && 'is-active',
+                        )}
+                        aria-pressed={draft.ownership === 'owned'}
+                        onClick={() => update('ownership', 'owned')}
+                      >
+                        <CheckCircle2 size={15} />
+                        <span>I own this</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={cn(
+                          'edit-piece-pill-opt',
+                          draft.ownership === 'wishlist' && 'is-active',
+                        )}
+                        aria-pressed={draft.ownership === 'wishlist'}
+                        onClick={() => update('ownership', 'wishlist')}
+                      >
+                        <Heart
+                          size={15}
+                          fill={draft.ownership === 'wishlist' ? 'currentColor' : 'none'}
+                        />
+                        <span>Wishlist</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="edit-piece-field">
+                    <div className="edit-piece-label-row">
+                      <span className="edit-piece-label">
+                        {draft.ownership === 'wishlist' ? 'Target price' : 'Purchase price'}{' '}
+                        <span className="edit-piece-optional">(optional)</span>
+                      </span>
+                      {draft.ownership === 'owned' && priceAmount > 0 && wearsCount > 0 && (
+                        <span className="edit-piece-mobile-cpw">
+                          ~ {currencySymbol}
+                          {Math.round(priceAmount / wearsCount).toLocaleString()} / wear
+                        </span>
+                      )}
+                    </div>
+                    <div className="edit-piece-price-box">
+                      <select
+                        aria-label="Currency"
+                        className="edit-piece-currency-select"
+                        value={currencySymbol}
+                        onChange={(event) => update('priceCurrency', event.target.value)}
+                      >
+                        {CURRENCY_OPTIONS.map((opt) => (
+                          <option key={opt.symbol} value={opt.symbol}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min={0}
+                        step={50}
+                        value={draft.price ?? ''}
+                        onChange={(event) => {
+                          const raw = event.target.value
+                          if (!raw) {
+                            update('price', undefined)
+                          } else {
+                            const num = Number(raw)
+                            update('price', Number.isFinite(num) && num >= 0 ? num : undefined)
+                          }
+                        }}
+                        placeholder="e.g. 2450"
+                        aria-label="Price amount"
+                        className="edit-piece-price-input"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {draft.ownership === 'wishlist' && (
+                  <div className="edit-piece-wishlist-box">
+                    <div className="edit-piece-field">
+                      <span className="edit-piece-label">Priority</span>
+                      <div
+                        className="edit-piece-priority-switch"
+                        role="group"
+                        aria-label="Wishlist priority"
+                      >
+                        <button
+                          type="button"
+                          className={cn(
+                            'edit-piece-priority-opt',
+                            !draftIsMustHave && 'is-active',
+                          )}
+                          aria-pressed={!draftIsMustHave}
+                          onClick={() => {
+                            setPriorityTouched(true)
+                            update('wishlistPriority', 'considering')
+                          }}
+                        >
+                          <Heart size={13} fill={!draftIsMustHave ? 'currentColor' : 'none'} />
+                          <span>Considering</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={cn(
+                            'edit-piece-priority-opt',
+                            draftIsMustHave && 'is-active',
+                          )}
+                          aria-pressed={draftIsMustHave}
+                          onClick={() => {
+                            setPriorityTouched(true)
+                            update('wishlistPriority', 'must-have')
+                          }}
+                        >
+                          <Star size={13} fill={draftIsMustHave ? 'currentColor' : 'none'} />
+                          <span>Must-have</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <label className="edit-piece-field">
+                      <span className="edit-piece-label">
+                        Product link <span className="edit-piece-optional">(optional)</span>
+                      </span>
+                      <input
+                        className={cn('edit-piece-input edit-piece-input-surface', productError && 'is-invalid')}
+                        type="url"
+                        inputMode="url"
+                        value={draft.productUrl ?? ''}
+                        onChange={(event) => {
+                          setProductTouched(true)
+                          setProductError('')
+                          update('productUrl', event.target.value)
+                        }}
+                        placeholder="https://…"
+                        spellCheck={false}
+                        autoComplete="off"
+                        aria-invalid={productError ? true : undefined}
+                        aria-describedby={productError ? 'product-url-error' : 'product-url-hint'}
+                      />
+                      {productError ? (
+                        <span className="field-error" id="product-url-error" role="alert">
+                          {productError}
+                        </span>
+                      ) : (
+                        <span className="field-hint" id="product-url-hint">
+                          Opens in a new tab. Never fetched, previewed or used as the photo.
+                        </span>
+                      )}
+                    </label>
+                  </div>
+                )}
+              </div>
+            </details>
+
+            {/* Card 2: Colour & Material */}
+            <details open className="edit-piece-section-card">
+              <summary className="edit-piece-section-summary">
+                <div className="edit-piece-section-heading">
+                  <Palette size={17} className="edit-piece-primary-icon edit-piece-desktop-icon" />
+                  <span className="edit-piece-desktop-title">Colour &amp; material</span>
+                  <span className="edit-piece-mobile-title">Colour &amp; Material</span>
+                </div>
+                <div className="edit-piece-summary-right">
+                  <span className="edit-piece-summary-chip edit-piece-mobile-pill">
+                    {mobileColourMaterialSummary}
                   </span>
-                  <input
-                    className={cn('text-input', productError && 'is-invalid')}
-                    type="url"
-                    inputMode="url"
-                    value={draft.productUrl ?? ''}
-                    onChange={(event) => {
-                      setProductTouched(true)
-                      setProductError('')
-                      update('productUrl', event.target.value)
-                    }}
-                    placeholder="https://…"
-                    spellCheck={false}
-                    autoComplete="off"
-                    aria-invalid={productError ? true : undefined}
-                    aria-describedby={productError ? 'product-url-error' : 'product-url-hint'}
-                  />
-                  {productError ? (
-                    <span className="field-error" id="product-url-error" role="alert">
-                      {productError}
-                    </span>
-                  ) : (
-                    <span className="field-hint" id="product-url-hint">
-                      Opens in a new tab. Never fetched, previewed or used as the photo.
-                    </span>
+                  <ChevronDown size={18} className="edit-piece-chevron" aria-hidden="true" />
+                </div>
+              </summary>
+
+              <div className="edit-piece-section-body edit-piece-section-body-spacious">
+                {/* Main Colour */}
+                <div className="edit-piece-subsection">
+                  <div className="edit-piece-label-row">
+                    <span className="edit-piece-label">Main colour</span>
+                    <button
+                      type="button"
+                      className="edit-piece-inline-action"
+                      onClick={() => void detectFromPhoto()}
+                      disabled={!draft.image || detecting || processing}
+                    >
+                      {detecting ? <span className="spinner spinner-tiny" /> : <Sparkles size={13} />}
+                      <span>{detecting ? 'Detecting…' : 'Detect from photo'}</span>
+                    </button>
+                  </div>
+
+                  {colourNote && (
+                    <p className="edit-piece-detect-status">
+                      <CheckCircle2 size={14} />
+                      <span>{colourNote}</span>
+                    </p>
                   )}
-                </label>
-              </div>
-            )}
 
-            <div className="field colour-field">
-              <div className="colour-field-head">
-                <span className="field-label">
-                  <Palette size={14} /> Main colour
-                </span>
-                <button
-                  type="button"
-                  className="colour-detect-button"
-                  onClick={() => void detectFromPhoto()}
-                  disabled={!draft.image || detecting || processing}
-                >
-                  {detecting ? <span className="spinner spinner-tiny" /> : <Sparkles size={12} />}
-                  {detecting ? 'Detecting…' : 'Detect from photo'}
-                </button>
-              </div>
-              <div className="colour-input-wrap">
-                <span
-                  className={cn('colour-input-dot', !draft.color.trim() && 'is-empty')}
-                  style={
-                    draft.color.trim()
-                      ? { background: colourSwatchBackground(draft.color) }
-                      : undefined
-                  }
-                  aria-hidden="true"
-                />
-                <input
-                  className="text-input colour-text-input"
-                  value={draft.color}
-                  onChange={(event) => update('color', event.target.value)}
-                  placeholder="e.g. White, Soft cream, Navy…"
-                />
-              </div>
-              <div className="colour-swatches" aria-label="Main colour suggestions">
-                {ITEM_COLORS.map((colour) => {
-                  const selected = primaryKey === colour.name.toLowerCase()
-                  return (
-                    <button
-                      key={colour.name}
-                      type="button"
-                      className={cn('colour-swatch-chip', selected && 'is-selected')}
-                      title={colour.name}
-                      aria-label={`Use ${colour.name} as the main colour`}
-                      aria-pressed={selected}
-                      onClick={() => setPrimaryColour(colour.name)}
-                    >
-                      <span
-                        className="colour-swatch-chip-dot"
-                        style={{ background: colour.gradient ?? colour.hex }}
-                        aria-hidden="true"
-                      />
-                      <span>{colour.name}</span>
-                    </button>
-                  )
-                })}
-              </div>
-              {colourNote && <span className="field-hint">{colourNote}</span>}
-            </div>
+                  <div className="edit-piece-colour-input-box">
+                    <span
+                      className={cn('colour-input-dot', !draft.color.trim() && 'is-empty')}
+                      style={
+                        draft.color.trim()
+                          ? { background: colourSwatchBackground(draft.color) }
+                          : undefined
+                      }
+                      aria-hidden="true"
+                    />
+                    <input
+                      className="edit-piece-colour-text"
+                      value={draft.color}
+                      onChange={(event) => update('color', event.target.value)}
+                      placeholder="e.g. Ivory, Soft cream, Navy…"
+                      aria-label="Main colour name"
+                    />
+                  </div>
 
-            <div className="field colour-secondary-field">
-              <span className="field-label">
-                Also has <span className="field-optional">optional</span>
-              </span>
-              <div
-                className="colour-swatches colour-swatches-secondary"
-                aria-label="Additional colour suggestions"
-              >
-                {(draft.secondaryColors ?? [])
-                  .filter(
-                    (entry) =>
-                      !ITEM_COLORS.some(
-                        (colour) => colour.name.toLowerCase() === entry.toLowerCase(),
-                      ),
-                  )
-                  .map((customColour) => (
+                  <div className="colour-swatches" role="group" aria-label="Main colours">
+                    {ITEM_COLORS.map((colour) => {
+                      const selected = primaryKey === colour.name.toLowerCase()
+                      return (
+                        <button
+                          key={colour.name}
+                          type="button"
+                          className={cn('colour-swatch-chip', selected && 'is-selected')}
+                          title={colour.name}
+                          aria-label={`Use ${colour.name} as the main colour`}
+                          aria-pressed={selected}
+                          onClick={() => setPrimaryColour(colour.name)}
+                        >
+                          <span
+                            className="colour-swatch-chip-dot"
+                            style={{ background: colour.gradient ?? colour.hex }}
+                            aria-hidden="true"
+                          />
+                          <span>{colour.name}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Secondary Colours ("Also has") */}
+                <div className="edit-piece-subsection edit-piece-subsection-divider">
+                  <div className="edit-piece-label-row">
+                    <span className="edit-piece-label-sm">
+                      Also has{' '}
+                      <span className="edit-piece-optional">
+                        (optional · up to {MAX_SECONDARY_COLOURS} for prints, stripes &amp; trims)
+                      </span>
+                    </span>
+                    <span className="edit-piece-counter">
+                      {secondaryCount}/{MAX_SECONDARY_COLOURS}
+                    </span>
+                  </div>
+
+                  <div
+                    className="colour-swatches colour-swatches-secondary"
+                    role="group"
+                    aria-label="Secondary colours"
+                  >
+                    {(draft.secondaryColors ?? [])
+                      .filter(
+                        (entry) =>
+                          !ITEM_COLORS.some(
+                            (colour) => colour.name.toLowerCase() === entry.toLowerCase(),
+                          ),
+                      )
+                      .map((customColour) => (
+                        <button
+                          key={`custom-${customColour}`}
+                          type="button"
+                          className="colour-swatch-chip colour-swatch-chip-small is-selected"
+                          title={`Remove ${customColour}`}
+                          aria-label={`Remove ${customColour} as an extra colour`}
+                          aria-pressed={true}
+                          onClick={() => toggleSecondaryColour(customColour)}
+                        >
+                          <span
+                            className="colour-swatch-chip-dot"
+                            style={{ background: colourSwatchBackground(customColour) }}
+                            aria-hidden="true"
+                          />
+                          <span>{customColour}</span>
+                        </button>
+                      ))}
+                    {ITEM_COLORS.map((colour) => {
+                      const isPrimary = primaryKey === colour.name.toLowerCase()
+                      const selected = (draft.secondaryColors ?? []).some(
+                        (entry) => entry.toLowerCase() === colour.name.toLowerCase(),
+                      )
+                      const maxed = secondaryCount >= MAX_SECONDARY_COLOURS && !selected
+                      return (
+                        <button
+                          key={colour.name}
+                          type="button"
+                          className={cn(
+                            'colour-swatch-chip',
+                            'colour-swatch-chip-small',
+                            selected && 'is-selected',
+                            isPrimary && 'is-primary',
+                          )}
+                          title={
+                            isPrimary
+                              ? `${colour.name} is already the main colour`
+                              : selected
+                                ? `Remove ${colour.name}`
+                                : `Also add ${colour.name}`
+                          }
+                          aria-label={
+                            isPrimary
+                              ? `${colour.name} is already the main colour`
+                              : `${selected ? 'Remove' : 'Add'} ${colour.name} as an extra colour`
+                          }
+                          aria-pressed={selected}
+                          disabled={isPrimary || maxed}
+                          onClick={() => toggleSecondaryColour(colour.name)}
+                        >
+                          <span
+                            className="colour-swatch-chip-dot"
+                            style={{ background: colour.gradient ?? colour.hex }}
+                            aria-hidden="true"
+                          />
+                          <span>{colour.name}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Material Section */}
+                <div className="edit-piece-subsection edit-piece-subsection-divider">
+                  <div className="edit-piece-label-row">
+                    <div className="edit-piece-material-title-wrap">
+                      <span className="edit-piece-label">
+                        Material{' '}
+                        <span className="edit-piece-optional">
+                          (optional · tap multiple for blends)
+                        </span>
+                      </span>
+                      {selectedMaterials.length >= 2 && (
+                        <span className="edit-piece-blend-pill">
+                          Blend · {selectedMaterials.length}
+                        </span>
+                      )}
+                    </div>
                     <button
-                      key={`custom-${customColour}`}
                       type="button"
-                      className="colour-swatch-chip colour-swatch-chip-small is-selected"
-                      title={`Remove ${customColour}`}
-                      aria-label={`Remove ${customColour} as an extra colour`}
-                      aria-pressed={true}
-                      onClick={() => toggleSecondaryColour(customColour)}
+                      className="edit-piece-inline-action"
+                      onClick={() => setMaterialGuideOpen(true)}
                     >
-                      <span
-                        className="colour-swatch-chip-dot"
-                        style={{ background: colourSwatchBackground(customColour) }}
-                        aria-hidden="true"
-                      />
-                      <span>{customColour}</span>
+                      <ScanSearch size={13} />
+                      <span>Identify material</span>
                     </button>
-                  ))}
-                {ITEM_COLORS.map((colour) => {
-                  const isPrimary = primaryKey === colour.name.toLowerCase()
-                  const selected = (draft.secondaryColors ?? []).some(
-                    (entry) => entry.toLowerCase() === colour.name.toLowerCase(),
-                  )
-                  const maxed = secondaryCount >= MAX_SECONDARY_COLOURS && !selected
-                  return (
+                  </div>
+
+                  <div className="material-options" role="group" aria-label="Materials">
                     <button
-                      key={colour.name}
                       type="button"
                       className={cn(
-                        'colour-swatch-chip',
-                        'colour-swatch-chip-small',
-                        selected && 'is-selected',
-                        isPrimary && 'is-primary',
+                        'material-option',
+                        'material-option-unsure',
+                        selectedMaterials.length === 0 && 'is-selected',
                       )}
-                      title={
-                        isPrimary
-                          ? `${colour.name} is already the main colour`
-                          : selected
-                            ? `Remove ${colour.name}`
-                            : `Also add ${colour.name}`
-                      }
-                      aria-label={
-                        isPrimary
-                          ? `${colour.name} is already the main colour`
-                          : `${selected ? 'Remove' : 'Add'} ${colour.name} as an extra colour`
-                      }
-                      aria-pressed={selected}
-                      disabled={isPrimary || maxed}
-                      onClick={() => toggleSecondaryColour(colour.name)}
+                      aria-pressed={selectedMaterials.length === 0}
+                      title="Leave material blank — you can add it later"
+                      onClick={() => update('materials', [])}
                     >
-                      <span
-                        className="colour-swatch-chip-dot"
-                        style={{ background: colour.gradient ?? colour.hex }}
-                        aria-hidden="true"
-                      />
-                      <span>{colour.name}</span>
-                    </button>
-                  )
-                })}
-              </div>
-              <span className="field-hint">
-                {secondaryCount >= MAX_SECONDARY_COLOURS
-                  ? `${secondaryCount} of ${MAX_SECONDARY_COLOURS} extra colours · tap a selected colour to swap it`
-                  : secondaryCount > 0
-                    ? `${secondaryCount} of ${MAX_SECONDARY_COLOURS} extra colours · the main colour keeps priority`
-                    : 'Tap any extra colours in this piece — useful for prints, stripes and trims.'}
-              </span>
-            </div>
-
-            <div className="field material-field">
-              <div className="material-field-head">
-                <span className="field-label">
-                  Material <span className="field-optional">optional</span>
-                  {selectedMaterials.length >= 2 && (
-                    <span className="material-blend-pill">
-                      Blend · {selectedMaterials.length}
-                    </span>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  className="colour-detect-button material-guide-button"
-                  onClick={() => setMaterialGuideOpen(true)}
-                >
-                  <ScanSearch size={12} />
-                  Identify material
-                </button>
-              </div>
-              <div className="material-options" role="group" aria-label="Materials">
-                <button
-                  type="button"
-                  className={cn(
-                    'material-option',
-                    'material-option-unsure',
-                    selectedMaterials.length === 0 && 'is-selected',
-                  )}
-                  aria-pressed={selectedMaterials.length === 0}
-                  title="Leave material blank — you can add it later"
-                  onClick={() => update('materials', [])}
-                >
-                  <span className="material-option-thumb is-unsure" aria-hidden="true">
-                    ?
-                  </span>
-                  Not sure
-                </button>
-                {MATERIAL_OPTIONS.map((material) => {
-                  const selected = selectedMaterials.some(
-                    (entry) => entry.toLowerCase() === material.toLowerCase(),
-                  )
-                  const thumb = materialThumb(material, state.materialImages)
-                  return (
-                    <button
-                      key={material}
-                      type="button"
-                      className={cn('material-option', selected && 'is-selected')}
-                      aria-pressed={selected}
-                      onClick={() => toggleMaterial(material)}
-                    >
-                      <span
-                        className={cn('material-option-thumb', !thumb && 'is-other')}
-                        aria-hidden="true"
-                      >
-                        {thumb && <Photo src={thumb} alt="" className="material-option-thumb-img" />}
+                      <span className="material-option-thumb is-unsure" aria-hidden="true">
+                        ?
                       </span>
-                      {material}
+                      Not sure
                     </button>
-                  )
-                })}
-                {selectedMaterials
-                  .filter(
-                    (entry) =>
-                      !MATERIAL_OPTIONS.some(
-                        (option) => option.toLowerCase() === entry.toLowerCase(),
-                      ),
-                  )
-                  .map((customMaterial) => (
+                    {MATERIAL_OPTIONS.map((material) => {
+                      const selected = selectedMaterials.some(
+                        (entry) => entry.toLowerCase() === material.toLowerCase(),
+                      )
+                      const thumb = materialThumb(material, state.materialImages)
+                      return (
+                        <button
+                          key={material}
+                          type="button"
+                          className={cn('material-option', selected && 'is-selected')}
+                          aria-pressed={selected}
+                          onClick={() => toggleMaterial(material)}
+                        >
+                          <span
+                            className={cn('material-option-thumb', !thumb && 'is-other')}
+                            aria-hidden="true"
+                          >
+                            {thumb && <Photo src={thumb} alt="" className="material-option-thumb-img" />}
+                          </span>
+                          {material}
+                        </button>
+                      )
+                    })}
+                    {selectedMaterials
+                      .filter(
+                        (entry) =>
+                          !MATERIAL_OPTIONS.some(
+                            (option) => option.toLowerCase() === entry.toLowerCase(),
+                          ),
+                      )
+                      .map((customMaterial) => (
+                        <button
+                          key={`custom-${customMaterial}`}
+                          type="button"
+                          className="material-option is-selected"
+                          aria-pressed={true}
+                          title={`Remove ${customMaterial}`}
+                          onClick={() => toggleMaterial(customMaterial)}
+                        >
+                          <span className="material-option-thumb is-other" aria-hidden="true" />
+                          {customMaterial}
+                        </button>
+                      ))}
+                  </div>
+
+                  <div className="edit-piece-custom-material-row">
+                    <input
+                      className="edit-piece-input edit-piece-input-sm"
+                      value={materialInput}
+                      onChange={(event) => setMaterialInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          addCustomMaterial()
+                        }
+                      }}
+                      placeholder="Add custom fabric or blend (e.g. Bamboo, 60% Cotton / 40% Linen…)"
+                      aria-label="Custom fabric or blend"
+                    />
                     <button
-                      key={`custom-${customMaterial}`}
                       type="button"
-                      className="material-option is-selected"
-                      aria-pressed={true}
-                      title={`Remove ${customMaterial}`}
-                      onClick={() => toggleMaterial(customMaterial)}
+                      className="edit-piece-add-material-btn"
+                      disabled={!materialInput.trim()}
+                      onClick={addCustomMaterial}
                     >
-                      <span className="material-option-thumb is-other" aria-hidden="true" />
-                      {customMaterial}
+                      <Plus size={14} />
+                      <span>Add</span>
                     </button>
-                  ))}
+                  </div>
+                </div>
               </div>
-              <div className="material-custom-row">
-                <input
-                  className="text-input"
-                  value={materialInput}
-                  onChange={(event) => setMaterialInput(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault()
-                      addCustomMaterial()
-                    }
-                  }}
-                  placeholder="Add custom fabric or blend (e.g. Bamboo, 60% Cotton / 40% Linen…)"
-                  aria-label="Add custom fabric or blend"
-                />
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  disabled={!materialInput.trim()}
-                  onClick={addCustomMaterial}
-                >
-                  <Plus size={15} />
-                  Add
-                </button>
+            </details>
+
+            {/* Card 3: Fit, Season & Notes */}
+            <details open className="edit-piece-section-card">
+              <summary className="edit-piece-section-summary">
+                <div className="edit-piece-section-heading">
+                  <SlidersHorizontal size={17} className="edit-piece-primary-icon edit-piece-desktop-icon" />
+                  <span className="edit-piece-desktop-title">Fit, season &amp; notes</span>
+                  <span className="edit-piece-mobile-title">Fit, Warmth &amp; Notes</span>
+                </div>
+                <div className="edit-piece-summary-right">
+                  <span className="edit-piece-summary-chip edit-piece-mobile-pill">
+                    {mobileFitSummary}
+                  </span>
+                  <ChevronDown size={18} className="edit-piece-chevron" aria-hidden="true" />
+                </div>
+              </summary>
+
+              <div className="edit-piece-section-body edit-piece-section-body-spacious">
+                <div className="edit-piece-fit-top-grid">
+                  <label className="edit-piece-field">
+                    <span className="edit-piece-label">Style</span>
+                    <input
+                      className="edit-piece-input"
+                      list="style-presets"
+                      value={draft.style}
+                      onChange={(event) => update('style', event.target.value)}
+                      placeholder="Feminine, classic…"
+                    />
+                    <datalist id="style-presets">
+                      {STYLE_PRESETS.map((style) => (
+                        <option key={style} value={style} />
+                      ))}
+                    </datalist>
+                  </label>
+
+                  <label className="edit-piece-field">
+                    <span className="edit-piece-label">Season</span>
+                    <select
+                      className="edit-piece-input edit-piece-select"
+                      value={draft.season}
+                      onChange={(event) => update('season', event.target.value)}
+                    >
+                      {SEASON_OPTIONS.map((season) => (
+                        <option key={season}>{season}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="edit-piece-field edit-piece-warmth-field">
+                    <div className="edit-piece-label-row">
+                      <span className="edit-piece-label">Warmth</span>
+                      <span className="edit-piece-live-value">
+                        {draft.warmth} · {WARMTH_LABELS[draft.warmth]}
+                      </span>
+                    </div>
+                    <div className="edit-piece-warmth-group" role="group" aria-label="Warmth level">
+                      {[1, 2, 3, 4, 5].map((level) => (
+                        <button
+                          type="button"
+                          key={level}
+                          className={cn(
+                            'edit-piece-warmth-btn',
+                            draft.warmth === level && 'is-active',
+                          )}
+                          aria-pressed={draft.warmth === level}
+                          onClick={() => update('warmth', level)}
+                          title={WARMTH_LABELS[level]}
+                        >
+                          {level}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="edit-piece-two-col">
+                  <label className="edit-piece-slider-card">
+                    <span className="edit-piece-label-row">
+                      <span className="edit-piece-label">Comfort</span>
+                      <span className="edit-piece-live-value">
+                        {draft.comfort} · {COMFORT_LABELS[draft.comfort]}
+                      </span>
+                    </span>
+                    <input
+                      type="range"
+                      min="1"
+                      max="5"
+                      step="1"
+                      value={draft.comfort}
+                      onChange={(event) => update('comfort', Number(event.target.value))}
+                      className="edit-piece-range"
+                    />
+                    <span className="edit-piece-range-ends">
+                      <span>Structured</span>
+                      <span>Cloud-like</span>
+                    </span>
+                  </label>
+
+                  <label className="edit-piece-slider-card">
+                    <span className="edit-piece-label-row">
+                      <span className="edit-piece-label">Walking ease</span>
+                      <span className="edit-piece-live-value">
+                        {draft.walking} · {WALKING_LABELS[draft.walking]}
+                      </span>
+                    </span>
+                    <input
+                      type="range"
+                      min="1"
+                      max="5"
+                      step="1"
+                      value={draft.walking}
+                      onChange={(event) => update('walking', Number(event.target.value))}
+                      className="edit-piece-range"
+                    />
+                    <span className="edit-piece-range-ends">
+                      <span>Dressy</span>
+                      <span>All-day</span>
+                    </span>
+                  </label>
+                </div>
+
+                <label className="edit-piece-field">
+                  <span className="edit-piece-label">
+                    Notes <span className="edit-piece-optional">(optional)</span>
+                  </span>
+                  <textarea
+                    className="edit-piece-textarea"
+                    rows={2}
+                    value={draft.notes}
+                    onChange={(event) => update('notes', event.target.value)}
+                    placeholder="Fit, fabric, styling ideas, modesty notes…"
+                  />
+                </label>
+
+                {error && <FormError>{error}</FormError>}
               </div>
-              <span className="field-hint">
-                {selectedMaterials.length >= 2
-                  ? `Blend: ${selectedMaterials.join(' + ')} · tap any chip to adjust.`
-                  : 'Pick every fabric in this piece — tap multiple for blends, or type a custom fabric/blend above.'}
-              </span>
-            </div>
-
-            <div className="form-grid-two">
-              <label className="field">
-                <span className="field-label">Style</span>
-                <input
-                  className="text-input"
-                  list="style-presets"
-                  value={draft.style}
-                  onChange={(event) => update('style', event.target.value)}
-                  placeholder="Feminine, classic…"
-                />
-                <datalist id="style-presets">
-                  {STYLE_PRESETS.map((style) => (
-                    <option key={style} value={style} />
-                  ))}
-                </datalist>
-              </label>
-              <label className="field">
-                <span className="field-label">Season</span>
-                <select
-                  className="text-input select-input"
-                  value={draft.season}
-                  onChange={(event) => update('season', event.target.value)}
-                >
-                  {SEASON_OPTIONS.map((season) => (
-                    <option key={season}>{season}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <div className="field">
-              <span className="field-label">Warmth level</span>
-              <div className="segmented-control warmth-control">
-                {[1, 2, 3, 4, 5].map((level) => (
-                  <button
-                    type="button"
-                    key={level}
-                    className={cn('segment', draft.warmth === level && 'is-active')}
-                    onClick={() => update('warmth', level)}
-                    title={WARMTH_LABELS[level]}
-                  >
-                    <span>{level}</span>
-                  </button>
-                ))}
-              </div>
-              <span className="field-hint">{WARMTH_LABELS[draft.warmth]} · 1 is featherlight, 5 is extra warm</span>
-            </div>
-
-            <div className="sliders-grid">
-              <label className="field range-field">
-                <span className="field-label">
-                  Comfort <em>{COMFORT_LABELS[draft.comfort]}</em>
-                </span>
-                <input
-                  type="range"
-                  min="1"
-                  max="5"
-                  step="1"
-                  value={draft.comfort}
-                  onChange={(event) => update('comfort', Number(event.target.value))}
-                />
-                <span className="range-ends">
-                  <span>Structured</span>
-                  <span>Cloud-like</span>
-                </span>
-              </label>
-              <label className="field range-field">
-                <span className="field-label">
-                  Walking ease <em>{WALKING_LABELS[draft.walking]}</em>
-                </span>
-                <input
-                  type="range"
-                  min="1"
-                  max="5"
-                  step="1"
-                  value={draft.walking}
-                  onChange={(event) => update('walking', Number(event.target.value))}
-                />
-                <span className="range-ends">
-                  <span>Dressy</span>
-                  <span>All-day</span>
-                </span>
-              </label>
-            </div>
-
-            <label className="field">
-              <span className="field-label">
-                Notes <span className="field-optional">optional</span>
-              </span>
-              <textarea
-                className="text-input text-area"
-                rows={3}
-                value={draft.notes}
-                onChange={(event) => update('notes', event.target.value)}
-                placeholder="Fit, fabric, styling ideas, modesty notes…"
-              />
-            </label>
-
-            {error && <FormError>{error}</FormError>}
-            <div className="form-reassurance">
-              <Sparkles size={14} />
-              Your photo is saved on this device and stays linked to {nextId}.
-            </div>
+            </details>
           </div>
         </form>
       </Modal>

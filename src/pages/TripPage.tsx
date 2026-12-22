@@ -8,8 +8,7 @@ import {
   Plus,
   Printer,
 } from 'lucide-react'
-import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
-import type { AppShellContext } from '../components/AppShell'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { TripFormModal } from '../components/TripFormModal'
 import { EmptyState } from '../components/ui'
 import { ROUTE_TRIP_ID } from '../data/route'
@@ -32,7 +31,6 @@ export function TripPage() {
   const navigate = useNavigate()
   const [editTripOpen, setEditTripOpen] = useState(false)
   const [newTripOpen, setNewTripOpen] = useState(false)
-  const { openStyleProfile } = useOutletContext<AppShellContext>()
 
   const [searchParams] = useSearchParams()
   const requestedView = searchParams.get('view')
@@ -229,11 +227,7 @@ export function TripPage() {
       {view === 'itinerary' && (
         <>
           <TripItinerarySection tripId={activeTrip.id} entries={dayData} wardrobe={state.wardrobe} />
-          <TripExtras
-            preferences={state.preferences}
-            wardrobe={state.wardrobe}
-            onOpenPreferences={openStyleProfile}
-          />
+          <TripExtras wardrobe={state.wardrobe} />
         </>
       )}
 

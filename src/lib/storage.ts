@@ -146,6 +146,19 @@ function migrateLegacyDressSelections(
   return changed ? nextSelections : rawSelections
 }
 
+const ISO_DATE_KEY = /^\d{4}-\d{2}-\d{2}$/
+
+function normalizeCalendarLooks(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const next: Record<string, string> = {}
+  for (const [dateKey, lookId] of Object.entries(value as Record<string, unknown>)) {
+    if (ISO_DATE_KEY.test(dateKey) && typeof lookId === 'string' && lookId.trim()) {
+      next[dateKey] = lookId
+    }
+  }
+  return next
+}
+
 function normalizeState(value: unknown): AppState | null {
   if (!value || typeof value !== 'object') return null
   const candidate = value as Partial<AppState>
@@ -278,6 +291,7 @@ function normalizeState(value: unknown): AppState | null {
       : [],
     lookCollections: normalizeLookCollections(candidate.lookCollections),
     lookAssignments: normalizeAssignments(candidate.lookAssignments),
+    calendarLooks: normalizeCalendarLooks(candidate.calendarLooks),
     packedItemIds: normalizePackedItemIds(candidate.packedItemIds, trips, migratedWardrobe),
     preferences:
       Array.isArray(candidate.preferences) && candidate.preferences.length > 0
