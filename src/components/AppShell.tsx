@@ -4,6 +4,7 @@ import {
   CloudOff,
   Ellipsis,
   Heart,
+  Home,
   Layers3,
   LogOut,
   Map,
@@ -26,6 +27,13 @@ export interface AppShellContext {
 }
 
 const navItems = [
+  {
+    to: '/home',
+    label: 'Home',
+    shortLabel: 'Home',
+    icon: Home,
+    match: (path: string) => path === '/' || path.startsWith('/home'),
+  },
   {
     to: '/looks',
     label: 'Lookbook',
@@ -119,7 +127,7 @@ export function AppShell() {
       </a>
 
       <aside className="sidebar">
-        <Link to="/looks" className="brand">
+        <Link to="/home" className="brand">
           <span className="brand-mark" aria-hidden="true">
             <span>A</span>
           </span>
@@ -144,10 +152,11 @@ export function AppShell() {
             <Route size={15} />
           </div>
           {activeTrip ? (
-            <>
+            <div className="sidebar-trip-card">
               <p className="sidebar-trip-name">{activeTrip.name}</p>
               <p className="sidebar-trip-dates">
-                {formatDateRange(activeTrip.startDate, activeTrip.endDate)}
+                {formatDateRange(activeTrip.startDate, activeTrip.endDate)} · {activeTrip.days.length}{' '}
+                {activeTrip.days.length === 1 ? 'day' : 'days'}
               </p>
               {state.trips.length > 1 && (
                 <label className="sidebar-trip-switch">
@@ -171,7 +180,7 @@ export function AppShell() {
                 View itinerary
                 <span>↗</span>
               </Link>
-            </>
+            </div>
           ) : (
             <p className="sidebar-trip-empty">A fresh canvas for your next adventure.</p>
           )}
@@ -182,35 +191,37 @@ export function AppShell() {
         </div>
 
         <div className="sidebar-footer">
-          <button
-            type="button"
-            className="sidebar-style-profile"
-            onClick={() => setStyleProfileOpen(true)}
-          >
-            <Sparkles size={14} />
-            Style profile
-          </button>
-          <div className={cn('save-indicator', saveStatus === 'error' && 'is-error')}>
-            {saveStatus === 'error' ? <CloudOff size={14} /> : saveStatus === 'saving' ? <span className="save-pulse" /> : <Check size={14} />}
-            {saveLabel}
+          <div className="sidebar-footer-row">
+            <button
+              type="button"
+              className="sidebar-style-profile"
+              onClick={() => setStyleProfileOpen(true)}
+            >
+              <Sparkles size={14} />
+              Style profile
+            </button>
+            <div className={cn('save-indicator', saveStatus === 'error' && 'is-error')}>
+              {saveStatus === 'error' ? <CloudOff size={14} /> : saveStatus === 'saving' ? <span className="save-pulse" /> : <Check size={14} />}
+              {saveLabel}
+            </div>
           </div>
-          <button
-            type="button"
-            className="sidebar-signout"
-            onClick={() => void logout()}
-          >
-            <LogOut size={13} />
-            Sign out
-          </button>
-          <p>
-            Made for your real wardrobe.
-            <Sparkles size={12} />
-          </p>
+          <div className="sidebar-footer-row">
+            <p>Made for your real wardrobe.</p>
+            <button
+              type="button"
+              className="sidebar-signout"
+              onClick={() => void logout()}
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut size={14} />
+            </button>
+          </div>
         </div>
       </aside>
 
       <div className="mobile-topbar">
-        <Link to="/looks" className="brand brand-mobile">
+        <Link to="/home" className="brand brand-mobile">
           <span className="brand-mark" aria-hidden="true">
             <span>A</span>
           </span>

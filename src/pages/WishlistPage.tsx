@@ -4,11 +4,13 @@ import {
   Heart,
   Pencil,
   Plus,
+  Search,
   Shirt,
   SlidersHorizontal,
   Sparkles,
   Star,
   Trash2,
+  X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -32,7 +34,7 @@ import {
 import type { WardrobeItem } from '../types'
 
 const PRIORITY_FILTERS: Array<{ value: WishlistPriorityFilter; label: string }> = [
-  { value: 'all', label: 'All' },
+  { value: 'all', label: 'All pieces' },
   { value: 'must-have', label: 'Must-have' },
   { value: 'considering', label: 'Considering' },
 ]
@@ -53,6 +55,7 @@ export function WishlistPage() {
   const { state, markItemOwned, setWishlistPriority } = useWardrobe()
   const [priorityFilter, setPriorityFilter] = useState<WishlistPriorityFilter>('all')
   const [sort, setSort] = useState<WishlistSort>('must-have')
+  const [search, setSearch] = useState('')
   const [formOpen, setFormOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<WardrobeItem | null>(null)
   const [deleteOnOpen, setDeleteOnOpen] = useState(false)
@@ -63,10 +66,30 @@ export function WishlistPage() {
     [state.wardrobe],
   )
 
-  const visibleItems = useMemo(
-    () => sortWishlistItems(filterWishlistItems(wishlistItems, priorityFilter), sort),
-    [wishlistItems, priorityFilter, sort],
-  )
+  const priorityCounts = useMemo(() => {
+    let mustHave = 0
+    let considering = 0
+    for (const item of wishlistItems) {
+      if (wishlistPriorityOf(item) === 'must-have') mustHave += 1
+      else considering += 1
+    }
+    return { all: wishlistItems.length, mustHave, considering }
+  }, [wishlistItems])
+
+  const visibleItems = useMemo(() => {
+    const filtered = filterWishlistItems(wishlistItems, priorityFilter)
+    const query = search.trim().toLowerCase()
+    const searched = query
+      ? filtered.filter((item) =>
+          [item.name, item.id, item.color, item.style, item.category, item.notes]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .includes(query),
+        )
+      : filtered
+    return sortWishlistItems(searched, sort)
+  }, [wishlistItems, priorityFilter, search, sort])
 
   // Keep the preview tied to current state: if the anchor disappears it closes.
   const styleAnchor = useMemo(
@@ -145,54 +168,90 @@ export function WishlistPage() {
         />
       ) : (
         <>
+          <section className="wishlist-filter-dock" aria-label="Filter and search wishlist">
+            <div className="wishlist-dock-top">
+              <label className="search-field wishlist-search">
+                <Search size={16} aria-hidden="true" />
+                <span className="visually-hidden">Search wishlist</span>
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search wishlist by piece, colour, or style…"
+                />
+                {search && (
+                  <button type="button" onClick={() => setSearch('')} aria-label="Clear search">
+                    <X size={14} />
+                  </button>
+                )}
+              </label>
+
+              <label className="wishlist-sort">
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span className="visually-hidden">Sort wishlist</span>
+                <select
+                  value={sort}
+                  onChange={(event) => setSort(event.target.value as WishlistSort)}
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div
+              className="wishlist-priority-filter"
+              role="group"
+              aria-label="Filter wishlist by priority"
+            >
+              {PRIORITY_FILTERS.map((option) => {
+                const count =
+                  option.value === 'all'
+                    ? priorityCounts.all
+                    : option.value === 'must-have'
+                      ? priorityCounts.mustHave
+                      : priorityCounts.considering
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={cn(
+                      'filter-chip',
+                      'wishlist-filter-chip',
+                      priorityFilter === option.value && 'is-active',
+                    )}
+                    aria-pressed={priorityFilter === option.value}
+                    onClick={() => setPriorityFilter(option.value)}
+                  >
+                    {option.value === 'must-have' && (
+                      <Star size={13} fill="currentColor" aria-hidden="true" />
+                    )}
+                    {option.value === 'considering' && <Heart size={13} aria-hidden="true" />}
+                    <span>{option.label}</span>
+                    <span className="wishlist-chip-count">{count}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+
           <div className="wishlist-topline">
-            <p className="wishlist-count" aria-live="polite">
-              {wishlistItems.length} {wishlistItems.length === 1 ? 'piece' : 'pieces'}
+            <div className="wishlist-topline-title">
+              <h2>{priorityFilter === 'all' ? 'All wishlist pieces' : priorityFilterLabel}</h2>
+              <span className="wishlist-count" aria-live="polite">
+                {visibleItems.length} saved
+              </span>
+            </div>
+            <p className="wishlist-topline-hint">
+              Pair any piece with your owned closet before buying.
             </p>
             <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
               Showing {visibleItems.length} of {wishlistItems.length}{' '}
               {wishlistItems.length === 1 ? 'piece' : 'pieces'} · {priorityFilterLabel} ·{' '}
               {sortLabel}
             </span>
-          </div>
-
-          <div className="wishlist-toolbar">
-            <div
-              className="wishlist-priority-filter"
-              role="group"
-              aria-label="Filter wishlist by priority"
-            >
-              {PRIORITY_FILTERS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={cn(
-                    'filter-chip',
-                    'wishlist-filter-chip',
-                    priorityFilter === option.value && 'is-active',
-                  )}
-                  aria-pressed={priorityFilter === option.value}
-                  onClick={() => setPriorityFilter(option.value)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-
-            <label className="wishlist-sort">
-              <SlidersHorizontal size={13} aria-hidden="true" />
-              <span className="visually-hidden">Sort wishlist</span>
-              <select
-                value={sort}
-                onChange={(event) => setSort(event.target.value as WishlistSort)}
-              >
-                {SORT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
 
           {visibleItems.length === 0 ? (

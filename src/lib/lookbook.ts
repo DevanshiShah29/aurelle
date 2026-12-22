@@ -6,7 +6,7 @@ import type { LookCollection, SavedLook, WardrobeItem } from '../types'
  * surfaces (Wishlist styling, occasion styling).
  */
 
-export type LookSort = 'updated' | 'newest' | 'name'
+export type LookSort = 'updated' | 'newest' | 'name' | 'pieces'
 
 export interface LookFilters {
   /** Match looks filed under this collection. */
@@ -104,6 +104,13 @@ export function sortLooks(looks: readonly SavedLook[], sort: LookSort): SavedLoo
       break
     case 'name':
       sorted.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+      break
+    case 'pieces':
+      sorted.sort((a, b) => {
+        const countA = Object.values(a.picks).filter((id) => typeof id === 'string').length
+        const countB = Object.values(b.picks).filter((id) => typeof id === 'string').length
+        return countB - countA || b.updatedAt.localeCompare(a.updatedAt)
+      })
       break
     case 'updated':
     default:

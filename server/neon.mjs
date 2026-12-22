@@ -74,6 +74,20 @@ export function poolOptions(connectionString, max = 8) {
   }
 }
 
+/**
+ * Creates a pg Pool with an idle-client error listener. Neon's pooler can drop
+ * idle connections (ECONNRESET); without this listener pg re-emits the error as
+ * an uncaught exception and crashes the API process. pg removes and replaces
+ * the failed idle client automatically.
+ */
+export function createPool(connectionString, max = 8) {
+  const pool = new Pool(poolOptions(connectionString, max))
+  pool.on('error', (error) => {
+    console.warn('[neon] idle database connection error:', error?.message ?? error)
+  })
+  return pool
+}
+
 export function isAppState(value) {
   return (
     value &&
@@ -395,14 +409,14 @@ export async function getNeonStore() {
   if (!connectionString) throw new Error('DATABASE_URL is not set')
 
   sharedStorePromise = (async () => {
-    const direct = new Pool(poolOptions(process.env.DATABASE_URL_UNPOOLED || connectionString, 2))
+    const direct = createPool(process.env.DATABASE_URL_UNPOOLED || connectionString, 2)
     try {
       await applySchema(direct)
     } finally {
       await direct.end().catch(() => {})
     }
 
-    return createNeonStore(new Pool(poolOptions(connectionString, 8)))
+    return createNeonStore(createPool(connectionString, 8))
   })()
 
   try {

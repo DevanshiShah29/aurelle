@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
+  Calendar,
+  CalendarCheck,
   CalendarPlus,
   Check,
+  CheckCircle2,
+  ChevronDown,
   Clock3,
   Copy,
   Folder,
   FolderPlus,
   Heart,
   Layers3,
+  MoreHorizontal,
   Pencil,
   Plus,
   RotateCcw,
@@ -20,7 +25,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AssignLookModal } from '../components/AssignLookModal'
 import { LookMannequin } from '../components/LookMannequin'
 import { OccasionStylingModal } from '../components/OccasionStylingModal'
@@ -311,10 +316,17 @@ export function LooksPage() {
   const [occasionStylingOpen, setOccasionStylingOpen] = useState(false)
 
   // Lookbook browsing state.
-  const [collectionFilter, setCollectionFilter] = useState<string | 'all' | 'favourites'>('all')
+  const [collectionFilter, setCollectionFilter] = useState<string | 'all'>('all')
+  const [lookFavOnly, setLookFavOnly] = useState(false)
+  const [lookAssignedOnly, setLookAssignedOnly] = useState(false)
   const [occasionFilter, setOccasionFilter] = useState('')
+  const [occasionMenuOpen, setOccasionMenuOpen] = useState(false)
+  const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null)
   const [lookSearch, setLookSearch] = useState('')
   const [lookSort, setLookSort] = useState<LookSort>('updated')
+  const occasionMenuRef = useRef<HTMLDivElement>(null)
+
+  const [searchParams, setSearchParams] = useSearchParams()
 
   // Collection management.
   const [collectionsOpen, setCollectionsOpen] = useState(false)
@@ -419,23 +431,92 @@ export function LooksPage() {
     [collections],
   )
   const occasionsAvailable = useMemo(() => distinctOccasions(savedLooks), [savedLooks])
+  const assignedLookIds = useMemo(() => {
+    const set = new Set<string>()
+    for (const record of state.lookAssignments ?? []) {
+      if (dayById.has(record.dayId)) set.add(record.lookId)
+    }
+    return set
+  }, [state.lookAssignments, dayById])
+
+  const favouriteLooksCount = useMemo(
+    () => savedLooks.filter((look) => Boolean(look.favourite)).length,
+    [savedLooks],
+  )
+  const assignedLooksCount = useMemo(
+    () => savedLooks.filter((look) => assignedLookIds.has(look.id)).length,
+    [savedLooks, assignedLookIds],
+  )
+  const collectionCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const look of savedLooks) {
+      if (look.collectionId && collectionById.has(look.collectionId)) {
+        counts.set(look.collectionId, (counts.get(look.collectionId) ?? 0) + 1)
+      }
+    }
+    return counts
+  }, [savedLooks, collectionById])
+
+  useEffect(() => {
+    if (!occasionMenuOpen && !openCardMenuId) return
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (occasionMenuOpen && occasionMenuRef.current && !occasionMenuRef.current.contains(target)) {
+        setOccasionMenuOpen(false)
+      }
+      if (openCardMenuId && !target?.closest('[data-card-menu]')) {
+        setOpenCardMenuId(null)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOccasionMenuOpen(false)
+        setOpenCardMenuId(null)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [occasionMenuOpen, openCardMenuId])
+
   const visibleLooks = useMemo(() => {
     const filtered = filterLooks(
       savedLooks,
       {
-        collectionId:
-          collectionFilter === 'all' || collectionFilter === 'favourites'
-            ? undefined
-            : collectionFilter,
-        favouritesOnly: collectionFilter === 'favourites',
+        collectionId: collectionFilter === 'all' ? undefined : collectionFilter,
+        favouritesOnly: lookFavOnly,
         occasion: occasionFilter || undefined,
         query: lookSearch.trim() || undefined,
       },
       itemById,
       collectionById,
-    )
+    ).filter((look) => !lookAssignedOnly || assignedLookIds.has(look.id))
     return sortLooks(filtered, lookSort)
-  }, [savedLooks, collectionFilter, occasionFilter, lookSearch, lookSort, itemById, collectionById])
+  }, [
+    savedLooks,
+    collectionFilter,
+    lookFavOnly,
+    lookAssignedOnly,
+    assignedLookIds,
+    occasionFilter,
+    lookSearch,
+    lookSort,
+    itemById,
+    collectionById,
+  ])
+
+  const resultsHeading = useMemo(() => {
+    if (collectionFilter !== 'all') {
+      return collectionById.get(collectionFilter)?.name ?? 'All looks'
+    }
+    if (lookFavOnly && lookAssignedOnly) return 'Favourite assigned looks'
+    if (lookFavOnly) return 'Favourite looks'
+    if (lookAssignedOnly) return 'Assigned looks'
+    return 'All looks'
+  }, [collectionFilter, collectionById, lookFavOnly, lookAssignedOnly])
 
   const editingLook = editingLookId
     ? savedLooks.find((look) => look.id === editingLookId)
@@ -489,6 +570,29 @@ export function LooksPage() {
     setComposerOpen(true)
     window.setTimeout(() => nameInputRef.current?.focus(), 200)
   }
+
+  useEffect(() => {
+    const composeParam = searchParams.get('compose')
+    const occasionParam = searchParams.get('occasion')
+    const lookParam = searchParams.get('look')
+    if (!composeParam && !occasionParam && !lookParam) return
+
+    if (composeParam) {
+      resetStudio()
+      setComposerOpen(true)
+    } else if (occasionParam) {
+      setOccasionStylingOpen(true)
+    } else if (lookParam) {
+      const target = (state.looks ?? []).find((l) => l.id === lookParam)
+      if (target) applyLookToStudio(target)
+    }
+
+    const next = new URLSearchParams(searchParams)
+    next.delete('compose')
+    next.delete('occasion')
+    next.delete('look')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams, state.looks])
 
   // Keep focus in the studio when the control that opened a guard unmounts
   // (e.g. "Cancel edit"), so focus never drops to the document body.
@@ -1373,90 +1477,168 @@ export function LooksPage() {
 
   const lookbookSection = (
       <section className="looks-saved-section" aria-label="Saved looks">
-        <div className="looks-saved-head">
-          <div>
-            <p className="eyebrow">Your lookbook</p>
-            <h2>
-              Saved looks
-              {savedLooks.length > 0 && <span className="looks-count">{savedLooks.length}</span>}
-            </h2>
-          </div>
-          <button
-            type="button"
-            className="button button-quiet button-small"
-            onClick={() => setCollectionsOpen(true)}
-          >
-            <Folder size={15} />
-            Manage collections
-          </button>
-        </div>
-
         {savedLooks.length > 0 && (
-          <div className="looks-collection-rail" aria-label="Filter by collection">
-            <FilterChip active={collectionFilter === 'all'} onClick={() => setCollectionFilter('all')}>
-              All looks
-            </FilterChip>
-            <FilterChip
-              active={collectionFilter === 'favourites'}
-              onClick={() => setCollectionFilter('favourites')}
-            >
-              Favourites
-            </FilterChip>
-            {collections.map((collection) => (
-              <FilterChip
-                key={collection.id}
-                active={collectionFilter === collection.id}
-                onClick={() => setCollectionFilter(collection.id)}
+          <section className="looks-dock" aria-label="Filter and search lookbook">
+            <div className="looks-dock-top">
+              <label className="looks-search-pill">
+                <Search size={18} aria-hidden="true" />
+                <span className="visually-hidden">Search lookbook</span>
+                <input
+                  type="search"
+                  value={lookSearch}
+                  onChange={(event) => setLookSearch(event.target.value)}
+                  placeholder="Search looks by name, occasion, or piece…"
+                />
+              </label>
+
+              <div className="looks-quick-filters">
+                <div className="looks-quick-left">
+                  <button
+                    type="button"
+                    aria-pressed={lookFavOnly}
+                    className={cn('looks-quick-pill', 'is-fav', lookFavOnly && 'is-active')}
+                    onClick={() => setLookFavOnly((current) => !current)}
+                  >
+                    <Star size={16} fill={lookFavOnly ? 'currentColor' : 'none'} aria-hidden="true" />
+                    <span>Favourites</span>
+                    <span className="looks-quick-count">{favouriteLooksCount}</span>
+                  </button>
+
+                  <div className="looks-occasion-wrap" ref={occasionMenuRef}>
+                    <button
+                      type="button"
+                      aria-expanded={occasionMenuOpen}
+                      aria-haspopup="listbox"
+                      className={cn(
+                        'looks-quick-pill',
+                        'looks-occasion-trigger',
+                        Boolean(occasionFilter) && 'is-active',
+                      )}
+                      onClick={() => setOccasionMenuOpen((open) => !open)}
+                    >
+                      <Tag size={16} aria-hidden="true" />
+                      <span>{occasionFilter || 'Occasion'}</span>
+                      <ChevronDown size={16} className="looks-occasion-chevron" aria-hidden="true" />
+                    </button>
+
+                    {occasionMenuOpen && (
+                      <div className="looks-occasion-menu" role="listbox" aria-label="Filter by occasion">
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={!occasionFilter}
+                          className={cn('looks-occasion-option', !occasionFilter && 'is-selected')}
+                          onClick={() => {
+                            setOccasionFilter('')
+                            setOccasionMenuOpen(false)
+                          }}
+                        >
+                          <span>All occasions</span>
+                          {!occasionFilter && <Check size={14} aria-hidden="true" />}
+                        </button>
+                        {occasionsAvailable.length === 0 ? (
+                          <p className="looks-occasion-empty">No occasion tags yet</p>
+                        ) : (
+                          occasionsAvailable.map((occasion) => {
+                            const selected = occasionFilter === occasion
+                            return (
+                              <button
+                                key={occasion}
+                                type="button"
+                                role="option"
+                                aria-selected={selected}
+                                className={cn('looks-occasion-option', selected && 'is-selected')}
+                                onClick={() => {
+                                  setOccasionFilter(selected ? '' : occasion)
+                                  setOccasionMenuOpen(false)
+                                }}
+                              >
+                                <span>{occasion}</span>
+                                {selected && <Check size={14} aria-hidden="true" />}
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-pressed={lookAssignedOnly}
+                    className={cn('looks-quick-pill', 'is-assigned', lookAssignedOnly && 'is-active')}
+                    onClick={() => setLookAssignedOnly((current) => !current)}
+                  >
+                    <CalendarCheck size={16} aria-hidden="true" />
+                    <span>Assigned</span>
+                    <span className="looks-quick-count looks-assigned-count">{assignedLooksCount}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="looks-collections-rail" role="group" aria-label="Collections">
+              <button
+                type="button"
+                aria-pressed={collectionFilter === 'all'}
+                className={cn('looks-collection-pill', collectionFilter === 'all' && 'is-active')}
+                onClick={() => setCollectionFilter('all')}
               >
-                {collection.name}
-              </FilterChip>
-            ))}
-          </div>
+                <span>All looks</span>
+                <span className="looks-collection-count">{savedLooks.length}</span>
+              </button>
+
+              {collections.map((collection) => {
+                const active = collectionFilter === collection.id
+                return (
+                  <button
+                    key={collection.id}
+                    type="button"
+                    aria-pressed={active}
+                    className={cn('looks-collection-pill', active && 'is-active')}
+                    onClick={() => setCollectionFilter(active ? 'all' : collection.id)}
+                  >
+                    <Folder size={15} className="looks-collection-icon" aria-hidden="true" />
+                    <span>{collection.name}</span>
+                    <span className="looks-collection-count">{collectionCounts.get(collection.id) ?? 0}</span>
+                  </button>
+                )
+              })}
+
+              <button
+                type="button"
+                className="looks-new-collection-btn"
+                onClick={() => setCollectionsOpen(true)}
+              >
+                <FolderPlus size={15} aria-hidden="true" />
+                <span>New collection</span>
+              </button>
+            </div>
+          </section>
         )}
 
         {savedLooks.length > 0 && (
-        <div className="looks-browse-bar">
-          <label className="looks-browse-search">
-            <Search size={15} />
-            <span className="visually-hidden">Search looks</span>
-            <input
-              type="search"
-              value={lookSearch}
-              onChange={(event) => setLookSearch(event.target.value)}
-              placeholder="Search looks and pieces…"
-            />
-          </label>
-          <div className="looks-browse-controls">
-            {occasionsAvailable.length > 0 && (
-              <label className="looks-browse-select">
-                <span className="visually-hidden">Filter by occasion</span>
-                <select
-                  value={occasionFilter}
-                  onChange={(event) => setOccasionFilter(event.target.value)}
-                >
-                  <option value="">All occasions</option>
-                  {occasionsAvailable.map((occasion) => (
-                    <option key={occasion} value={occasion}>
-                      {occasion}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <label className="looks-browse-select">
-              <SlidersHorizontal size={13} />
-              <span className="visually-hidden">Sort looks</span>
+          <div className="looks-results-bar">
+            <div className="looks-results-title">
+              <h2>{resultsHeading}</h2>
+              <span className="looks-results-count">{visibleLooks.length} saved</span>
+            </div>
+
+            <label className="looks-sort-pill">
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              <span className="visually-hidden">Sort lookbook</span>
               <select
+                aria-label="Sort lookbook"
                 value={lookSort}
                 onChange={(event) => setLookSort(event.target.value as LookSort)}
               >
                 <option value="updated">Recently updated</option>
-                <option value="newest">Newest first</option>
                 <option value="name">Name A–Z</option>
+                <option value="pieces">Most pieces</option>
+                <option value="newest">Newest first</option>
               </select>
             </label>
           </div>
-        </div>
         )}
 
         {savedLooks.length === 0 ? (
@@ -1476,7 +1658,7 @@ export function LooksPage() {
           <EmptyState
             icon={<Search size={28} />}
             title="No looks match"
-            copy="Try a different search, occasion or collection."
+            copy="Try a different search, occasion, filter or collection."
             action={
               <button
                 type="button"
@@ -1485,6 +1667,8 @@ export function LooksPage() {
                   setLookSearch('')
                   setOccasionFilter('')
                   setCollectionFilter('all')
+                  setLookFavOnly(false)
+                  setLookAssignedOnly(false)
                 }}
               >
                 Clear filters
@@ -1529,163 +1713,260 @@ export function LooksPage() {
                 : undefined
               const occasions = look.occasions ?? []
               const wishlistCount = pieces.filter((piece) => isWishlist(piece.item)).length
+              const previewPieces = pieces.slice(0, 4)
+              const primaryAssignment = assignments[0]
+              const primaryPlace = primaryAssignment
+                ? primaryAssignment.day.title || primaryAssignment.day.tripName
+                : ''
+              const isMenuOpen = openCardMenuId === look.id
+
+              const firstTag = occasions[0] ?? collection?.name ?? null
+              const firstTagTone =
+                occasions[0]?.toLowerCase().includes('temple') ||
+                occasions[0]?.toLowerCase().includes('modest')
+                  ? 'is-secondary'
+                  : occasions[0]?.toLowerCase().includes('dinner') ||
+                      occasions[0]?.toLowerCase().includes('winter')
+                    ? 'is-tertiary'
+                    : 'is-primary'
+              const secondaryTags = occasions[0]
+                ? [
+                    ...occasions.slice(1, 2),
+                    ...(collection && occasions.length < 2 ? [collection.name] : []),
+                  ]
+                : []
 
               return (
-                <article key={look.id} className="saved-look-card">
-                  <div className="saved-look-head">
-                    <div>
-                      <h3>{look.name}</h3>
-                      <span className="saved-look-count">
-                        {pieces.length} {pieces.length === 1 ? 'piece' : 'pieces'}
-                      </span>
-                    </div>
-                    <div className="saved-look-icon-actions">
+                <article key={look.id} className="looks-card">
+                  <div className="looks-card-top">
+                    <div className="looks-card-media">
                       <button
                         type="button"
-                        className={cn('icon-button', 'saved-look-favourite', look.favourite && 'is-favourite')}
+                        className="looks-card-media-btn"
+                        onClick={() => requestEditLook(look)}
+                        aria-label={`Open ${look.name}`}
+                      >
+                        {previewPieces.length > 0 ? (
+                          <div
+                            className="looks-card-collage"
+                            data-count={previewPieces.length}
+                          >
+                            {previewPieces.map((piece) => (
+                              <div
+                                key={`${piece.category}-${piece.item.id}`}
+                                className="looks-card-collage-tile"
+                                style={{ background: CATEGORY_META[piece.item.category].softColor }}
+                              >
+                                <Photo
+                                  src={piece.item.image}
+                                  alt={piece.item.name}
+                                  fallback={<Shirt size={22} />}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="looks-card-empty-media">
+                            <Shirt size={22} aria-hidden="true" />
+                            <span>Pieces removed</span>
+                          </div>
+                        )}
+                      </button>
+
+                      <span className="looks-card-count">
+                        {pieces.length} {pieces.length === 1 ? 'piece' : 'pieces'}
+                      </span>
+
+                      <button
+                        type="button"
+                        className={cn('looks-card-fav', look.favourite && 'is-on')}
                         onClick={() => toggleLookFavourite(look)}
+                        aria-pressed={Boolean(look.favourite)}
                         aria-label={look.favourite ? 'Remove from favourites' : 'Add to favourites'}
                         title={look.favourite ? 'Remove from favourites' : 'Add to favourites'}
                       >
-                        <Star size={15} fill={look.favourite ? 'currentColor' : 'none'} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        onClick={() => requestEditLook(look)}
-                        aria-label={`Edit ${look.name}`}
-                        title="Edit in studio"
-                      >
-                        <Pencil size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        onClick={() => requestDuplicateLook(look)}
-                        aria-label={`Duplicate ${look.name}`}
-                        title="Duplicate as a variation"
-                      >
-                        <Copy size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        onClick={() => setDeleteTarget(look)}
-                        aria-label={`Delete ${look.name}`}
-                        title="Delete look"
-                      >
-                        <Trash2 size={15} />
+                        <Star size={18} fill={look.favourite ? 'currentColor' : 'none'} aria-hidden="true" />
                       </button>
                     </div>
-                  </div>
 
-                  {(collection || occasions.length > 0 || wishlistCount > 0) && (
-                    <div className="saved-look-chips">
-                      {collection && (
-                        <span className="saved-look-chip saved-look-collection">
-                          <Folder size={11} />
-                          {collection.name}
-                        </span>
-                      )}
-                      {occasions.map((tag) => (
-                        <span key={tag} className="saved-look-chip">
-                          <Tag size={11} />
-                          {tag}
-                        </span>
-                      ))}
-                      {wishlistCount > 0 && (
-                        <span className="saved-look-chip saved-look-wishlist">
-                          <Heart size={11} fill="currentColor" />
-                          {wishlistCount} wishlist
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {look.notes && <p className="saved-look-notes">{look.notes}</p>}
-
-                  {assignments.length > 0 && (
-                    <div className="saved-look-assigned">
-                      {assignments.map((entry) => (
-                        <Link
-                          key={entry.record.id}
-                          to={`/trip/day/${entry.record.dayId}`}
-                          className={cn(
-                            'saved-look-day-pill',
-                            entry.state === 'edited' && 'is-edited',
+                    <div className="looks-card-body">
+                      {(firstTag || secondaryTags.length > 0 || wishlistCount > 0) && (
+                        <div className="looks-card-tags">
+                          {firstTag && (
+                            <span className={cn('looks-tag-pill', firstTagTone)}>{firstTag}</span>
                           )}
-                          title={`${entry.day.tripName} · Day ${entry.day.dayNumber} · ${entry.day.title}`}
-                        >
-                          {entry.state === 'wearing' ? (
-                            <Check size={11} />
-                          ) : (
-                            <Clock3 size={11} />
+                          {secondaryTags.map((tag) => (
+                            <span key={tag} className="looks-tag-pill is-neutral">
+                              {tag}
+                            </span>
+                          ))}
+                          {wishlistCount > 0 && (
+                            <span className="looks-tag-pill is-wishlist">
+                              <Heart size={11} fill="currentColor" aria-hidden="true" />
+                              {wishlistCount} wishlist
+                            </span>
                           )}
-                          {entry.state === 'wearing'
-                            ? `Wearing now · Day ${entry.day.dayNumber} ${entry.record.role}`
-                            : `Last worn Day ${entry.day.dayNumber} · assigned ${formatAssignmentDate(entry.record.assignedAt)}`}
-                        </Link>
-                      ))}
-                    </div>
-                  )}
+                        </div>
+                      )}
 
-                  {editedAssignments.length > 0 && (
-                    <div className="saved-look-edited-row">
-                      <p className="saved-look-edited-note">
-                        Edited since —{' '}
-                        {editedAssignments.length === 1
-                          ? `Day ${editedAssignments[0].day.dayNumber} still wears`
-                          : `Days ${editedAssignments
-                              .map((entry) => entry.day.dayNumber)
-                              .join(', ')} still wear`}{' '}
-                        the earlier version.
-                      </p>
-                      {pieces.length > 0 && (
+                      <h3 className="looks-card-title">{look.name}</h3>
+
+                      <div className="looks-card-status-block">
+                        {primaryAssignment ? (
+                          <Link
+                            to={`/trip/day/${primaryAssignment.record.dayId}`}
+                            className="looks-card-status is-assigned"
+                            title={`${primaryAssignment.day.tripName} · Day ${primaryAssignment.day.dayNumber}${primaryPlace ? ` · ${primaryPlace}` : ''}`}
+                          >
+                            <CheckCircle2 size={15} aria-hidden="true" />
+                            <span>
+                              Day {primaryAssignment.day.dayNumber}
+                              {primaryPlace ? ` · ${primaryPlace}` : ''}
+                              {assignments.length > 1 ? ` (+${assignments.length - 1})` : ''}
+                            </span>
+                          </Link>
+                        ) : (
+                          <p className="looks-card-status is-ready">
+                            <Clock3 size={15} aria-hidden="true" />
+                            <span>Ready to assign</span>
+                          </p>
+                        )}
+
+                        {editedAssignments.length > 0 && pieces.length > 0 && (
+                          <button
+                            type="button"
+                            className="text-link looks-card-propagate"
+                            onClick={(event) => {
+                              assignTriggerRef.current = event.currentTarget
+                              setPropagateTarget(look)
+                            }}
+                          >
+                            Update {editedAssignments.length}{' '}
+                            {editedAssignments.length === 1 ? 'assigned day' : 'assigned days'}…
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="looks-card-mobile-row">
+                        {primaryAssignment ? (
+                          <Link
+                            to={`/trip/day/${primaryAssignment.record.dayId}`}
+                            className="looks-card-status is-assigned"
+                          >
+                            <CheckCircle2 size={15} aria-hidden="true" />
+                            <span>
+                              Day {primaryAssignment.day.dayNumber}
+                              {primaryPlace ? ` · ${primaryPlace}` : ''}
+                            </span>
+                          </Link>
+                        ) : (
+                          <span className="looks-card-status is-ready">
+                            <Clock3 size={15} aria-hidden="true" />
+                            <span>Ready to assign</span>
+                          </span>
+                        )}
                         <button
                           type="button"
-                          className="text-link saved-look-propagate-link"
-                          onClick={(event) => {
-                            assignTriggerRef.current = event.currentTarget
-                            setPropagateTarget(look)
-                          }}
+                          className="looks-card-open-mobile"
+                          onClick={() => requestEditLook(look)}
                         >
-                          Update {editedAssignments.length}{' '}
-                          {editedAssignments.length === 1 ? 'assigned day' : 'assigned days'}…
+                          Open look
                         </button>
-                      )}
+                      </div>
                     </div>
-                  )}
+                  </div>
 
-                  {pieces.length > 0 ? (
-                    <LookMannequin
-                      pieces={pieces}
-                      size="saved"
-                      label={`${look.name} on the figure`}
-                    />
-                  ) : (
-                    <div className="saved-look-empty">
-                      <Shirt size={18} />
-                      <span>All pieces in this look were removed from your wardrobe.</span>
-                    </div>
-                  )}
-
-                  <div className="saved-look-footer">
+                  <footer className="looks-card-foot">
                     <button
                       type="button"
-                      className="button button-primary button-small"
-                      disabled={pieces.length === 0}
-                      onClick={(event) => {
-                        assignTriggerRef.current = event.currentTarget
-                        setAssignTarget({ id: look.id, name: look.name, picks: look.picks })
-                      }}
+                      className="looks-card-open"
+                      onClick={() => requestEditLook(look)}
                     >
-                      <CalendarPlus size={15} />
-                      Add to a trip day
+                      Open look
                     </button>
-                  </div>
+
+                    <div className="looks-card-foot-right">
+                      <button
+                        type="button"
+                        className="looks-card-assign"
+                        disabled={pieces.length === 0}
+                        onClick={(event) => {
+                          assignTriggerRef.current = event.currentTarget
+                          setAssignTarget({ id: look.id, name: look.name, picks: look.picks })
+                        }}
+                      >
+                        {primaryAssignment ? (
+                          <>
+                            <Calendar size={16} aria-hidden="true" />
+                            <span>Reassign</span>
+                          </>
+                        ) : (
+                          <>
+                            <CalendarCheck size={16} aria-hidden="true" />
+                            <span>Assign to day</span>
+                          </>
+                        )}
+                      </button>
+
+                      <div className="looks-card-menu-wrap" data-card-menu>
+                        <button
+                          type="button"
+                          className="looks-card-more-btn"
+                          aria-label={`More actions for ${look.name}`}
+                          aria-expanded={isMenuOpen}
+                          onClick={() =>
+                            setOpenCardMenuId((current) => (current === look.id ? null : look.id))
+                          }
+                        >
+                          <MoreHorizontal size={16} aria-hidden="true" />
+                        </button>
+                        {isMenuOpen && (
+                          <div className="looks-card-menu" role="menu">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenCardMenuId(null)
+                                requestDuplicateLook(look)
+                              }}
+                            >
+                              <Copy size={14} aria-hidden="true" />
+                              <span>Duplicate look</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="is-danger"
+                              onClick={() => {
+                                setOpenCardMenuId(null)
+                                setDeleteTarget(look)
+                              }}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                              <span>Delete look</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </footer>
                 </article>
               )
             })}
+
+            <button
+              type="button"
+              className="looks-compose-card"
+              onClick={requestNewLook}
+            >
+              <span className="looks-compose-icon" aria-hidden="true">
+                <Plus size={24} />
+              </span>
+              <span className="looks-compose-copy">
+                <strong>Compose a new look</strong>
+                <span>Mix tops, bottoms, layers, and shoes from your closet.</span>
+              </span>
+            </button>
           </div>
         )}
       </section>
@@ -1693,8 +1974,8 @@ export function LooksPage() {
 
   return (
     <div className="page looks-page">
-      <header className="page-header">
-        <div>
+      <header className="page-header looks-page-header">
+        <div className="looks-header-copy">
           <p className="eyebrow">{composerOpen ? 'Lookbook studio' : 'Your lookbook'}</p>
           <h1>{composerOpen ? (editingLookId ? 'Edit look' : 'New look') : 'Lookbook'}</h1>
           <p className="page-subtitle">
@@ -1703,14 +1984,15 @@ export function LooksPage() {
               : 'Create, organise and revisit outfit combinations from your wardrobe.'}
           </p>
         </div>
-        <div className="page-header-actions">
+        <div className="page-header-actions looks-header-actions">
           <button
             type="button"
-            className="button button-secondary"
+            className="button button-secondary looks-occasion-btn"
             onClick={() => setOccasionStylingOpen(true)}
           >
-            <Sparkles size={16} />
-            Style for an occasion
+            <Sparkles size={18} className="looks-occasion-sparkle" aria-hidden="true" />
+            <span className="looks-occasion-label-full">Style for an occasion</span>
+            <span className="looks-occasion-label-short">For an occasion</span>
           </button>
           {composerOpen ? (
             <button
@@ -1718,17 +2000,17 @@ export function LooksPage() {
               className="button button-secondary"
               onClick={requestCloseComposer}
             >
-              <X size={16} />
+              <X size={18} aria-hidden="true" />
               Back to lookbook
             </button>
           ) : (
             <button
               ref={newLookRef}
               type="button"
-              className="button button-primary"
+              className="button button-primary looks-new-btn"
               onClick={requestNewLook}
             >
-              <Plus size={16} />
+              <Plus size={18} aria-hidden="true" />
               New look
             </button>
           )}

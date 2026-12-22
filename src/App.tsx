@@ -6,6 +6,9 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { WardrobeProvider, useWardrobe } from './context/WardrobeContext'
 import { LoginPage } from './pages/LoginPage'
 
+const HomePage = lazy(() =>
+  import('./pages/HomePage').then((module) => ({ default: module.HomePage })),
+)
 const DayPlannerPage = lazy(() =>
   import('./pages/DayPlannerPage').then((module) => ({ default: module.DayPlannerPage })),
 )
@@ -52,14 +55,15 @@ function AppRoutes() {
       <Suspense fallback={<LoadingScreen />}>
         <Routes>
           <Route element={<AppShell />}>
-            <Route index element={<Navigate to="/looks" replace />} />
+            <Route index element={<Navigate to="/home" replace />} />
+            <Route path="/home" element={<HomePage />} />
             <Route path="/trip" element={<TripPage />} />
             <Route path="/trip/day/:dayId" element={<DayPlannerPage />} />
             <Route path="/looks" element={<LooksPage />} />
             <Route path="/wishlist" element={<WishlistPage />} />
             <Route path="/wardrobe/insights" element={<WardrobeInsightsPage />} />
             <Route path="/wardrobe" element={<WardrobePage />} />
-            <Route path="*" element={<Navigate to="/looks" replace />} />
+            <Route path="*" element={<Navigate to="/home" replace />} />
           </Route>
         </Routes>
       </Suspense>

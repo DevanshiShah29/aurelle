@@ -3,15 +3,14 @@ import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import pg from 'pg'
 import {
   HISTORY_INTERVAL_MS,
   HISTORY_LIMIT,
   applySchema,
   collectImageIds,
   createNeonStore,
+  createPool,
   parseStateWriteBody,
-  poolOptions,
 } from './neon.mjs'
 import { extractWebpDimensions, hashImageBytes, parseDataUrl } from './images.mjs'
 import {
@@ -26,8 +25,6 @@ import {
   sessionCookieHeader,
   verifyCredentials,
 } from './auth.mjs'
-
-const { Pool } = pg
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DB_PATH = process.env.AURELLE_DB ?? path.join(ROOT, 'data', 'aurelle.db')
@@ -684,14 +681,14 @@ async function start() {
   ensureSessionSecret()
 
   if (USE_NEON) {
-    const directPool = new Pool(poolOptions(DATABASE_URL_DIRECT, 2))
+    const directPool = createPool(DATABASE_URL_DIRECT, 2)
     try {
       await applySchema(directPool)
     } finally {
       await directPool.end().catch(() => {})
     }
 
-    store = createNeonStore(new Pool(poolOptions(DATABASE_URL, 8)), { stateId: STATE_ID })
+    store = createNeonStore(createPool(DATABASE_URL, 8), { stateId: STATE_ID })
     await migrateLegacyIfNeeded(store)
   } else {
     store = createSqliteStore()

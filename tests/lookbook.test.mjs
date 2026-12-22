@@ -138,6 +138,14 @@ describe('sortLooks', () => {
   it('sorts by name', () => {
     assert.deepEqual(sortLooks(looks, 'name').map((l) => l.id), ['new', 'old'])
   })
+
+  it('sorts by most pieces', () => {
+    const withPieces = [
+      look({ id: 'one', picks: { tops: 't1' }, updatedAt: '2026-01-03T00:00:00.000Z' }),
+      look({ id: 'three', picks: { tops: 't1', bottoms: 'b1', shoes: 's1' }, updatedAt: '2026-01-01T00:00:00.000Z' }),
+    ]
+    assert.deepEqual(sortLooks(withPieces, 'pieces').map((l) => l.id), ['three', 'one'])
+  })
 })
 
 describe('distinctOccasions', () => {
