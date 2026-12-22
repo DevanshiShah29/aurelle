@@ -9,17 +9,14 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
-  Trash2,
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { ItemFormModal } from '../components/ItemFormModal'
 import { WishlistStyleModal } from '../components/WishlistStyleModal'
 import { EmptyState, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
 import { CATEGORY_META } from '../data/categories'
-import { colourSwatchBackground } from '../data/colourGroups'
 import { isWishlist } from '../lib/ownership'
 import { cn } from '../lib/utils'
 import {
@@ -58,7 +55,6 @@ export function WishlistPage() {
   const [search, setSearch] = useState('')
   const [formOpen, setFormOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<WardrobeItem | null>(null)
-  const [deleteOnOpen, setDeleteOnOpen] = useState(false)
   const [styleAnchorId, setStyleAnchorId] = useState<string | null>(null)
 
   const wishlistItems = useMemo(
@@ -106,32 +102,35 @@ export function WishlistPage() {
     if (styleAnchorId && !styleAnchor) setStyleAnchorId(null)
   }, [styleAnchorId, styleAnchor])
 
+  const priorityHeadingDesktop =
+    priorityFilter === 'all'
+      ? 'All wishlist pieces'
+      : priorityFilter === 'must-have'
+        ? 'Must-have pieces'
+        : 'Considering'
+  const priorityHeadingMobile =
+    priorityFilter === 'all'
+      ? 'All pieces'
+      : priorityFilter === 'must-have'
+        ? 'Must-have pieces'
+        : 'Considering'
   const priorityFilterLabel =
     PRIORITY_FILTERS.find((option) => option.value === priorityFilter)?.label ?? 'All'
   const sortLabel = SORT_OPTIONS.find((option) => option.value === sort)?.label ?? 'Must-have first'
 
   const openAdd = () => {
     setEditingItem(null)
-    setDeleteOnOpen(false)
     setFormOpen(true)
   }
 
   const openEdit = (item: WardrobeItem) => {
     setEditingItem(item)
-    setDeleteOnOpen(false)
-    setFormOpen(true)
-  }
-
-  const openDelete = (item: WardrobeItem) => {
-    setEditingItem(item)
-    setDeleteOnOpen(true)
     setFormOpen(true)
   }
 
   const closeForm = () => {
     setFormOpen(false)
     setEditingItem(null)
-    setDeleteOnOpen(false)
   }
 
   return (
@@ -229,7 +228,16 @@ export function WishlistPage() {
                       <Star size={13} fill="currentColor" aria-hidden="true" />
                     )}
                     {option.value === 'considering' && <Heart size={13} aria-hidden="true" />}
-                    <span>{option.label}</span>
+                    <span>
+                      {option.value === 'all' ? (
+                        <>
+                          <span className="wishlist-label-desktop">{option.label}</span>
+                          <span className="wishlist-label-mobile">All</span>
+                        </>
+                      ) : (
+                        option.label
+                      )}
+                    </span>
                     <span className="wishlist-chip-count">{count}</span>
                   </button>
                 )
@@ -239,7 +247,10 @@ export function WishlistPage() {
 
           <div className="wishlist-topline">
             <div className="wishlist-topline-title">
-              <h2>{priorityFilter === 'all' ? 'All wishlist pieces' : priorityFilterLabel}</h2>
+              <h2>
+                <span className="wishlist-label-desktop">{priorityHeadingDesktop}</span>
+                <span className="wishlist-label-mobile">{priorityHeadingMobile}</span>
+              </h2>
               <span className="wishlist-count" aria-live="polite">
                 {visibleItems.length} saved
               </span>
@@ -282,32 +293,27 @@ export function WishlistPage() {
 
                 return (
                   <article key={item.id} className="wishlist-card">
-                    <button
-                      type="button"
-                      className="wishlist-card-photo"
-                      style={{ background: meta.softColor }}
-                      onClick={() => openEdit(item)}
-                      aria-label={`Edit ${item.name} (${item.id})`}
-                    >
-                      <Photo
-                        src={item.image}
-                        alt={item.name}
-                        fallback={<Shirt size={22} />}
-                      />
-                      <span
-                        className="item-id-badge"
-                        style={{ color: meta.textColor, background: meta.softColor }}
-                      >
-                        {item.id}
-                      </span>
-                    </button>
-
-                    <div className="wishlist-card-body">
-                      <div className="wishlist-card-head">
-                        <div className="wishlist-card-title">
-                          <p className="wardrobe-category">{item.category}</p>
-                          <h3>{item.name}</h3>
-                        </div>
+                    <div className="wishlist-card-top">
+                      <div className="wishlist-card-media">
+                        <button
+                          type="button"
+                          className="wishlist-card-photo"
+                          style={{ background: meta.softColor }}
+                          onClick={() => openEdit(item)}
+                          aria-label={`Edit ${item.name} (${item.id})`}
+                        >
+                          <Photo
+                            src={item.image}
+                            alt={item.name}
+                            fallback={<Shirt size={22} />}
+                          />
+                          <span
+                            className="item-id-badge"
+                            style={{ color: meta.textColor, background: meta.softColor }}
+                          >
+                            {item.id}
+                          </span>
+                        </button>
                         <button
                           type="button"
                           className={cn(
@@ -315,7 +321,7 @@ export function WishlistPage() {
                             isMustHave && 'is-must-have',
                           )}
                           aria-pressed={isMustHave}
-                          aria-label={`Priority: ${isMustHave ? 'Must-have' : 'Considering'}. Mark as ${
+                          aria-label={`Priority: ${isMustHave ? 'Must-have' : 'Considering'}. Switch to ${
                             isMustHave ? 'Considering' : 'Must-have'
                           }.`}
                           title={
@@ -328,79 +334,96 @@ export function WishlistPage() {
                           }
                         >
                           {isMustHave ? (
-                            <Star size={13} fill="currentColor" aria-hidden="true" />
+                            <Star size={14} fill="currentColor" aria-hidden="true" />
                           ) : (
-                            <Heart size={13} aria-hidden="true" />
+                            <Heart size={14} aria-hidden="true" />
                           )}
                           <span>{isMustHave ? 'Must-have' : 'Considering'}</span>
                         </button>
                       </div>
 
-                      <p className="wishlist-card-meta">
-                        <span className="wishlist-colour-dot-wrap">
-                          <span
-                            className="wishlist-colour-dot"
-                            style={{ background: colourSwatchBackground(item.color) }}
-                            aria-hidden="true"
-                          />
-                          {item.color || 'Colour not set'}
-                        </span>
-                        <span className="meta-divider" aria-hidden="true" />
-                        <span>{item.style || 'Personal style'}</span>
-                      </p>
+                      <div className="wishlist-card-body">
+                        <div className="wishlist-card-category-row">
+                          <p className="wardrobe-category">{item.category}</p>
+                          {productUrl && (
+                            <a
+                              className="wishlist-product-link wishlist-product-link-mobile"
+                              href={productUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`View ${item.name} product page (opens in a new tab)`}
+                            >
+                              <ExternalLink size={14} aria-hidden="true" />
+                              <span>Product</span>
+                            </a>
+                          )}
+                        </div>
+                        <h3 className="wishlist-card-name">{item.name}</h3>
+                        <p className="wishlist-card-meta">
+                          <span>{item.color || 'Colour not set'}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{item.style || 'Personal style'}</span>
+                        </p>
 
-                      {productUrl && (
-                        <a
-                          className="wishlist-product-link"
-                          href={productUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`View ${item.name} product page (opens in a new tab)`}
-                        >
-                          <ExternalLink size={13} aria-hidden="true" />
-                          View product
-                        </a>
-                      )}
-
-                      <div className="wishlist-card-actions">
-                        <button
-                          type="button"
-                          className="button button-primary button-small wishlist-mark-owned"
-                          onClick={() => markItemOwned(item.id)}
-                        >
-                          <CheckCircle2 size={15} aria-hidden="true" />
-                          Mark as owned
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-quiet button-small"
-                          onClick={() => setStyleAnchorId(item.id)}
-                        >
-                          <Sparkles size={14} aria-hidden="true" />
-                          Style with what I own
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-quiet button-small"
-                          onClick={() => openEdit(item)}
-                        >
-                          <Pencil size={13} aria-hidden="true" />
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-button wishlist-delete-button"
-                          onClick={() => openDelete(item)}
-                          aria-label={`Delete ${item.name}`}
-                          title="Delete item"
-                        >
-                          <Trash2 size={15} aria-hidden="true" />
-                        </button>
+                        {productUrl && (
+                          <a
+                            className="wishlist-product-link wishlist-product-link-desktop"
+                            href={productUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`View ${item.name} product page (opens in a new tab)`}
+                          >
+                            <ExternalLink size={14} aria-hidden="true" />
+                            <span>View product</span>
+                          </a>
+                        )}
                       </div>
                     </div>
+
+                    <footer className="wishlist-card-actions">
+                      <button
+                        type="button"
+                        className="button button-primary button-small wishlist-mark-owned"
+                        onClick={() => markItemOwned(item.id)}
+                      >
+                        <CheckCircle2 size={15} aria-hidden="true" />
+                        <span>Mark as owned</span>
+                      </button>
+                      <div className="wishlist-card-secondary-actions">
+                        <button
+                          type="button"
+                          className="button button-quiet button-small wishlist-style-button"
+                          onClick={() => setStyleAnchorId(item.id)}
+                          aria-label="Style with owned wardrobe"
+                          title="Style with what I own"
+                        >
+                          <Sparkles size={15} aria-hidden="true" />
+                          <span>Style</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="wishlist-edit-button"
+                          onClick={() => openEdit(item)}
+                          aria-label={`Edit ${item.name}`}
+                          title={`Edit ${item.name}`}
+                        >
+                          <Pencil size={16} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </footer>
                   </article>
                 )
               })}
+
+              <button type="button" className="wishlist-add-card" onClick={openAdd}>
+                <span className="wishlist-add-card-icon" aria-hidden="true">
+                  <Plus size={22} />
+                </span>
+                <span className="wishlist-add-card-copy">
+                  <strong>Add a wishlist piece</strong>
+                  <span>Save a garment or product link to test how it pairs with your closet.</span>
+                </span>
+              </button>
             </div>
           )}
         </>
@@ -411,7 +434,6 @@ export function WishlistPage() {
         onClose={closeForm}
         item={editingItem}
         initialOwnership="wishlist"
-        confirmDeleteOnOpen={deleteOnOpen}
       />
 
       <WishlistStyleModal
