@@ -91,85 +91,93 @@ function WardrobeCard({
   const colourTitle = [item.color, ...secondaryColours].filter(Boolean).join(' · ')
   return (
     <article className={cn('wardrobe-card', manageMode && 'is-managing', selected && 'is-selected')}>
-      <button
-        type="button"
-        className="wardrobe-photo-button"
-        onClick={onOpen}
-        aria-pressed={manageMode ? selected : undefined}
-        aria-label={
-          manageMode
-            ? `${selected ? 'Deselect' : 'Select'} ${item.name} (${item.id})`
-            : `Edit ${item.name} (${item.id})`
-        }
-      >
-        <div className="wardrobe-photo">
-          <Photo
-            src={item.image}
-            alt={item.name}
-            className="wardrobe-photo-img"
-            fallback={<Shirt size={30} />}
-          />
-          <span className="item-id-badge" style={{ color: meta.textColor, background: meta.softColor }}>
-            {item.id}
-          </span>
-          {manageMode ? (
-            <span className={cn('wardrobe-select-check', selected && 'is-checked')} aria-hidden="true">
-              {selected && <Check size={14} strokeWidth={2.5} />}
-            </span>
-          ) : (
-            isWishlist(item) && <OwnershipBadge className="wardrobe-ownership-badge" />
-          )}
-        </div>
-      </button>
-      <div className="wardrobe-card-body">
-        <div className="wardrobe-card-title">
-          <p className="wardrobe-category">{item.category}</p>
-          <h3>{item.name}</h3>
-        </div>
-        <div className="wardrobe-meta">
-          <span className="colour-meta" title={colourTitle || undefined}>
-            <span className="colour-dot" style={{ background: colourSwatchBackground(item.color) }} />
-            {item.color || 'Colour not set'}
-            {secondaryColours.length > 0 && (
-              <span className="colour-dot-row" aria-label={`Also ${secondaryColours.join(', ')}`}>
-                {secondaryColours.map((colour) => (
-                  <span
-                    key={colour}
-                    className="colour-dot colour-dot-secondary"
-                    style={{ background: colourSwatchBackground(colour) }}
-                    title={colour}
-                  />
-                ))}
+      <div className="wardrobe-card-top">
+        <div className="wardrobe-photo-wrap">
+          <button
+            type="button"
+            className="wardrobe-photo-button"
+            onClick={onOpen}
+            aria-pressed={manageMode ? selected : undefined}
+            aria-label={
+              manageMode
+                ? `${selected ? 'Deselect' : 'Select'} ${item.name} (${item.id})`
+                : `Edit ${item.name} (${item.id})`
+            }
+          >
+            <div className="wardrobe-photo">
+              <Photo
+                src={item.image}
+                alt={item.name}
+                className="wardrobe-photo-img"
+                fallback={<Shirt size={30} />}
+              />
+              <span className="item-id-badge" style={{ color: meta.textColor, background: meta.softColor }}>
+                {item.id}
               </span>
-            )}
-          </span>
-          <span className="meta-divider" />
-          <span>{item.style || 'Personal style'}</span>
-        </div>
-        <div className="wardrobe-card-foot">
-          <span className="warmth-mini" title={`Warmth: ${WARMTH_LABELS[item.warmth]}`}>
-            <span className="warmth-mini-label">Warmth</span>
-            <span className="warmth-dots">
-              {[1, 2, 3, 4, 5].map((level) => (
-                <span key={level} className={cn(level <= item.warmth && 'is-filled')} />
-              ))}
-            </span>
-          </span>
-          <div className="wardrobe-foot-right">
-            <span className="season-label">{item.season}</span>
+              {manageMode ? (
+                <span className={cn('wardrobe-select-check', selected && 'is-checked')} aria-hidden="true">
+                  {selected && <Check size={14} strokeWidth={2.5} />}
+                </span>
+              ) : (
+                isWishlist(item) && <OwnershipBadge className="wardrobe-ownership-badge" />
+              )}
+            </div>
+          </button>
+          {!manageMode && (
             <button
               type="button"
-              className={cn('favourite-toggle', 'wardrobe-favourite', item.favourite && 'is-on')}
+              className={cn('favourite-toggle', 'wardrobe-favourite-floating', item.favourite && 'is-on')}
               aria-pressed={Boolean(item.favourite)}
-              aria-label={item.favourite ? 'Remove from favourites' : 'Add to favourites'}
+              aria-label={item.favourite ? `Remove ${item.name} from favourites` : `Add ${item.name} to favourites`}
               title={item.favourite ? 'Remove from favourites' : 'Add to favourites'}
               onClick={onToggleFavourite}
             >
-              <Star size={15} fill={item.favourite ? 'currentColor' : 'none'} />
+              <Star size={16} fill={item.favourite ? 'currentColor' : 'none'} />
             </button>
+          )}
+        </div>
+        <div className="wardrobe-card-body">
+          <div className="wardrobe-card-title">
+            <p className="wardrobe-category" style={{ color: meta.textColor }}>{item.category}</p>
+            <h3>{item.name}</h3>
+          </div>
+          <div className="wardrobe-meta">
+            <span className="colour-meta" title={colourTitle || undefined}>
+              <span className="colour-dot" style={{ background: colourSwatchBackground(item.color) }} />
+              {item.color || 'Colour not set'}
+              {secondaryColours.length > 0 && (
+                <span className="colour-dot-row" aria-label={`Also ${secondaryColours.join(', ')}`}>
+                  {secondaryColours.map((colour) => (
+                    <span
+                      key={colour}
+                      className="colour-dot colour-dot-secondary"
+                      style={{ background: colourSwatchBackground(colour) }}
+                      title={colour}
+                    />
+                  ))}
+                </span>
+              )}
+            </span>
+            <span className="meta-divider" />
+            <span>{item.style || 'Personal style'}</span>
           </div>
         </div>
       </div>
+      <footer className="wardrobe-card-foot">
+        <span className="warmth-mini" title={`Warmth: ${WARMTH_LABELS[item.warmth]}`}>
+          <span className="warmth-mini-label">Warmth</span>
+          <span className="warmth-dots" aria-label={`Warmth ${item.warmth} of 5`}>
+            {[1, 2, 3, 4, 5].map((level) => (
+              <span
+                key={level}
+                className={cn(level <= item.warmth && 'is-filled')}
+                style={level <= item.warmth ? { backgroundColor: meta.color } : undefined}
+              />
+            ))}
+          </span>
+        </span>
+        <span className="season-label">{item.season}</span>
+      </footer>
     </article>
   )
 }
@@ -180,8 +188,10 @@ function WardrobeAddCard({ onAdd }: { onAdd: () => void }) {
       <span className="wardrobe-add-icon">
         <Plus size={24} />
       </span>
-      <strong>Add another piece</strong>
-      <span>Grow the wardrobe with something you love.</span>
+      <div className="wardrobe-add-copy">
+        <strong>Add another piece</strong>
+        <span>Grow the wardrobe with something you love.</span>
+      </div>
     </button>
   )
 }
@@ -586,24 +596,24 @@ export function WardrobePage() {
           {state.wardrobe.length > 0 && (
             <button
               type="button"
-              className={cn('button', manageMode ? 'button-secondary' : 'button-quiet')}
+              className={cn('button wardrobe-action-manage', manageMode ? 'button-secondary' : 'button-quiet')}
               aria-pressed={manageMode}
               onClick={toggleManageMode}
             >
               {manageMode ? 'Done managing' : 'Manage'}
             </button>
           )}
-          <Link to="/wardrobe/insights" className="button button-quiet">
-            <Sparkles size={16} aria-hidden="true" />
-            Wardrobe insights
+          <Link to="/wardrobe/insights" className="button button-quiet wardrobe-action-insights">
+            <Sparkles size={17} className="wardrobe-icon-primary" aria-hidden="true" />
+            <span>Wardrobe insights</span>
           </Link>
-          <button type="button" className="button button-quiet" onClick={() => setBatchOpen(true)}>
-            <Images size={16} aria-hidden="true" />
-            Batch upload
+          <button type="button" className="button button-quiet wardrobe-action-batch" onClick={() => setBatchOpen(true)}>
+            <Images size={17} aria-hidden="true" />
+            <span>Batch upload</span>
           </button>
-          <button type="button" className="button button-primary" onClick={openAdd}>
-            <Plus size={17} />
-            Add a piece
+          <button type="button" className="button button-primary wardrobe-action-add" onClick={openAdd}>
+            <Plus size={18} aria-hidden="true" />
+            <span>Add a piece</span>
           </button>
         </div>
       </header>
@@ -649,28 +659,6 @@ export function WardrobePage() {
       ) : (
         <>
           <section className="wardrobe-filter-dock" aria-label="Filter and search wardrobe">
-            <div ref={filterScroller.ref} className={cn('filter-scroller wardrobe-category-rail', filterScroller.className)}>
-              <FilterChip
-                active={filter === 'All'}
-                leading={<Grid2X2 size={14} />}
-                count={state.wardrobe.length}
-                onClick={() => setFilter('All')}
-              >
-                All
-              </FilterChip>
-              {WARDROBE_CATEGORIES.map((category) => (
-                <FilterChip
-                  key={category}
-                  active={filter === category}
-                  leading={<span className="filter-dot" style={{ background: CATEGORY_META[category].color }} />}
-                  count={counts.get(category) ?? 0}
-                  onClick={() => setFilter(category)}
-                >
-                  {category}
-                </FilterChip>
-              ))}
-            </div>
-
             <div ref={controlsRef} className="wardrobe-controls-bar">
               <label className="search-field wardrobe-search">
                 <Search size={15} />
@@ -678,7 +666,7 @@ export function WardrobePage() {
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search by name, ID, colour, style…"
+                  placeholder="Search pieces by name, ID, colour, or style…"
                 />
                 {search && (
                   <button type="button" onClick={() => setSearch('')} aria-label="Clear search">
@@ -691,15 +679,6 @@ export function WardrobePage() {
                 <div className="wardrobe-segmented" role="group" aria-label="Availability">
                   <button
                     type="button"
-                    className={cn('wardrobe-segment', ownershipFilter === 'All' && 'is-active')}
-                    aria-pressed={ownershipFilter === 'All'}
-                    onClick={() => setOwnershipFilter('All')}
-                  >
-                    <span>All</span>
-                    <span className="wardrobe-segment-count">{state.wardrobe.length}</span>
-                  </button>
-                  <button
-                    type="button"
                     className={cn('wardrobe-segment', ownershipFilter === 'owned' && 'is-active')}
                     aria-pressed={ownershipFilter === 'owned'}
                     onClick={() => setOwnershipFilter('owned')}
@@ -708,16 +687,26 @@ export function WardrobePage() {
                     <span>Owned</span>
                     <span className="wardrobe-segment-count">{ownershipCounts.owned}</span>
                   </button>
+                  <button
+                    type="button"
+                    className={cn('wardrobe-segment', ownershipFilter === 'All' && 'is-active')}
+                    aria-pressed={ownershipFilter === 'All'}
+                    onClick={() => setOwnershipFilter('All')}
+                  >
+                    <span>All</span>
+                    <span className="wardrobe-segment-count">{state.wardrobe.length}</span>
+                  </button>
                 </div>
 
                 <button
                   type="button"
-                  className={cn('wardrobe-filter-trigger', favouritesOnly && 'is-active is-favourite')}
+                  className={cn('wardrobe-filter-trigger wardrobe-fav-trigger', favouritesOnly && 'is-active is-favourite')}
                   aria-pressed={favouritesOnly}
+                  aria-label={`Favourites (${favouritesCount})`}
                   onClick={() => setFavouritesOnly((current) => !current)}
                 >
-                  <Star size={14} fill={favouritesOnly ? 'currentColor' : 'none'} aria-hidden="true" />
-                  <span>Favourites</span>
+                  <Star size={15} className="wardrobe-fav-icon" fill={favouritesOnly ? 'currentColor' : 'none'} aria-hidden="true" />
+                  <span className="wardrobe-fav-label">Favourites</span>
                   <span className="wardrobe-trigger-count">{favouritesCount}</span>
                 </button>
 
@@ -727,10 +716,11 @@ export function WardrobePage() {
                       ref={colourTriggerRef}
                       type="button"
                       className={cn(
-                        'wardrobe-filter-trigger',
+                        'wardrobe-filter-trigger wardrobe-icon-trigger',
                         (colourFilter !== 'All' || colourBatchRunning) && 'is-active',
                         openPopover === 'colour' && 'is-open',
                       )}
+                      aria-label="Colour filter"
                       aria-expanded={openPopover === 'colour'}
                       aria-controls={openPopover === 'colour' ? 'wardrobe-colour-popover' : undefined}
                       onClick={() =>
@@ -747,9 +737,9 @@ export function WardrobePage() {
                           aria-hidden="true"
                         />
                       ) : (
-                        <span className="colour-chip-swatch colour-chip-swatch-all" aria-hidden="true" />
+                        <Palette size={16} className="wardrobe-icon-primary" aria-hidden="true" />
                       )}
-                      <span>
+                      <span className="wardrobe-trigger-label">
                         {colourBatchRunning
                           ? `Filling ${colourBatch?.done ?? 0}/${colourBatch?.total ?? 0}`
                           : activeColourGroup
@@ -762,7 +752,7 @@ export function WardrobePage() {
                           title={`${uncategorisedItems.length} ${uncategorisedItems.length === 1 ? 'piece needs' : 'pieces need'} a colour`}
                         />
                       )}
-                      <ChevronDown size={14} className="wardrobe-trigger-chevron" aria-hidden="true" />
+                      <ChevronDown size={15} className="wardrobe-trigger-chevron" aria-hidden="true" />
                     </button>
 
                     {openPopover === 'colour' && (
@@ -863,18 +853,19 @@ export function WardrobePage() {
                       ref={materialTriggerRef}
                       type="button"
                       className={cn(
-                        'wardrobe-filter-trigger',
+                        'wardrobe-filter-trigger wardrobe-icon-trigger',
                         materialFilter.length > 0 && 'is-active',
                         openPopover === 'material' && 'is-open',
                       )}
+                      aria-label="Material filter"
                       aria-expanded={openPopover === 'material'}
                       aria-controls={openPopover === 'material' ? 'wardrobe-material-popover' : undefined}
                       onClick={() =>
                         setOpenPopover((current) => (current === 'material' ? null : 'material'))
                       }
                     >
-                      <Layers size={14} aria-hidden="true" />
-                      <span>
+                      <Layers size={16} aria-hidden="true" />
+                      <span className="wardrobe-trigger-label">
                         {materialFilter.length === 0
                           ? 'Material'
                           : materialFilter.length === 1
@@ -884,7 +875,7 @@ export function WardrobePage() {
                       {materialFilter.length > 0 && (
                         <span className="wardrobe-trigger-count">{materialFilter.length}</span>
                       )}
-                      <ChevronDown size={14} className="wardrobe-trigger-chevron" aria-hidden="true" />
+                      <ChevronDown size={15} className="wardrobe-trigger-chevron" aria-hidden="true" />
                     </button>
 
                     {openPopover === 'material' && (
@@ -971,6 +962,26 @@ export function WardrobePage() {
                   </div>
                 )}
               </div>
+            </div>
+
+            <div ref={filterScroller.ref} className={cn('filter-scroller wardrobe-category-rail', filterScroller.className)}>
+              <FilterChip
+                active={filter === 'All'}
+                count={state.wardrobe.length}
+                onClick={() => setFilter('All')}
+              >
+                All pieces
+              </FilterChip>
+              {WARDROBE_CATEGORIES.map((category) => (
+                <FilterChip
+                  key={category}
+                  active={filter === category}
+                  count={counts.get(category) ?? 0}
+                  onClick={() => setFilter(category)}
+                >
+                  {category === 'Sweaters & knitwear' ? 'Knits' : category}
+                </FilterChip>
+              ))}
             </div>
 
             {hasActiveFilters && (
@@ -1146,87 +1157,37 @@ export function WardrobePage() {
               {resultTitle}
               <span>{filtered.length} {filtered.length === 1 ? 'piece' : 'pieces'}</span>
             </h2>
+            <Link to="/wardrobe/insights" className="wardrobe-mobile-insights">
+              <Sparkles size={15} aria-hidden="true" />
+              <span>Insights</span>
+            </Link>
             <label className="wardrobe-sort-note">
-              <SlidersHorizontal size={13} />
+              <SlidersHorizontal size={15} />
               <span className="visually-hidden">Sort wardrobe</span>
               <select value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
+                <option value="colour">Rainbow colour order</option>
                 <option value="newest">Newest first</option>
                 <option value="oldest">Oldest first</option>
-                <option value="name">Name A–Z</option>
                 <option value="warmth">Warmest first</option>
-                <option value="colour">Rainbow colour order</option>
+                <option value="name">Name A–Z</option>
               </select>
             </label>
           </div>
 
-          {sort === 'colour' && (
-            <p className="colour-view-hint">
-              Grouped by each piece’s primary colour in rainbow order — reds, oranges, yellows,
-              greens, blues, purples and pinks, then neutrals, browns and extras. Accent colour
-              filters match secondary colours too, while Neutrals shows neutral-base pieces.
-            </p>
-          )}
-
           {filtered.length > 0 ? (
-            sort === 'colour' ? (
-              <div className="wardrobe-colour-view">
-                {colourSections.map(({ group, items }) => (
-                  <section
-                    key={group.key}
-                    className="wardrobe-colour-group"
-                    aria-labelledby={`colour-group-${group.key}`}
-                  >
-                    <div className="wardrobe-colour-head">
-                      <span
-                        className={cn(
-                          'colour-group-dot',
-                          group.key === 'multicolour' && 'is-multi',
-                        )}
-                        style={colourGroupSwatchStyle(group)}
-                        aria-hidden="true"
-                      />
-                      <h3 id={`colour-group-${group.key}`}>{group.label}</h3>
-                      <span className="colour-group-count">
-                        {items.length} {items.length === 1 ? 'piece' : 'pieces'}
-                      </span>
-                    </div>
-                    <div className="wardrobe-grid">
-                      {items.map((item) => (
-                        <WardrobeCard
-                          key={item.id}
-                          item={item}
-                          manageMode={manageMode}
-                          selected={selectedIds.has(item.id)}
-                          onOpen={() =>
-                            manageMode ? toggleItemSelected(item.id) : openEdit(item)
-                          }
-                          onToggleFavourite={() => toggleFavourite(item)}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ))}
-                {!manageMode && (
-                  <div className="wardrobe-grid wardrobe-add-row">
-                    <WardrobeAddCard onAdd={openAdd} />
-                  </div>
-                )}
-              </div>
-            ) : (
-              <section className="wardrobe-grid">
-                {filtered.map((item) => (
-                  <WardrobeCard
-                    key={item.id}
-                    item={item}
-                    manageMode={manageMode}
-                    selected={selectedIds.has(item.id)}
-                    onOpen={() => (manageMode ? toggleItemSelected(item.id) : openEdit(item))}
-                    onToggleFavourite={() => toggleFavourite(item)}
-                  />
-                ))}
-                {!manageMode && <WardrobeAddCard onAdd={openAdd} />}
-              </section>
-            )
+            <section className="wardrobe-grid" aria-label="Wardrobe pieces">
+              {filtered.map((item) => (
+                <WardrobeCard
+                  key={item.id}
+                  item={item}
+                  manageMode={manageMode}
+                  selected={selectedIds.has(item.id)}
+                  onOpen={() => (manageMode ? toggleItemSelected(item.id) : openEdit(item))}
+                  onToggleFavourite={() => toggleFavourite(item)}
+                />
+              ))}
+              {!manageMode && <WardrobeAddCard onAdd={openAdd} />}
+            </section>
           ) : (
             <EmptyState
               icon={
