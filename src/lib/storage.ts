@@ -471,7 +471,9 @@ async function writeServerState(
       backend?: string
       bytes?: number
     }
-    const normalized = normalizeState(payload.state)
+    // The API omits `state` when it stored the payload unchanged; in that case
+    // the state we just sent is authoritative and needs no re-parsing.
+    const normalized = payload.state === undefined ? state : normalizeState(payload.state)
     if (!normalized) return null
 
     const revision = Number(payload.revision) || 0
@@ -647,7 +649,8 @@ async function saveState(state: AppState, options?: { cache?: boolean }): Promis
 export function subscribeToServerState(onState: (state: AppState) => void): () => void {
   if (typeof EventSource === 'undefined') return () => {}
 
-  const source = new EventSource(SERVER_EVENTS_PATH)
+  let source: EventSource | null = null
+  let disposed = false
   let fetching = false
   let pendingRevision = 0
 
@@ -682,31 +685,80 @@ export function subscribeToServerState(onState: (state: AppState) => void): () =
     }
   }
 
-  source.addEventListener('state', handler as EventListener)
-  return () => source.close()
+  const connect = () => {
+    if (disposed || source) return
+    source = new EventSource(SERVER_EVENTS_PATH)
+    source.addEventListener('state', handler as EventListener)
+  }
+
+  const disconnect = () => {
+    if (!source) return
+    source.close()
+    source = null
+  }
+
+  const handleVisibility = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      // Background tabs don't need live updates. Closing the stream stops the
+      // server (and its database polling) while the tab is hidden; on return
+      // we reconnect and catch up on the latest revision.
+      disconnect()
+    } else {
+      connect()
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibility)
+  }
+  connect()
+
+  return () => {
+    disposed = true
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+    disconnect()
+  }
 }
+
+// Coalesce rapid edits into one state write. Local state still updates
+// immediately; only the network/database save waits briefly.
+const SAVE_DEBOUNCE_MS = 250
 
 let pendingState: AppState | null = null
 let inFlightState: AppState | null = null
 let pendingTimer: number | null = null
 let flushing: Promise<{ state: AppState; conflict: boolean } | null> | null = null
+let saveWaiters: Array<(result: { state: AppState; conflict: boolean } | null) => void> = []
+
+function settleSaveWaiters(result: { state: AppState; conflict: boolean } | null): void {
+  const waiters = saveWaiters
+  saveWaiters = []
+  for (const resolve of waiters) resolve(result)
+}
 
 export function hasPendingStateSave(): boolean {
   return pendingState !== null || inFlightState !== null || flushing !== null
 }
 
 /**
- * Queue a save right after a CRUD action. Writes are coalesced for a few
- * milliseconds and run one at a time, so the newest state is always the one
- * left in the database even when several edits happen quickly.
+ * Queue a save after a CRUD action. Writes are debounced and run one at a
+ * time, so a burst of edits becomes a single state write and the newest state
+ * is always the one left in the database.
  */
-export function queueStateSave(state: AppState): void {
+export function queueStateSave(
+  state: AppState,
+): Promise<{ state: AppState; conflict: boolean } | null> {
   pendingState = state
-  if (pendingTimer !== null) return
-  pendingTimer = window.setTimeout(() => {
-    pendingTimer = null
-    void flushStateQueue()
-  }, 80)
+  return new Promise((resolve) => {
+    saveWaiters.push(resolve)
+    if (pendingTimer !== null) return
+    pendingTimer = window.setTimeout(() => {
+      pendingTimer = null
+      void flushStateQueue()
+    }, SAVE_DEBOUNCE_MS)
+  })
 }
 
 export function flushStateQueue(): Promise<{ state: AppState; conflict: boolean } | null> {
@@ -716,8 +768,8 @@ export function flushStateQueue(): Promise<{ state: AppState; conflict: boolean 
     pendingTimer = null
   }
 
+  let persisted: { state: AppState; conflict: boolean } | null = null
   flushing = (async () => {
-    let persisted: { state: AppState; conflict: boolean } | null = null
     while (pendingState) {
       const next = pendingState
       pendingState = null
@@ -736,6 +788,15 @@ export function flushStateQueue(): Promise<{ state: AppState; conflict: boolean 
     return persisted
   })().finally(() => {
     flushing = null
+    // A new edit may have arrived while the final save was in flight; make
+    // sure it still gets flushed.
+    if (pendingState && pendingTimer === null) {
+      pendingTimer = window.setTimeout(() => {
+        pendingTimer = null
+        void flushStateQueue()
+      }, SAVE_DEBOUNCE_MS)
+    }
+    settleSaveWaiters(persisted)
   })
 
   return flushing
@@ -757,6 +818,9 @@ export function flushStateOnExit(): void {
 
   // This copy never reached the server, so mark it as genuinely unsaved.
   void writeLocalState(next, Date.now(), true)
+  // Resolve any awaited save so the UI doesn't stay stuck on "Saving…" if the
+  // page is only hidden rather than being unloaded.
+  settleSaveWaiters({ state: next, conflict: false })
 
   try {
     const payload =

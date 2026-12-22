@@ -11,6 +11,7 @@ const { Pool } = pg
 export const DEFAULT_STATE_ID = 'main'
 export const HISTORY_LIMIT = 40
 export const HISTORY_INTERVAL_MS = 2 * 60 * 1000
+export const HISTORY_REFRESH_MS = 60 * 1000
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS aurelle_state (
@@ -48,11 +49,18 @@ CREATE TABLE IF NOT EXISTS aurelle_state_history (
   id bigserial PRIMARY KEY,
   state_id text NOT NULL DEFAULT 'main',
   data jsonb NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE aurelle_state_history
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
 CREATE INDEX IF NOT EXISTS aurelle_state_history_state_created_idx
   ON aurelle_state_history (state_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS aurelle_state_history_state_id_idx
+  ON aurelle_state_history (state_id, id DESC);
 `
 
 export function poolOptions(connectionString, max = 8) {
@@ -123,30 +131,71 @@ export { collectImageIds }
 /**
  * Deletes image bytes that are no longer referenced by any current state
  * (wardrobe items, trips, stays, sightseeing, materials) OR any retained
- * recovery snapshot in `aurelle_state_history`.
+ * recovery snapshot in `aurelle_state_history`. Runs entirely inside
+ * Postgres so the full state/history JSON never crosses the connection.
  */
-async function pruneUnreferencedImages(client) {
-  const referenced = new Set()
-
-  const stateRows = await client.query('SELECT data FROM aurelle_state')
-  for (const row of stateRows.rows) {
-    collectImageIds(row.data, referenced)
-  }
-
-  const historyRows = await client.query('SELECT data FROM aurelle_state_history')
-  for (const row of historyRows.rows) {
-    collectImageIds(row.data, referenced)
-  }
-
-  if (referenced.size === 0) {
-    await client.query("DELETE FROM aurelle_images WHERE COALESCE(kind, 'upload') = 'upload'")
-    return
-  }
-
-  await client.query(
-    "DELETE FROM aurelle_images WHERE COALESCE(kind, 'upload') = 'upload' AND NOT (id = ANY($1::text[]))",
-    [[...referenced]],
+async function pruneUnreferencedImages(client, imageCache) {
+  const { rows } = await client.query(
+    `WITH refs AS (
+       SELECT DISTINCT m[1] AS id
+       FROM (
+         SELECT regexp_matches(data::text, '/api/images/([a-f0-9]{16,64})', 'g') AS m
+         FROM aurelle_state
+         UNION ALL
+         SELECT regexp_matches(data::text, '/api/images/([a-f0-9]{16,64})', 'g') AS m
+         FROM aurelle_state_history
+       ) AS found
+     )
+     DELETE FROM aurelle_images
+     WHERE COALESCE(kind, 'upload') = 'upload'
+       AND NOT EXISTS (SELECT 1 FROM refs WHERE refs.id = aurelle_images.id)
+     RETURNING id`,
   )
+  for (const row of rows) imageCache?.delete(row.id)
+}
+
+/**
+ * Small content-addressed image cache. Image IDs are SHA-256 hashes of the
+ * exact stored bytes and URLs are immutable, so a cached entry can never go
+ * stale. This keeps warm server / serverless instances from re-reading the
+ * same photos from Postgres on every request.
+ */
+export function createImageCache(maxBytes = 24 * 1024 * 1024) {
+  const entries = new Map()
+  let totalBytes = 0
+
+  return {
+    get(id) {
+      const entry = entries.get(id)
+      if (!entry) return null
+      // Refresh LRU order.
+      entries.delete(id)
+      entries.set(id, entry)
+      return entry
+    },
+    delete(id) {
+      const existing = entries.get(id)
+      if (!existing) return
+      totalBytes -= existing.bytes.length
+      entries.delete(id)
+    },
+    set(id, image) {
+      const size = image?.bytes?.length ?? 0
+      if (!size || size > maxBytes) return
+      const existing = entries.get(id)
+      if (existing) {
+        totalBytes -= existing.bytes.length
+        entries.delete(id)
+      }
+      entries.set(id, image)
+      totalBytes += size
+      for (const [key, entry] of entries) {
+        if (totalBytes <= maxBytes) break
+        entries.delete(key)
+        totalBytes -= entry.bytes.length
+      }
+    },
+  }
 }
 
 export async function applySchema(pool) {
@@ -157,72 +206,88 @@ export function createNeonStore(pool, options = {}) {
   const stateId = options.stateId ?? DEFAULT_STATE_ID
   const historyLimit = options.historyLimit ?? HISTORY_LIMIT
   const historyIntervalMs = options.historyIntervalMs ?? HISTORY_INTERVAL_MS
-
-  async function ingestDataUrl(client, uploaded, dataUrl, meta = {}) {
-    const cached = uploaded.get(dataUrl)
-    if (cached) return cached
-
-    const parsed = parseDataUrl(dataUrl)
-    if (!parsed) return dataUrl
-
-    const id = hashImageBytes(parsed.bytes)
-    const { width, height } = extractWebpDimensions(parsed.bytes)
-
-    await client.query(
-      `INSERT INTO aurelle_images (id, mime, bytes, byte_size, kind, label, source_url, width, height)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       ON CONFLICT (id) DO UPDATE SET
-         kind = COALESCE(aurelle_images.kind, EXCLUDED.kind),
-         label = COALESCE(aurelle_images.label, EXCLUDED.label),
-         source_url = COALESCE(aurelle_images.source_url, EXCLUDED.source_url),
-         width = COALESCE(aurelle_images.width, EXCLUDED.width),
-         height = COALESCE(aurelle_images.height, EXCLUDED.height)`,
-      [
-        id,
-        parsed.mime,
-        parsed.bytes,
-        parsed.bytes.length,
-        meta.kind ?? 'upload',
-        meta.label ?? null,
-        meta.sourceUrl ?? null,
-        width,
-        height,
-      ],
-    )
-
-    const url = `/api/images/${id}`
-    uploaded.set(dataUrl, url)
-    return url
-  }
+  const historyRefreshMs = options.historyRefreshMs ?? HISTORY_REFRESH_MS
+  const imageCache = createImageCache(options.imageCacheBytes ?? 24 * 1024 * 1024)
 
   async function prepareState(state, client = pool) {
-    const uploaded = new Map()
-    let next = state
+    if (!Array.isArray(state?.wardrobe)) return state
 
-    if (Array.isArray(state?.wardrobe)) {
-      const wardrobe = [...state.wardrobe]
-      let changed = false
+    const uploads = new Map()
+    const wardrobe = [...state.wardrobe]
+    let changed = false
 
-      for (let index = 0; index < wardrobe.length; index += 1) {
-        const item = wardrobe[index]
-        const image = item?.image
-        if (typeof image !== 'string' || !image.startsWith('data:image/')) continue
+    for (let index = 0; index < wardrobe.length; index += 1) {
+      const item = wardrobe[index]
+      const image = item?.image
+      if (typeof image !== 'string' || !image.startsWith('data:image/')) continue
 
-        const url = await ingestDataUrl(client, uploaded, image, {
-          kind: 'upload',
+      let upload = uploads.get(image)
+      if (!upload) {
+        const parsed = parseDataUrl(image)
+        if (!parsed) continue
+        const id = hashImageBytes(parsed.bytes)
+        const { width, height } = extractWebpDimensions(parsed.bytes)
+        upload = {
+          id,
+          mime: parsed.mime,
+          bytes: parsed.bytes,
           label: item.name || item.id || null,
           sourceUrl: item.imageUrl || null,
-        })
-        if (url !== image) {
-          wardrobe[index] = { ...item, image: url }
-          changed = true
+          width,
+          height,
         }
+        uploads.set(image, upload)
       }
 
-      if (changed) next = { ...next, wardrobe }
+      const url = `/api/images/${upload.id}`
+      if (image !== url) {
+        wardrobe[index] = { ...item, image: url }
+        changed = true
+      }
     }
 
-    return next
+    if (uploads.size > 0) {
+      // Deduplicate identical bytes and insert every new upload in one round
+      // trip instead of one query per photo.
+      const byId = new Map()
+      for (const upload of uploads.values()) {
+        if (!byId.has(upload.id)) byId.set(upload.id, upload)
+      }
+      const rows = [...byId.values()]
+      const chunkSize = 200
+      for (let offset = 0; offset < rows.length; offset += chunkSize) {
+        const chunk = rows.slice(offset, offset + chunkSize)
+        const params = []
+        const placeholders = chunk.map((upload) => {
+          const base = params.length
+          params.push(
+            upload.id,
+            upload.mime,
+            upload.bytes,
+            upload.bytes.length,
+            'upload',
+            upload.label,
+            upload.sourceUrl,
+            upload.width,
+            upload.height,
+          )
+          return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9})`
+        })
+        await client.query(
+          `INSERT INTO aurelle_images (id, mime, bytes, byte_size, kind, label, source_url, width, height)
+           VALUES ${placeholders.join(', ')}
+           ON CONFLICT (id) DO UPDATE SET
+             kind = COALESCE(aurelle_images.kind, EXCLUDED.kind),
+             label = COALESCE(aurelle_images.label, EXCLUDED.label),
+             source_url = COALESCE(aurelle_images.source_url, EXCLUDED.source_url),
+             width = COALESCE(aurelle_images.width, EXCLUDED.width),
+             height = COALESCE(aurelle_images.height, EXCLUDED.height)`,
+          params,
+        )
+      }
+    }
+
+    return changed ? { ...state, wardrobe } : state
   }
 
   return {
@@ -262,22 +327,32 @@ export function createNeonStore(pool, options = {}) {
         // save has inserted but not yet referenced from its state row.
         await client.query('SELECT pg_advisory_xact_lock($1::bigint)', [728198412])
 
+        // Also fetch the image references from the currently stored state in
+        // SQL so we can tell whether this write could have orphaned an upload.
+        const current = await client.query(
+          `SELECT revision, updated_at,
+                  ARRAY(
+                    SELECT DISTINCT m[1]
+                    FROM regexp_matches(data::text, '/api/images/([a-f0-9]{16,64})', 'g') AS m
+                  ) AS image_ids
+           FROM aurelle_state
+           WHERE id = $1`,
+          [stateId],
+        )
+        const currentRow = current.rows[0]
+        const currentRevision = currentRow ? Number(currentRow.revision) : 0
         const expectedRevision = options?.expectedRevision
-        if (typeof expectedRevision === 'number' && Number.isFinite(expectedRevision)) {
-          const current = await client.query(
-            'SELECT revision, updated_at FROM aurelle_state WHERE id = $1',
-            [stateId],
-          )
-          const currentRow = current.rows[0]
-          const currentRevision = currentRow ? Number(currentRow.revision) : 0
-          if (currentRevision !== expectedRevision) {
-            await client.query('ROLLBACK')
-            return {
-              conflict: true,
-              revision: currentRevision,
-              updatedAt: currentRow ? new Date(currentRow.updated_at).toISOString() : null,
-              backend: 'neon',
-            }
+        if (
+          typeof expectedRevision === 'number' &&
+          Number.isFinite(expectedRevision) &&
+          currentRevision !== expectedRevision
+        ) {
+          await client.query('ROLLBACK')
+          return {
+            conflict: true,
+            revision: currentRevision,
+            updatedAt: currentRow ? new Date(currentRow.updated_at).toISOString() : null,
+            backend: 'neon',
           }
         }
 
@@ -292,46 +367,66 @@ export function createNeonStore(pool, options = {}) {
              data = EXCLUDED.data,
              revision = aurelle_state.revision + 1,
              updated_at = now()
-           RETURNING data, revision, updated_at`,
+           RETURNING revision, updated_at`,
           [stateId, json],
         )
         const row = rows[0]
 
+        // History is a recovery snapshot: insert a new snapshot at most once
+        // per interval, and refresh the current snapshot at most once per
+        // refresh window so recovery never lags far behind active editing
+        // without rewriting history on every single save.
+        let historyPruned = false
         const latest = await client.query(
-          'SELECT id, created_at FROM aurelle_state_history WHERE state_id = $1 ORDER BY id DESC LIMIT 1',
+          'SELECT id, created_at, updated_at FROM aurelle_state_history WHERE state_id = $1 ORDER BY id DESC LIMIT 1',
           [stateId],
         )
         const latestRow = latest.rows[0]
+        const now = Date.now()
         const latestTime = latestRow ? new Date(latestRow.created_at).getTime() : 0
-        if (latestRow && Date.now() - latestTime < historyIntervalMs) {
-          await client.query(
-            'UPDATE aurelle_state_history SET data = $1::jsonb, created_at = now() WHERE id = $2',
-            [json, latestRow.id],
-          )
-        } else {
+        const refreshedTime = latestRow ? new Date(latestRow.updated_at).getTime() : 0
+        if (!latestRow || now - latestTime >= historyIntervalMs) {
           await client.query(
             'INSERT INTO aurelle_state_history (state_id, data) VALUES ($1, $2::jsonb)',
             [stateId, json],
           )
+          const trimmed = await client.query(
+            `DELETE FROM aurelle_state_history
+             WHERE state_id = $1
+               AND id NOT IN (
+                 SELECT id FROM aurelle_state_history
+                 WHERE state_id = $1
+                 ORDER BY id DESC
+                 LIMIT $2
+               )`,
+            [stateId, historyLimit],
+          )
+          historyPruned = (trimmed.rowCount ?? 0) > 0
+        } else if (now - refreshedTime >= historyRefreshMs) {
+          await client.query(
+            'UPDATE aurelle_state_history SET data = $1::jsonb, updated_at = now() WHERE id = $2',
+            [json, latestRow.id],
+          )
         }
 
-        await client.query(
-          `DELETE FROM aurelle_state_history
-           WHERE state_id = $1
-             AND id NOT IN (
-               SELECT id FROM aurelle_state_history
-               WHERE state_id = $1
-               ORDER BY id DESC
-               LIMIT $2
-             )`,
-          [stateId, historyLimit],
-        )
+        // Prune orphaned uploads only when something could actually have been
+        // orphaned: an existing image reference disappeared from the state, or
+        // an old history snapshot holding a reference was just trimmed.
+        const newImageIds = collectImageIds(prepared)
+        const previousImageIds = currentRow?.image_ids ?? []
+        const droppedReference =
+          !currentRow || previousImageIds.some((id) => !newImageIds.has(id))
+        if (droppedReference || historyPruned) {
+          await pruneUnreferencedImages(client, imageCache)
+        }
 
-        await pruneUnreferencedImages(client)
         await client.query('COMMIT')
 
+        // Only echo the full state back when the server rewrote something
+        // (inline photos converted to stable URLs). Otherwise the client
+        // already holds the exact state, so skip the 100+ kB response body.
         return {
-          state: row.data,
+          ...(prepared !== state ? { state: prepared } : {}),
           revision: Number(row.revision),
           updatedAt: new Date(row.updated_at).toISOString(),
           bytes,
@@ -350,22 +445,30 @@ export function createNeonStore(pool, options = {}) {
     },
     async listHistory(limit) {
       const { rows } = await pool.query(
-        'SELECT id, data, created_at FROM aurelle_state_history WHERE state_id = $1 ORDER BY id DESC LIMIT $2',
+        `SELECT id, octet_length(data::text) AS bytes, created_at
+         FROM aurelle_state_history
+         WHERE state_id = $1
+         ORDER BY id DESC
+         LIMIT $2`,
         [stateId, limit],
       )
       return rows.map((row) => ({
         id: row.id,
-        bytes: Buffer.byteLength(JSON.stringify(row.data)),
+        bytes: Number(row.bytes),
         createdAt: new Date(row.created_at).toISOString(),
       }))
     },
     async readImage(id) {
+      const cached = imageCache.get(id)
+      if (cached) return cached
       const { rows } = await pool.query(
         'SELECT id, mime, bytes FROM aurelle_images WHERE id = $1',
         [id],
       )
       if (!rows[0]) return null
-      return { id: rows[0].id, mime: rows[0].mime, bytes: rows[0].bytes }
+      const image = { id: rows[0].id, mime: rows[0].mime, bytes: rows[0].bytes }
+      imageCache.set(id, image)
+      return image
     },
     async listImages(kind) {
       const { rows } = kind

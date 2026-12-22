@@ -20,7 +20,6 @@ import {
   syncPendingLocalState,
   fetchLatestState,
 } from '../lib/storage'
-import { warmOfflineImageCache } from '../lib/imageCache'
 import {
   applyLookPropagation as applyLookPropagationInState,
   findAssignment,
@@ -227,15 +226,22 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
   }, [state])
 
   // Every mutation goes through here: the ref is the source of truth so a
-  // burst of edits never reads a stale snapshot, and each change is written to
-  // SQLite/IndexedDB immediately instead of waiting on a long debounce.
+  // burst of edits never reads a stale snapshot. Local state updates right
+  // away; the server write is debounced and coalesced in storage.ts.
   const applyState = useCallback((updater: (current: AppState) => AppState) => {
-    const next = updater(latestState.current)
+    const previous = latestState.current
+    const next = updater(previous)
+    if (next === previous) {
+      return Promise.resolve({
+        ok: true,
+        conflict: false,
+        state: previous,
+      })
+    }
     latestState.current = next
     setState(next)
     setSaveStatus('saving')
-    queueStateSave(next)
-    return flushStateQueue()
+    return queueStateSave(next)
       .then((persisted) => {
         if (!persisted) {
           setSaveStatus('error')
@@ -308,27 +314,6 @@ export function WardrobeProvider({ children }: { children: ReactNode }) {
     window.addEventListener('online', handleOnline)
     return () => window.removeEventListener('online', handleOnline)
   }, [isLoaded])
-
-  // Warm IndexedDB offline image cache in the background using the browser's
-  // immutable HTTP cache (`force-cache`), so every wardrobe, material, sight
-  // and stay photo stays available offline.
-  useEffect(() => {
-    if (!isLoaded) return
-    const urls: string[] = []
-    for (const item of state.wardrobe) {
-      if (item.image) urls.push(item.image)
-    }
-    for (const entry of Object.values(state.materialImages ?? {})) {
-      urls.push(entry.thumb, entry.image)
-    }
-    for (const list of Object.values(state.sightImages ?? {})) {
-      for (const img of list) urls.push(img.src)
-    }
-    for (const stay of Object.values(state.stays ?? {})) {
-      for (const img of stay.images) urls.push(img.src)
-    }
-    return warmOfflineImageCache(urls)
-  }, [isLoaded, state.wardrobe, state.materialImages, state.sightImages, state.stays])
 
   useEffect(() => {
     const handleHide = () => {

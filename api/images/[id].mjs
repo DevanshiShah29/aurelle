@@ -23,6 +23,16 @@ export default async function handler(request, response) {
     return
   }
 
+  // Image bytes are content-addressed and immutable, so a matching ETag can
+  // be answered with 304 without touching the database at all.
+  const etag = `"${id}"`
+  if (request.headers['if-none-match'] === etag) {
+    response.setHeader('ETag', etag)
+    response.setHeader('Cache-Control', CACHE_CONTROL)
+    response.status(304).end()
+    return
+  }
+
   try {
     const store = await getNeonStore()
     const image = await store.readImage(id)
@@ -31,15 +41,8 @@ export default async function handler(request, response) {
       return
     }
 
-    const etag = `"${image.id}"`
     response.setHeader('ETag', etag)
     response.setHeader('Cache-Control', CACHE_CONTROL)
-
-    if (request.headers['if-none-match'] === etag) {
-      response.status(304).end()
-      return
-    }
-
     response.setHeader('Content-Type', image.mime)
     response.status(200).send(Buffer.from(image.bytes))
   } catch (error) {

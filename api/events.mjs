@@ -4,7 +4,7 @@ import { isAuthenticated } from '../server/auth.mjs'
 // Keep the stream short enough for a serverless invocation, then let
 // EventSource reconnect. Local development uses the long-lived SSE server.
 const STREAM_MS = 25_000
-const POLL_MS = 3_000
+const POLL_MS = 5_000
 
 export default async function handler(request, response) {
   if (request.method !== 'GET') {

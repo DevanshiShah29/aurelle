@@ -575,13 +575,10 @@ const server = createServer(async (request, response) => {
     const imageMatch = /^\/api\/images\/([a-f0-9]{16,64})$/.exec(url.pathname)
     if (imageMatch && request.method === 'GET') {
       if (!requireAuth(request, response)) return
-      const image = await store.readImage(imageMatch[1])
-      if (!image) {
-        send(response, 404, { error: 'Image not found' })
-        return
-      }
-
-      const etag = `"${image.id}"`
+      const imageId = imageMatch[1]
+      const etag = `"${imageId}"`
+      // Content-addressed immutable image: answer conditional requests from
+      // the ETag without a database round trip.
       if (request.headers['if-none-match'] === etag) {
         response.writeHead(304, {
           ETag: etag,
@@ -589,6 +586,12 @@ const server = createServer(async (request, response) => {
           'Access-Control-Allow-Origin': '*',
         })
         response.end()
+        return
+      }
+
+      const image = await store.readImage(imageId)
+      if (!image) {
+        send(response, 404, { error: 'Image not found' })
         return
       }
 
