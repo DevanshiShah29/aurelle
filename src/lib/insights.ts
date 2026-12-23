@@ -68,6 +68,44 @@ export interface WardrobeUtilisationInsights {
   neverUsed: WardrobeItem[]
 }
 
+export interface CurrencyPricingSummary {
+  currency: string
+  totalValue: number
+  pricedCount: number
+  averagePrice: number
+  /** Priced pieces worn on at least one trip day. */
+  wornCount: number
+  /** Total trip days across priced pieces (Primary/Backup on one day count once). */
+  totalWears: number
+  /** Value of worn priced pieces divided by total wears; null when nothing is worn. */
+  averageCostPerWear: number | null
+}
+
+export interface PiecePricingEntry {
+  item: WardrobeItem
+  price: number
+  currency: string
+  /** Distinct trip days wearing this piece (matches the piece editor's wears). */
+  wearCount: number
+  /** Price divided by wears; null when the piece has not been worn on a trip day. */
+  costPerWear: number | null
+}
+
+export interface WardrobePricingInsights {
+  /** Owned pieces with a recorded, valid purchase price. */
+  pricedCount: number
+  /** Owned pieces without a recorded, valid purchase price. */
+  unpricedCount: number
+  /** Per-currency totals, largest priced count first. */
+  summaries: CurrencyPricingSummary[]
+  /** Currency used for the ranked piece lists; null when no prices are recorded. */
+  primaryCurrency: string | null
+  /** Highest purchase prices in the primary currency, most expensive first. */
+  highestPrice: PiecePricingEntry[]
+  /** Lowest cost per wear among worn pieces in the primary currency. */
+  bestValue: PiecePricingEntry[]
+}
+
 export interface WardrobeInsights {
   ownedCount: number
   colours: ColourInsightRow[]
@@ -76,7 +114,17 @@ export interface WardrobeInsights {
   warmth: DistributionInsightRow[]
   materials: DistributionInsightRow[]
   utilisation: WardrobeUtilisationInsights
+  pricing: WardrobePricingInsights
   coverage: WardrobeInsightCoverage
+}
+
+function validItemPrice(item: WardrobeItem): number | null {
+  const price = item.price
+  return typeof price === 'number' && Number.isFinite(price) && price > 0 ? price : null
+}
+
+function itemCurrency(item: WardrobeItem): string {
+  return item.priceCurrency?.trim() || '₹'
 }
 
 /** Display-only fallback for legacy/unexpected categories; not a storage category. */
@@ -198,6 +246,77 @@ export function buildWardrobeInsights(
   )
   neverUsed.sort((a, b) => a.name.localeCompare(b.name))
 
+  const currencyStats = new Map<
+    string,
+    { totalValue: number; pricedCount: number; wornCount: number; wornValue: number; totalWears: number }
+  >()
+  const pricedEntries: PiecePricingEntry[] = []
+  for (const item of owned) {
+    const price = validItemPrice(item)
+    if (price === null) continue
+    const currency = itemCurrency(item)
+    const wearCount = tripDayCountByItem.get(item.id) ?? 0
+    const costPerWear = wearCount > 0 ? price / wearCount : null
+    pricedEntries.push({ item, price, currency, wearCount, costPerWear })
+
+    const stats = currencyStats.get(currency) ?? {
+      totalValue: 0,
+      pricedCount: 0,
+      wornCount: 0,
+      wornValue: 0,
+      totalWears: 0,
+    }
+    stats.totalValue += price
+    stats.pricedCount += 1
+    if (wearCount > 0) {
+      stats.wornCount += 1
+      stats.wornValue += price
+      stats.totalWears += wearCount
+    }
+    currencyStats.set(currency, stats)
+  }
+
+  const pricingSummaries: CurrencyPricingSummary[] = Array.from(currencyStats.entries())
+    .map(([currency, stats]) => ({
+      currency,
+      totalValue: stats.totalValue,
+      pricedCount: stats.pricedCount,
+      averagePrice: stats.pricedCount > 0 ? stats.totalValue / stats.pricedCount : 0,
+      wornCount: stats.wornCount,
+      totalWears: stats.totalWears,
+      averageCostPerWear: stats.totalWears > 0 ? stats.wornValue / stats.totalWears : null,
+    }))
+    .sort((a, b) => b.pricedCount - a.pricedCount || a.currency.localeCompare(b.currency))
+
+  const primaryCurrency = pricingSummaries[0]?.currency ?? null
+  const primaryEntries = primaryCurrency
+    ? pricedEntries.filter((entry) => entry.currency === primaryCurrency)
+    : []
+
+  const highestPrice = [...primaryEntries]
+    .sort((a, b) => b.price - a.price || a.item.name.localeCompare(b.item.name))
+    .slice(0, 5)
+
+  const bestValue = primaryEntries
+    .filter((entry) => entry.costPerWear !== null)
+    .sort(
+      (a, b) =>
+        (a.costPerWear ?? Infinity) - (b.costPerWear ?? Infinity) ||
+        b.wearCount - a.wearCount ||
+        a.price - b.price ||
+        a.item.name.localeCompare(b.item.name),
+    )
+    .slice(0, 5)
+
+  const pricing: WardrobePricingInsights = {
+    pricedCount: pricedEntries.length,
+    unpricedCount: ownedCount - pricedEntries.length,
+    summaries: pricingSummaries,
+    primaryCurrency,
+    highestPrice,
+    bestValue,
+  }
+
   const colours: ColourInsightRow[] = COLOUR_GROUPS.flatMap((group) => {
     const count = colourCounts.get(group.key) ?? 0
     if (count === 0) return []
@@ -283,6 +402,7 @@ export function buildWardrobeInsights(
       versatileCount,
       neverUsed,
     },
+    pricing,
     coverage: { colourMissing, materialMissing, categoryMissing },
   }
 }
@@ -307,4 +427,10 @@ export function categoryCoverageNote(categoryMissing: number) {
   const piece = categoryMissing === 1 ? 'piece uses' : 'pieces use'
   const pronoun = categoryMissing === 1 ? 'It is' : 'They are'
   return `${categoryMissing} owned ${piece} a category outside the standard list. ${pronoun} already counted in the Other row above — this note is not an additional count.`
+}
+
+export function priceCoverageNote(priceMissing: number) {
+  if (priceMissing === 0) return 'Every owned piece has a recorded purchase price.'
+  if (priceMissing === 1) return '1 owned piece has no purchase price recorded yet.'
+  return `${priceMissing} owned pieces have no purchase price recorded yet.`
 }

@@ -1,9 +1,10 @@
 import { Component, Suspense, lazy, type ErrorInfo, type ReactNode } from 'react'
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { HashRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
 import { Toast, WishlistUndoNotice } from './components/ui'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { WardrobeProvider, useWardrobe } from './context/WardrobeContext'
+import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 
 const HomePage = lazy(() =>
@@ -77,11 +78,40 @@ function AppRoutes() {
   )
 }
 
+/**
+ * Public routes shown while signed out. The landing page lives at `/`; the
+ * existing login flow stays at `/login`; every other hash (including private
+ * app paths) falls through to the login screen.
+ */
+function PublicRoutes() {
+  return (
+    <HashRouter>
+      <Suspense fallback={<LoadingScreen />}>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route
+            path="/login"
+            element={
+              <>
+                <Link to="/" className="lp-login-back">
+                  ← Back to Aurelle
+                </Link>
+                <LoginPage />
+              </>
+            }
+          />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </Suspense>
+    </HashRouter>
+  )
+}
+
 function AuthGate() {
   const { status } = useAuth()
 
   if (status === 'checking') return <LoadingScreen />
-  if (status === 'unauthenticated') return <LoginPage />
+  if (status === 'unauthenticated') return <PublicRoutes />
 
   // `offline` means the API is unreachable: fall back to the existing local
   // wardrobe behaviour so the app still opens without a connection.

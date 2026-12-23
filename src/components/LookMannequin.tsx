@@ -143,6 +143,7 @@ export function LookMannequin({
   size = 'card',
   onRemove,
   showIds = true,
+  forceFigure = false,
   label,
 }: {
   pieces: MannequinPiece[]
@@ -150,6 +151,12 @@ export function LookMannequin({
   /** When provided, each garment gets a remove button (studio use). */
   onRemove?: (category: SelectionCategory, item: WardrobeItem) => void
   showIds?: boolean
+  /**
+   * Draw pieces on the figure even when silhouettes are partial or low
+   * confidence. Used by the look composer so building a look stays on the
+   * mannequin while pieces are being added.
+   */
+  forceFigure?: boolean
   label?: string
 }) {
   const gradientId = `mannequin-body-${useId().replace(/:/g, '')}`
@@ -191,12 +198,13 @@ export function LookMannequin({
         src={piece.item.image}
         alt=""
         className="mannequin-garment"
+        trimTransparent={piece.category === 'shoes'}
         fallback={<span className="mannequin-fallback">{piece.item.id}</span>}
       />
     </span>
   )
 
-  if (resolution.requiresFlatLay) {
+  if (resolution.requiresFlatLay && !forceFigure) {
     return (
       <FlatLayLook
         pieces={pieces}

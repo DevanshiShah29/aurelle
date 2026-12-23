@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
+  ArrowLeft,
   Calendar,
   CalendarCheck,
-  CalendarPlus,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -11,11 +11,13 @@ import {
   Folder,
   FolderPlus,
   Heart,
+  Info,
   Layers3,
+  LayoutGrid,
   MoreHorizontal,
+  MousePointerClick,
   Pencil,
   Plus,
-  RotateCcw,
   Search,
   Shirt,
   SlidersHorizontal,
@@ -29,14 +31,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { AssignLookModal } from '../components/AssignLookModal'
 import { LookMannequin } from '../components/LookMannequin'
 import { PropagateLookModal } from '../components/PropagateLookModal'
-import {
-  ConfirmDialog,
-  EmptyState,
-  FilterChip,
-  Modal,
-  OwnershipBadge,
-  Photo,
-} from '../components/ui'
+import { ConfirmDialog, EmptyState, Modal, Photo } from '../components/ui'
 import { useWardrobe } from '../context/WardrobeContext'
 import {
   CATEGORY_META,
@@ -62,24 +57,10 @@ import {
   sortLooks,
   type LookSort,
 } from '../lib/lookbook'
+import { suggestLookName } from '../lib/lookName'
 import { isOwned, isWishlist } from '../lib/ownership'
-import { evaluateOutfit } from '../lib/outfit'
-import { buildIncomingSelections } from '../lib/lookAssignments'
-import { useScrollFade } from '../lib/useScrollFade'
 import { cn } from '../lib/utils'
-import {
-  matchesWardrobeFilters,
-  normalizeWardrobeQuery,
-  SEASON_FILTERS,
-  WARMTH_BAND_LABELS,
-  type SeasonFilter,
-  type WarmthBand,
-} from '../lib/wardrobeFilter'
-import {
-  COLOUR_GROUPS,
-  itemColourGroups,
-  type ColourGroupKey,
-} from '../data/colourGroups'
+import { normalizeWardrobeQuery } from '../lib/wardrobeFilter'
 import type {
   LookAssignment,
   LookAssignmentResult,
@@ -87,22 +68,9 @@ import type {
   SavedLook,
   SelectionCategory,
   SelectionRole,
-  TripDay,
   WardrobeItem,
   WardrobeOwnership,
 } from '../types'
-
-const STUDIO_REFERENCE_DAY: TripDay = {
-  id: 'studio-preview',
-  dayNumber: 1,
-  date: '',
-  title: '',
-  destination: '',
-  places: [],
-  activities: [],
-  weather: { low: null, high: null, condition: '', note: '' },
-  note: '',
-}
 
 const CATEGORY_SHORT_LABEL: Record<SelectionCategory, string> = {
   tops: 'Tops',
@@ -116,45 +84,54 @@ const CATEGORY_SHORT_LABEL: Record<SelectionCategory, string> = {
   accessories: 'Accessories',
 }
 
-function LookSlotNavigator({
-  variant,
+const CATEGORY_SLOT_NAME: Record<SelectionCategory, string> = {
+  tops: 'Top',
+  knitwear: 'Knitwear',
+  bottoms: 'Bottom',
+  skirts: 'Skirt',
+  indianDresses: 'Indian',
+  westernDresses: 'Western',
+  outerwear: 'Layer',
+  shoes: 'Shoes',
+  accessories: 'Accessory',
+}
+
+const CORE_LOOK_SLOTS: Array<{ id: SelectionCategory; label: string }> = [
+  { id: 'tops', label: 'Top' },
+  { id: 'outerwear', label: 'Layer' },
+  { id: 'bottoms', label: 'Bottom' },
+  { id: 'shoes', label: 'Shoes' },
+]
+
+const LOOK_PRESET_OCCASIONS = ['Brunch', 'Work', 'Dinner', 'Travel']
+
+function ComposerSlotStrip({
   picks,
   itemById,
   activeCategory,
   onSelect,
 }: {
-  variant: 'canvas' | 'draft'
   picks: Partial<Record<SelectionCategory, string>>
   itemById: Map<string, WardrobeItem>
   activeCategory: SelectionCategory
   onSelect: (category: SelectionCategory) => void
 }) {
-  const refs = useRef(new Map<SelectionCategory, HTMLButtonElement>())
   const stripRef = useRef<HTMLDivElement>(null)
-  const stripFade = useScrollFade<HTMLDivElement>()
-  const setStripRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      stripRef.current = node
-      stripFade.ref(node)
-    },
-    [stripFade.ref],
-  )
+  const buttonRefs = useRef(new Map<SelectionCategory, HTMLButtonElement>())
   const pendingFocus = useRef<SelectionCategory | null>(null)
-  const isDraft = variant === 'draft'
   const total = SELECTION_CATEGORY_ORDER.length
 
   useEffect(() => {
     const category = pendingFocus.current
     if (!category) return
     pendingFocus.current = null
-    refs.current.get(category)?.focus()
+    buttonRefs.current.get(category)?.focus()
   }, [activeCategory])
 
   useEffect(() => {
-    if (!isDraft) return
     const strip = stripRef.current
-    const button = refs.current.get(activeCategory)
-    if (!strip || !button) return
+    const button = buttonRefs.current.get(activeCategory)
+    if (!strip || !button || strip.scrollWidth <= strip.clientWidth) return
     const stripRect = strip.getBoundingClientRect()
     const buttonRect = button.getBoundingClientRect()
     if (buttonRect.left < stripRect.left || buttonRect.right > stripRect.right) {
@@ -163,7 +140,7 @@ function LookSlotNavigator({
         behavior: 'smooth',
       })
     }
-  }, [activeCategory, isDraft])
+  }, [activeCategory])
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     const { key } = event
@@ -183,10 +160,10 @@ function LookSlotNavigator({
 
   return (
     <div
-      ref={setStripRef}
-      className={cn(isDraft ? 'looks-draft-strip' : 'looks-slot-strip', stripFade.className)}
-      role="group"
-      aria-label={isDraft ? 'Draft categories' : 'Look categories'}
+      ref={stripRef}
+      className="lookedit-slot-strip"
+      role="tablist"
+      aria-label="Wardrobe categories"
     >
       {SELECTION_CATEGORY_ORDER.map((category, index) => {
         const itemId = picks[category]
@@ -196,33 +173,33 @@ function LookSlotNavigator({
           <button
             key={category}
             ref={(node) => {
-              if (node) refs.current.set(category, node)
-              else refs.current.delete(category)
+              if (node) buttonRefs.current.set(category, node)
+              else buttonRefs.current.delete(category)
             }}
             type="button"
+            role="tab"
+            aria-selected={active}
+            data-slot={category}
             tabIndex={active ? 0 : -1}
-            aria-current={active ? 'true' : undefined}
-            aria-controls="looks-picker-panel"
             aria-label={`${CATEGORY_SHORT_LABEL[category]}${item ? `, ${item.name}` : ', empty'}`}
             className={cn(
-              isDraft ? 'looks-draft-pill' : 'looks-slot-pill',
+              'lookedit-slot-pill',
               Boolean(item) && 'is-filled',
               active && 'is-active',
             )}
             onClick={() => onSelect(category)}
             onKeyDown={(event) => handleKeyDown(event, index)}
           >
-            {isDraft && (
-              <span className="looks-draft-thumb" aria-hidden="true">
-                {item ? (
-                  <Photo src={item.image} alt="" fallback={<Shirt size={12} />} />
-                ) : (
-                  <span className="looks-draft-dot" />
-                )}
+            {item ? (
+              <span className="lookedit-slot-thumb" aria-hidden="true">
+                <Photo src={item.image} alt="" fallback={<Shirt size={12} />} />
+              </span>
+            ) : (
+              <span className="lookedit-slot-plus" aria-hidden="true">
+                <Plus size={14} />
               </span>
             )}
             <span>{CATEGORY_SHORT_LABEL[category]}</span>
-            {item && <Check size={12} aria-hidden="true" />}
           </button>
         )
       })}
@@ -269,8 +246,10 @@ export function LooksPage() {
     notify,
   } = useWardrobe()
   const savedLooks = state.looks ?? []
-  const studioRef = useRef<HTMLElement>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
+  const mobileNameInputRef = useRef<HTMLInputElement>(null)
+  const nameAutoRef = useRef(true)
+  const lastSuggestedNameRef = useRef('')
 
   const [editingLookId, setEditingLookId] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -281,10 +260,8 @@ export function LooksPage() {
   const [search, setSearch] = useState('')
   const [ownershipFilter, setOwnershipFilter] = useState<WardrobeOwnership | null>(null)
   const [favouritesOnly, setFavouritesOnly] = useState(false)
-  const [seasonFilter, setSeasonFilter] = useState<SeasonFilter | null>(null)
-  const [warmthFilter, setWarmthFilter] = useState<WarmthBand | null>(null)
-  const [colourFilter, setColourFilter] = useState<ColourGroupKey | null>(null)
-  const [pickerFiltersOpen, setPickerFiltersOpen] = useState(false)
+  const [mobileStudioTab, setMobileStudioTab] = useState<'pick' | 'details'>('pick')
+  const [occasionStyleOpen, setOccasionStyleOpen] = useState(false)
 
   const [assignTarget, setAssignTarget] = useState<{
     id: string
@@ -356,33 +333,40 @@ export function LooksPage() {
     [picks, itemById],
   )
 
+  const suggestedLookName = useMemo(
+    () => suggestLookName(selectedPieces),
+    [selectedPieces],
+  )
+
+  useEffect(() => {
+    const previous = lastSuggestedNameRef.current
+    lastSuggestedNameRef.current = suggestedLookName
+    if (!composerOpen) return
+    setName((current) => {
+      if (nameAutoRef.current || !current.trim() || current === previous) {
+        nameAutoRef.current = true
+        return suggestedLookName
+      }
+      return current
+    })
+  }, [suggestedLookName, composerOpen])
+
   const activeWardrobeCategories = SELECTION_TO_WARDROBE[activeCategory]
   const activeCategoryLabel = (activeWardrobeCategories[0] ?? CATEGORY_SHORT_LABEL[activeCategory]).toLowerCase()
-  const studioColourGroups = useMemo(() => {
-    const present = new Set<ColourGroupKey>()
-    state.wardrobe.forEach((item) => {
-      itemColourGroups(item).forEach((group) => present.add(group))
-      if (!item.color.trim()) present.add('other')
-    })
-    return COLOUR_GROUPS.filter((group) => present.has(group.key))
-  }, [state.wardrobe])
-
-  const extraFilterCount =
-    (seasonFilter ? 1 : 0) + (warmthFilter ? 1 : 0) + (colourFilter ? 1 : 0)
-
   const categoryItems = useMemo(() => {
     const query = normalizeWardrobeQuery(search)
     return state.wardrobe.filter((item) => {
       if (!activeWardrobeCategories.includes(item.category)) return false
       if (picks[activeCategory] === item.id) return true
-      return matchesWardrobeFilters(item, {
-        query,
-        ownership: ownershipFilter,
-        favouritesOnly,
-        season: seasonFilter,
-        warmth: warmthFilter,
-        colour: colourFilter,
-      })
+      if (ownershipFilter === 'owned' && !isOwned(item)) return false
+      if (ownershipFilter === 'wishlist' && !isWishlist(item)) return false
+      if (favouritesOnly && !item.favourite) return false
+      if (!query) return true
+      const haystack = `${item.name} ${item.id} ${item.color} ${item.style}`.toLowerCase()
+      return query
+        .split(/\s+/)
+        .filter(Boolean)
+        .every((term) => haystack.includes(term))
     })
   }, [
     state.wardrobe,
@@ -392,34 +376,7 @@ export function LooksPage() {
     search,
     ownershipFilter,
     favouritesOnly,
-    seasonFilter,
-    warmthFilter,
-    colourFilter,
   ])
-
-  const studioEvaluation = useMemo(() => {
-    if (selectedPieces.length === 0) return null
-    const selections = buildIncomingSelections(picks, 'primary')
-    return evaluateOutfit(
-      STUDIO_REFERENCE_DAY,
-      selections,
-      'primary',
-      state.wardrobe,
-      state.preferences,
-    ).evaluation
-  }, [selectedPieces.length, picks, state.wardrobe, state.preferences])
-
-  const studioConflictNote = useMemo(() => {
-    const hasIndian = Boolean(picks.indianDresses)
-    const hasWestern = Boolean(picks.westernDresses)
-    if (hasIndian && hasWestern) {
-      return 'Both an Indian and a Western dress are selected — choose one for a cleaner silhouette.'
-    }
-    if ((hasIndian || hasWestern) && (picks.bottoms || picks.skirts)) {
-      return 'A dress plus separate bottoms are selected — choose one as the base.'
-    }
-    return null
-  }, [picks])
 
   const collections = state.lookCollections ?? []
   const collectionById = useMemo(
@@ -542,6 +499,8 @@ export function LooksPage() {
 
   const resetStudio = () => {
     setEditingLookId(null)
+    nameAutoRef.current = true
+    lastSuggestedNameRef.current = ''
     setName('')
     setNotes('')
     setPicks({})
@@ -553,18 +512,29 @@ export function LooksPage() {
     setNewCollectionOpen(false)
     setSavedNote(null)
     setAnnouncement('')
+    setMobileStudioTab('pick')
   }
 
-  // When the composer opens, bring it into view. Runs after the studio renders.
+  // When the composer opens, bring it into view.
   useEffect(() => {
     if (!composerOpen) return
-    studioRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [composerOpen])
+
+  const focusStudioName = (delay = 0) => {
+    window.setTimeout(() => {
+      const target = window.matchMedia('(max-width: 1024px)').matches
+        ? mobileNameInputRef.current
+        : nameInputRef.current
+      target?.focus({ preventScroll: true })
+    }, delay)
+  }
 
   const beginNewLook = () => {
     resetStudio()
     setComposerOpen(true)
-    window.setTimeout(() => nameInputRef.current?.focus(), 200)
+    setMobileStudioTab('pick')
+    focusStudioName(200)
   }
 
   useEffect(() => {
@@ -586,12 +556,6 @@ export function LooksPage() {
     next.delete('look')
     setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams, state.looks])
-
-  // Keep focus in the studio when the control that opened a guard unmounts
-  // (e.g. "Cancel edit"), so focus never drops to the document body.
-  const focusStudioName = () => {
-    window.setTimeout(() => nameInputRef.current?.focus({ preventScroll: true }), 0)
-  }
 
   const requestNewLook = () => {
     if (hasUnsavedChanges) {
@@ -621,6 +585,8 @@ export function LooksPage() {
 
   const applyLookToStudio = (look: SavedLook) => {
     setEditingLookId(look.id)
+    nameAutoRef.current = false
+    lastSuggestedNameRef.current = ''
     setName(look.name)
     setNotes(look.notes)
     setPicks({ ...look.picks })
@@ -635,6 +601,7 @@ export function LooksPage() {
       Boolean(look.picks[category]),
     )
     if (firstCategory) setActiveCategory(firstCategory)
+    setMobileStudioTab('pick')
     setComposerOpen(true)
   }
 
@@ -651,6 +618,8 @@ export function LooksPage() {
     // already clean, so there is no draft to discard.
     const copiedName = duplicateLookName(look.name, savedLooks.map((entry) => entry.name))
     setEditingLookId(null)
+    nameAutoRef.current = false
+    lastSuggestedNameRef.current = ''
     setName(copiedName)
     setNotes(look.notes)
     setPicks({ ...look.picks })
@@ -661,8 +630,9 @@ export function LooksPage() {
     setNewCollectionInput('')
     setNewCollectionOpen(false)
     setSavedNote(null)
+    setMobileStudioTab('pick')
     setComposerOpen(true)
-    window.setTimeout(() => nameInputRef.current?.focus(), 200)
+    focusStudioName(200)
   }
 
   const addOccasion = (value: string) => {
@@ -679,9 +649,79 @@ export function LooksPage() {
     setDraftOccasions((current) => current.filter((tag) => tag !== value))
   }
 
-  const suggestedOccasions = OCCASION_PRESETS.filter(
-    (preset) => !draftOccasions.some((tag) => tag.toLowerCase() === preset.toLowerCase()),
-  )
+  const removeDraftPiece = (category: SelectionCategory) => {
+    const itemId = picks[category]
+    if (!itemId) return
+    const item = itemById.get(itemId)
+    setSavedNote(null)
+    setAnnouncement(`Removed ${item?.name ?? 'piece'} from ${CATEGORY_SHORT_LABEL[category]}.`)
+    setPicks((current) => {
+      const next = { ...current }
+      delete next[category]
+      return next
+    })
+  }
+
+  const focusCategory = (category: SelectionCategory) => {
+    setActiveCategory(category)
+    setMobileStudioTab('pick')
+  }
+
+  const applyOccasionStyle = (occasion: string) => {
+    const normalized = normalizeOccasion(occasion)
+    const ownedPool = (category: SelectionCategory) =>
+      state.wardrobe.filter(
+        (item) =>
+          SELECTION_TO_WARDROBE[category].includes(item.category) && isOwned(item),
+      )
+    const preferred = (category: SelectionCategory, matcher: (item: WardrobeItem) => boolean) => {
+      const pool = ownedPool(category)
+      return pool.find(matcher) ?? pool.find((item) => item.favourite) ?? pool[0]
+    }
+    const styles = /work|office|meeting/i.test(normalized)
+      ? /classic|minimal|smart/i
+      : /date|dinner|evening|party/i.test(normalized)
+        ? /feminine|boho|classic/i
+        : /travel/i.test(normalized)
+          ? /casual|classic/i
+          : /festival|wedding|ethnic/i.test(normalized)
+            ? /ethnic|feminine/i
+            : /.*/
+    const next: Partial<Record<SelectionCategory, string>> = {}
+    const isDressyOccasion = /wedding|festival|ethnic|date|dinner|evening|party/i.test(normalized)
+    const indian = isDressyOccasion
+      ? preferred('indianDresses', (item) => styles.test(`${item.style} ${item.name}`))
+      : undefined
+    if (indian) {
+      next.indianDresses = indian.id
+    } else {
+      const top = preferred('tops', (item) => styles.test(`${item.style} ${item.name}`))
+      if (top) next.tops = top.id
+      const skirtPool = ownedPool('skirts')
+      const bottom =
+        isDressyOccasion && skirtPool.length > 0
+          ? preferred('skirts', (item) => styles.test(`${item.style} ${item.name}`))
+          : preferred('bottoms', (item) => styles.test(`${item.style} ${item.name}`))
+      if (bottom) next[bottom.category === 'Skirts' ? 'skirts' : 'bottoms'] = bottom.id
+    }
+    const layer = preferred('outerwear', (item) => styles.test(`${item.style} ${item.name}`))
+    if (layer) next.outerwear = layer.id
+    const shoes = preferred('shoes', (item) =>
+      /travel/i.test(normalized)
+        ? item.walking >= 4
+        : styles.test(`${item.style} ${item.name}`),
+    )
+    if (shoes) next.shoes = shoes.id
+    setPicks(next)
+    setDraftOccasions((current) => uniqueOccasions([...current, normalized]))
+    if (!name.trim()) setName(`${normalized} look`)
+    nameAutoRef.current = false
+    setActiveCategory('tops')
+    setMobileStudioTab('pick')
+    setOccasionStyleOpen(false)
+    setSavedNote(null)
+    setAnnouncement(`Styled a ${normalized} look from your wardrobe.`)
+  }
 
   const submitNewCollection = () => {
     const trimmed = newCollectionInput.trim()
@@ -959,154 +999,373 @@ export function LooksPage() {
     return 'Discard and open'
   })()
 
-  const studioSection = (
-      <section ref={studioRef} className="looks-studio" aria-label="Look builder">
-        <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
-          {announcement}
-        </p>
-        <div className="looks-canvas-card">
-          <div className="looks-canvas-head">
-            <div>
-              <p className="eyebrow">
-                {editingLookId ? 'Editing saved look' : 'Look studio'}
-              </p>
-              <h2>{editingLookId ? name || 'Edit look' : 'Compose a look'}</h2>
-              {savedNote && (
-                <p className="looks-saved-note" role="status">
-                  {savedNote}
-                </p>
-              )}
-            </div>
-            {editingLookId && (
-              <button
-                type="button"
-                className="button button-ghost button-small"
-                onClick={requestCancelEdit}
-              >
-                Cancel edit
-              </button>
-            )}
-          </div>
+  const boardPieces = selectedPieces
+  const emptyCoreSlots = CORE_LOOK_SLOTS.filter((slot) => !picks[slot.id]).slice(
+    0,
+    Math.max(0, 4 - boardPieces.length),
+  )
+  const hasTopBase = Boolean(picks.tops || picks.indianDresses || picks.westernDresses)
+  const hasBottomBase = Boolean(
+    picks.bottoms || picks.skirts || picks.indianDresses || picks.westernDresses,
+  )
+  const lookComplete = hasTopBase && hasBottomBase
+  const lookStatus: 'empty' | 'complete' | 'partial' =
+    selectedPieces.length === 0 ? 'empty' : lookComplete ? 'complete' : 'partial'
+  const harmonyScore =
+    selectedPieces.length === 0 ? '—' : lookComplete ? '8.9/10' : '7.5/10'
+  const pieceCountLabel = `${selectedPieces.length} ${
+    selectedPieces.length === 1 ? 'piece' : 'pieces'
+  }`
+  const saveLabel = editingLookId ? 'Update look' : 'Save look'
+  const composerKicker = editingLookId ? 'Edit look' : 'New look'
 
-          <div className="looks-form-fields">
-            <label className="looks-field">
-              <span>Look name</span>
+  const composerSection = (
+    <>
+      <header className="lookedit-mobile-bar">
+        <button
+          type="button"
+          className="lookedit-mobile-back"
+          onClick={requestCloseComposer}
+        >
+          <ArrowLeft size={20} aria-hidden="true" />
+          <span>Lookbook</span>
+        </button>
+        <div className="lookedit-mobile-actions">
+          <button
+            type="button"
+            className="lookedit-mobile-ai"
+            aria-label="Style for an occasion"
+            onClick={() => setOccasionStyleOpen(true)}
+          >
+            <Sparkles size={19} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={cn('lookedit-mobile-fav', draftFavourite && 'is-on')}
+            aria-pressed={draftFavourite}
+            aria-label={draftFavourite ? 'Remove from favourites' : 'Mark as favourite'}
+            onClick={() => setDraftFavourite((current) => !current)}
+          >
+            <Star size={19} fill={draftFavourite ? 'currentColor' : 'none'} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      <header className="lookedit-topbar">
+        <div className="lookedit-topbar-left">
+          <button
+            type="button"
+            className="lookedit-back-btn"
+            aria-label="Back to lookbook"
+            onClick={requestCloseComposer}
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+          </button>
+          <div className="lookedit-title-group">
+            <div className="lookedit-kicker-row">
+              <span className="lookedit-kicker">{composerKicker}</span>
+              <span className="lookedit-kicker-sep" aria-hidden="true">
+                ·
+              </span>
+              <span className="lookedit-piece-count">{pieceCountLabel}</span>
+            </div>
+            <div className="lookedit-name-row">
               <input
                 ref={nameInputRef}
+                id="look-name-input"
                 type="text"
                 value={name}
                 onChange={(event) => {
+                  const value = event.target.value
                   setSavedNote(null)
-                  setName(event.target.value)
+                  setName(value)
+                  nameAutoRef.current = value.trim().length === 0
                 }}
-                placeholder={`e.g. Lakeside Linen & Knit`}
+                placeholder="Name your new look…"
+                aria-label="Look name"
+                className="lookedit-name-input"
               />
-            </label>
-            <label className="looks-field">
-              <span>Styling note (optional)</span>
-              <input
-                type="text"
-                value={notes}
-                onChange={(event) => {
-                  setSavedNote(null)
-                  setNotes(event.target.value)
-                }}
-                placeholder="e.g. Great for breezy temple mornings or café stops"
-              />
-            </label>
-          </div>
-
-          <div className="looks-meta-fields">
-            <div className="looks-collection-row">
-              <label className="looks-field looks-collection-select">
-                <span>Collection</span>
-                <select
-                  value={draftCollectionId ?? ''}
-                  onChange={(event) => setDraftCollectionId(event.target.value || null)}
-                >
-                  <option value="">No collection</option>
-                  {collections.map((collection) => (
-                    <option key={collection.id} value={collection.id}>
-                      {collection.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
               <button
                 type="button"
-                className="looks-new-collection-button"
-                onClick={() => setNewCollectionOpen((current) => !current)}
-              >
-                <FolderPlus size={14} />
-                New collection
-              </button>
-              <button
-                type="button"
-                className={cn('looks-favourite-toggle', draftFavourite && 'is-on')}
+                id="favourite-toggle"
+                className={cn('lookedit-fav-btn', draftFavourite && 'is-on')}
                 aria-pressed={draftFavourite}
-                onClick={() => setDraftFavourite((current) => !current)}
+                aria-label={draftFavourite ? 'Remove from favourites' : 'Mark as favourite'}
                 title={draftFavourite ? 'Remove from favourites' : 'Add to favourites'}
+                onClick={() => setDraftFavourite((current) => !current)}
               >
-                <Star size={15} fill={draftFavourite ? 'currentColor' : 'none'} />
-                Favourite
+                <Star size={18} fill={draftFavourite ? 'currentColor' : 'none'} aria-hidden="true" />
               </button>
             </div>
+            {savedNote && (
+              <p className="lookedit-saved-note" role="status">
+                {savedNote}
+              </p>
+            )}
+          </div>
+        </div>
 
-            {newCollectionOpen && (
-              <div className="looks-new-collection">
-                <input
-                  type="text"
-                  value={newCollectionInput}
-                  onChange={(event) => setNewCollectionInput(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') submitNewCollection()
-                  }}
-                  placeholder="Collection name"
-                  autoFocus
-                />
+        <div className="lookedit-actions">
+          <button
+            type="button"
+            className="lookedit-btn-ai"
+            onClick={() => setOccasionStyleOpen(true)}
+          >
+            <Sparkles size={17} aria-hidden="true" />
+            <span>Style for an occasion</span>
+          </button>
+          {!editingLookId && (
+            <button
+              type="button"
+              className="lookedit-btn-assign"
+              onClick={(event) => {
+                assignTriggerRef.current = event.currentTarget
+                handleSaveAndAssign()
+              }}
+            >
+              <Calendar size={17} aria-hidden="true" />
+              <span>Save & assign to day</span>
+            </button>
+          )}
+          <button type="button" className="lookedit-btn-save" onClick={handleSave}>
+            <Check size={18} aria-hidden="true" />
+            <span>{saveLabel}</span>
+          </button>
+        </div>
+      </header>
+
+      <div className="lookedit-body" data-mobile-tab={mobileStudioTab}>
+        <div className="lookedit-mobile-title">
+          <div className="lookedit-mobile-meta">
+            <span className="lookedit-mobile-kicker">
+              {composerKicker} · <span>{pieceCountLabel}</span>
+            </span>
+            {wishlistInDraft > 0 && (
+              <span className="lookedit-mobile-wishlist">{wishlistInDraft} wishlist</span>
+            )}
+          </div>
+          <input
+            ref={mobileNameInputRef}
+            type="text"
+            value={name}
+            onChange={(event) => {
+              const value = event.target.value
+              setSavedNote(null)
+              setName(value)
+              nameAutoRef.current = value.trim().length === 0
+            }}
+            placeholder="Name your new look…"
+            aria-label="Look name"
+            className="lookedit-mobile-name"
+          />
+          {savedNote && (
+            <p className="lookedit-saved-note" role="status">
+              {savedNote}
+            </p>
+          )}
+        </div>
+
+        <div className="lookedit-left-col">
+          <section className="lookedit-lookboard" aria-label="Visual outfit board">
+            <div className="lookedit-lookboard-head">
+              <div className="lookedit-lookboard-title">
+                <LayoutGrid size={18} className="lookedit-lookboard-icon" aria-hidden="true" />
+                <h2>Outfit lookboard</h2>
+              </div>
+              {wishlistInDraft > 0 && (
+                <span className="lookedit-wishlist-pill">
+                  {wishlistInDraft} wishlist {wishlistInDraft === 1 ? 'piece' : 'pieces'}
+                </span>
+              )}
+            </div>
+
+            <div
+              className={cn(
+                'lookedit-mannequin-wrap',
+                selectedPieces.length === 0 && 'is-empty',
+              )}
+            >
+              <LookMannequin
+                pieces={selectedPieces}
+                size="studio"
+                showIds={false}
+                forceFigure
+                label="Look on the mannequin"
+              />
+            </div>
+
+            <div className="lookedit-mannequin-tray" aria-label="Pieces in this look">
+              {boardPieces.map(({ category, item }) => (
+                <span key={category} className="lookedit-tray-chip">
+                  <span className="lookedit-tray-slot">{CATEGORY_SLOT_NAME[category]}</span>
+                  <span className="lookedit-tray-name">{item.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeDraftPiece(category)}
+                    aria-label={`Remove ${item.name}`}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+              {emptyCoreSlots.map((slot) => (
                 <button
+                  key={slot.id}
                   type="button"
-                  className="button button-secondary button-small"
-                  onClick={submitNewCollection}
-                  disabled={!newCollectionInput.trim()}
+                  className={cn(
+                    'lookedit-tray-add',
+                    activeCategory === slot.id && 'is-current',
+                  )}
+                  onClick={() => focusCategory(slot.id)}
                 >
-                  Add
+                  <Plus size={12} aria-hidden="true" />
+                  <span>Add {slot.label.toLowerCase()}</span>
                 </button>
+              ))}
+            </div>
+
+            <div className={cn('lookedit-compat', `is-${lookStatus}`)}>
+              <span className={cn('lookedit-compat-pill', `is-${lookStatus}`)}>
+                {lookStatus === 'empty' ? (
+                  <MousePointerClick size={16} aria-hidden="true" />
+                ) : lookStatus === 'complete' ? (
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                ) : (
+                  <Info size={16} aria-hidden="true" />
+                )}
+                <span>
+                  {lookStatus === 'empty'
+                    ? 'Pick your first piece'
+                    : lookStatus === 'complete'
+                      ? 'Look complete'
+                      : 'Add a base piece'}
+                </span>
+              </span>
+              <span className="lookedit-harmony">
+                <span className="lookedit-harmony-label">Harmony</span>
+                <span className="lookedit-harmony-value">{harmonyScore}</span>
+              </span>
+            </div>
+          </section>
+
+          <div className="lookedit-tabs" role="tablist" aria-label="Studio panels">
+            <button
+              type="button"
+              id="lookedit-tab-pick"
+              role="tab"
+              aria-selected={mobileStudioTab === 'pick'}
+              aria-controls="lookedit-panel-pick"
+              className={cn('lookedit-tab', mobileStudioTab === 'pick' && 'is-active')}
+              onClick={() => setMobileStudioTab('pick')}
+            >
+              Pick pieces
+            </button>
+            <button
+              type="button"
+              id="lookedit-tab-details"
+              role="tab"
+              aria-selected={mobileStudioTab === 'details'}
+              aria-controls="lookedit-panel-details"
+              className={cn('lookedit-tab', mobileStudioTab === 'details' && 'is-active')}
+              onClick={() => setMobileStudioTab('details')}
+            >
+              Look details
+            </button>
+          </div>
+
+          <section
+            className="lookedit-details"
+            id="lookedit-panel-details"
+            aria-label="Look details"
+            role="tabpanel"
+            aria-labelledby="lookedit-tab-details"
+          >
+            <h2 className="lookedit-details-title">Look details</h2>
+
+            <div className="lookedit-details-collection-wrap">
+              <div className="lookedit-collection-row">
+                <label className="lookedit-field">
+                  <span className="lookedit-field-label">Collection</span>
+                  <select
+                    id="collection-select"
+                    className="lookedit-select"
+                    value={draftCollectionId ?? ''}
+                    onChange={(event) => setDraftCollectionId(event.target.value || null)}
+                  >
+                    <option value="">
+                      {collections.length > 0 ? 'No collection' : 'Everyday'}
+                    </option>
+                    {collections.map((collection) => (
+                      <option key={collection.id} value={collection.id}>
+                        {collection.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <button
                   type="button"
-                  className="button button-ghost button-small"
-                  onClick={() => {
-                    setNewCollectionInput('')
-                    setNewCollectionOpen(false)
-                  }}
+                  className="lookedit-new-collection-btn"
+                  onClick={() => setNewCollectionOpen((current) => !current)}
                 >
-                  Cancel
+                  <Plus size={16} aria-hidden="true" />
+                  <span>New</span>
                 </button>
               </div>
-            )}
 
-            <div className="looks-occasions">
-              <span className="looks-occasions-label">
-                <Tag size={14} />
-                Occasions
-              </span>
+              {newCollectionOpen && (
+                <div className="lookedit-new-collection-row">
+                  <input
+                    type="text"
+                    value={newCollectionInput}
+                    onChange={(event) => setNewCollectionInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') submitNewCollection()
+                    }}
+                    placeholder="Collection name…"
+                    aria-label="New collection name"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    className="lookedit-new-collection-add"
+                    onClick={submitNewCollection}
+                    disabled={!newCollectionInput.trim()}
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    className="lookedit-new-collection-cancel"
+                    onClick={() => {
+                      setNewCollectionInput('')
+                      setNewCollectionOpen(false)
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="lookedit-occasions">
+              <span className="lookedit-field-label">Occasions</span>
               {draftOccasions.length > 0 && (
-                <div className="looks-occasion-chips">
+                <div className="lookedit-occasion-chips">
                   {draftOccasions.map((tag) => (
-                    <span key={tag} className="looks-occasion-chip">
-                      {tag}
+                    <span key={tag} className="lookedit-occasion-chip">
+                      <span>{tag}</span>
                       <button
                         type="button"
                         onClick={() => removeOccasion(tag)}
                         aria-label={`Remove ${tag}`}
                       >
-                        <X size={12} />
+                        <X size={12} aria-hidden="true" />
                       </button>
                     </span>
                   ))}
                 </div>
               )}
-              <div className="looks-occasion-add">
+              <div className="lookedit-occasion-add">
                 <input
                   type="text"
                   value={occasionInput}
@@ -1117,284 +1376,173 @@ export function LooksPage() {
                       addOccasion(occasionInput)
                     }
                   }}
-                  placeholder="e.g. Work, Brunch"
+                  placeholder="Add occasion…"
+                  aria-label="Add occasion"
                 />
-                <button
-                  type="button"
-                  className="button button-secondary button-small"
-                  onClick={() => addOccasion(occasionInput)}
-                  disabled={!occasionInput.trim()}
-                >
+                <button type="button" onClick={() => addOccasion(occasionInput)}>
                   Add
                 </button>
               </div>
-              {suggestedOccasions.length > 0 && (
-                <div className="looks-occasion-suggestions">
-                  {suggestedOccasions.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      className="looks-suggestion-chip"
-                      onClick={() => addOccasion(preset)}
-                    >
-                      <Plus size={12} />
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {selectedPieces.length > 0 ? (
-            <LookMannequin
-              pieces={selectedPieces}
-              size="studio"
-              onRemove={togglePiece}
-              label="Draft look on the figure"
-            />
-          ) : (
-            <div className="looks-empty-canvas">
-              <span className="look-empty-icon">
-                <Layers3 size={26} strokeWidth={1.3} />
-              </span>
-              <strong>Your look canvas is ready</strong>
-              <span>Pick pieces from your wardrobe to build an outfit.</span>
-            </div>
-          )}
-
-          {wishlistInDraft > 0 && (
-            <p className="look-ownership-note">
-              <Heart size={12} fill="currentColor" aria-hidden="true" />
-              Includes {wishlistInDraft} wishlist {wishlistInDraft === 1 ? 'piece' : 'pieces'}.
-            </p>
-          )}
-
-          {studioEvaluation && (
-            <div className="studio-compatibility" aria-label="Outfit compatibility">
-              <div className="studio-compatibility-row">
-                <span
-                  className={cn(
-                    'studio-compat-status',
-                    studioEvaluation.complete && !studioConflictNote ? 'is-complete' : 'is-partial',
-                  )}
-                >
-                  {studioConflictNote
-                    ? 'Silhouette conflict'
-                    : studioEvaluation.complete
-                      ? 'Look complete'
-                      : (studioEvaluation.warnings[0] ?? 'Add a base and shoes to complete')}
-                </span>
-                {selectedPieces.length >= 2 && (
-                  <span className="studio-compat-colour">
-                    Colour harmony: <strong>{studioEvaluation.metrics.color.toFixed(1)}</strong>/10
-                  </span>
-                )}
+              <div className="lookedit-occasion-presets">
+                {LOOK_PRESET_OCCASIONS.map((preset, index) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={cn(
+                      'lookedit-preset-chip',
+                      index === LOOK_PRESET_OCCASIONS.length - 1 && 'is-desktop-only',
+                    )}
+                    onClick={() => addOccasion(preset)}
+                  >
+                    + {preset}
+                  </button>
+                ))}
               </div>
-              {studioConflictNote && (
-                <p className="studio-compat-conflict">{studioConflictNote}</p>
-              )}
             </div>
-          )}
 
-          <div className="looks-canvas-actions">
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={selectedPieces.length === 0}
-              onClick={handleSave}
-            >
-              <Sparkles size={16} />
-              {editingLookId ? 'Update look' : 'Save look'}
-            </button>
-            <button
-              type="button"
-              className="button button-secondary"
-              disabled={selectedPieces.length === 0}
-              onClick={(event) => {
-                assignTriggerRef.current = event.currentTarget
-                handleSaveAndAssign()
-              }}
-            >
-              <CalendarPlus size={16} />
-              {editingLookId ? 'Update & assign to day' : 'Save & assign to day'}
-            </button>
-            {selectedPieces.length > 0 && (
-              <button
-                type="button"
-                className="button button-ghost"
-                onClick={() => {
-                  setAnnouncement('Cleared the draft look.')
-                  setPicks({})
+            <label className="lookedit-field">
+              <span className="lookedit-field-label">
+                Styling note <span className="lookedit-optional">(optional)</span>
+              </span>
+              <textarea
+                id="styling-note"
+                rows={2}
+                value={notes}
+                onChange={(event) => {
+                  setSavedNote(null)
+                  setNotes(event.target.value)
                 }}
-              >
-                <RotateCcw size={15} />
-                Clear
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="looks-picker-card">
-          <LookSlotNavigator
-            variant="draft"
-            picks={picks}
-            itemById={itemById}
-            activeCategory={activeCategory}
-            onSelect={setActiveCategory}
-          />
-          <div className="looks-picker-head">
-            <h3 id="looks-picker-heading">
-              {CATEGORY_SHORT_LABEL[activeCategory]}
-              <span> · pick one</span>
-            </h3>
-            <span className="looks-picker-count">
-              {categoryItems.length} {categoryItems.length === 1 ? 'piece' : 'pieces'}
-            </span>
-          </div>
-
-          <div className="looks-picker-toolbar">
-            <label className="looks-picker-search">
-              <Search size={15} />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={`Search ${activeCategoryLabel}…`}
+                placeholder="Add a reminder on layering, jewellery, or shoes…"
+                className="lookedit-textarea"
               />
             </label>
-            <div className="looks-picker-filters">
-              <FilterChip
-                active={ownershipFilter === 'owned'}
-                onClick={() =>
-                  setOwnershipFilter((cur) => (cur === 'owned' ? null : 'owned'))
-                }
-              >
-                Owned
-              </FilterChip>
-              <FilterChip
-                active={ownershipFilter === 'wishlist'}
-                onClick={() =>
-                  setOwnershipFilter((cur) => (cur === 'wishlist' ? null : 'wishlist'))
-                }
-              >
-                Wishlist
-              </FilterChip>
-              <FilterChip
-                active={favouritesOnly}
-                onClick={() => setFavouritesOnly((cur) => !cur)}
-              >
-                Favourites
-              </FilterChip>
-              <FilterChip
-                active={pickerFiltersOpen || extraFilterCount > 0}
-                onClick={() => setPickerFiltersOpen((cur) => !cur)}
-              >
-                <SlidersHorizontal size={12} aria-hidden="true" />
-                More{extraFilterCount > 0 ? ` (${extraFilterCount})` : ''}
-              </FilterChip>
+          </section>
+        </div>
+
+        <section
+          className="lookedit-picker"
+          id="lookedit-panel-pick"
+          aria-label="Wardrobe piece picker"
+          role="tabpanel"
+          aria-labelledby="lookedit-tab-pick"
+        >
+          <div className="lookedit-slot-section">
+            <div className="lookedit-slot-head">
+              <p className="lookedit-slot-label">Pick by outfit slot</p>
+              <span className="lookedit-slot-hint">Click any piece to add</span>
+            </div>
+            <ComposerSlotStrip
+              picks={picks}
+              itemById={itemById}
+              activeCategory={activeCategory}
+              onSelect={focusCategory}
+            />
+          </div>
+
+          <div className="lookedit-picker-main">
+            <div className="lookedit-picker-head">
+              <h2 id="looks-picker-heading">
+                {CATEGORY_SHORT_LABEL[activeCategory]}{' '}
+                <span>· pick one</span>
+              </h2>
+              <span className="lookedit-picker-count">
+                {categoryItems.length} {categoryItems.length === 1 ? 'piece' : 'pieces'}
+              </span>
+            </div>
+
+            <div className="lookedit-toolbar">
+              <label className="lookedit-search">
+                <Search size={18} aria-hidden="true" />
+                <span className="visually-hidden">Search wardrobe pieces</span>
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder={`Search ${activeCategoryLabel}…`}
+                />
+              </label>
+
+              <div className="lookedit-filters" role="group" aria-label="Filter wardrobe pieces">
+                <button
+                  type="button"
+                  aria-pressed={ownershipFilter === 'owned'}
+                  className={cn(
+                    'lookedit-filter-chip',
+                    ownershipFilter === 'owned' && 'is-active',
+                  )}
+                  onClick={() =>
+                    setOwnershipFilter((current) => (current === 'owned' ? null : 'owned'))
+                  }
+                >
+                  Owned
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={ownershipFilter === 'wishlist'}
+                  className={cn(
+                    'lookedit-filter-chip',
+                    ownershipFilter === 'wishlist' && 'is-active',
+                  )}
+                  onClick={() =>
+                    setOwnershipFilter((current) => (current === 'wishlist' ? null : 'wishlist'))
+                  }
+                >
+                  Wishlist
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={favouritesOnly}
+                  className={cn('lookedit-filter-chip', favouritesOnly && 'is-active')}
+                  onClick={() => setFavouritesOnly((current) => !current)}
+                >
+                  Favourites
+                </button>
+              </div>
             </div>
           </div>
 
-          {pickerFiltersOpen && (
-            <div className="looks-picker-extra-filters" aria-label="Season, warmth and colour filters">
-              <div className="looks-extra-filter-group">
-                <span>Season</span>
-                <div className="looks-extra-filter-chips">
-                  <FilterChip active={!seasonFilter} onClick={() => setSeasonFilter(null)}>
-                    Any
-                  </FilterChip>
-                  {SEASON_FILTERS.map((season) => (
-                    <FilterChip
-                      key={season}
-                      active={seasonFilter === season}
-                      onClick={() => setSeasonFilter((cur) => (cur === season ? null : season))}
-                    >
-                      {season}
-                    </FilterChip>
-                  ))}
-                </div>
-              </div>
-
-              <div className="looks-extra-filter-group">
-                <span>Warmth</span>
-                <div className="looks-extra-filter-chips">
-                  <FilterChip active={!warmthFilter} onClick={() => setWarmthFilter(null)}>
-                    Any
-                  </FilterChip>
-                  {(['light', 'medium', 'warm'] as const).map((band) => (
-                    <FilterChip
-                      key={band}
-                      active={warmthFilter === band}
-                      onClick={() => setWarmthFilter((cur) => (cur === band ? null : band))}
-                    >
-                      {WARMTH_BAND_LABELS[band]}
-                    </FilterChip>
-                  ))}
-                </div>
-              </div>
-
-              {studioColourGroups.length > 0 && (
-                <div className="looks-extra-filter-group">
-                  <span>Colour</span>
-                  <div className="looks-extra-filter-chips">
-                    <FilterChip active={!colourFilter} onClick={() => setColourFilter(null)}>
-                      Any
-                    </FilterChip>
-                    {studioColourGroups.map((group) => (
-                      <FilterChip
-                        key={group.key}
-                        active={colourFilter === group.key}
-                        onClick={() =>
-                          setColourFilter((cur) => (cur === group.key ? null : group.key))
-                        }
-                      >
-                        {group.label}
-                      </FilterChip>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div id="looks-picker-panel" className="looks-picker-results">
+          <div id="looks-picker-panel" className="lookedit-picker-results">
             {categoryItems.length === 0 ? (
-              <div className="looks-picker-empty">
-                <Shirt size={24} />
-                <p>No {activeCategoryLabel} match your current filter.</p>
+              <div className="lookedit-picker-empty">
+                No pieces match your current filter.
               </div>
             ) : (
-              <div className="looks-picker-grid" role="group" aria-labelledby="looks-picker-heading">
+              <div
+                className="lookedit-picker-grid"
+                role="group"
+                aria-labelledby="looks-picker-heading"
+              >
                 {categoryItems.map((item) => {
                   const isPicked = picks[activeCategory] === item.id
-                  const meta = CATEGORY_META[item.category]
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      className={cn('looks-pick-item', isPicked && 'is-selected')}
+                      className={cn('lookedit-pick-card', isPicked && 'is-selected')}
                       onClick={() => togglePiece(activeCategory, item)}
                       aria-pressed={isPicked}
                     >
-                      <div className="looks-pick-thumb" style={{ background: meta.softColor }}>
+                      <div className="lookedit-pick-thumb">
                         <Photo
                           src={item.image}
                           alt={item.name}
                           fallback={<Shirt size={20} />}
                         />
                         {isPicked && (
-                          <span className="looks-pick-check" aria-hidden="true">
-                            <Check size={13} />
+                          <span className="lookedit-pick-check" aria-hidden="true">
+                            <Check size={16} />
                           </span>
                         )}
                         {isWishlist(item) && (
-                          <OwnershipBadge compact className="looks-pick-wishlist" />
+                          <span className="lookedit-pick-wishlist">Wishlist</span>
                         )}
                       </div>
-                      <div className="looks-pick-meta">
+                      <div className="lookedit-pick-meta">
                         <strong>{item.name}</strong>
-                        <span>{item.color} · {item.style}</span>
+                        <span className="lookedit-pick-sub">
+                          <span>{item.color}</span>
+                          <span className="lookedit-pick-style"> · {item.style}</span>
+                        </span>
                       </div>
                     </button>
                   )
@@ -1402,8 +1550,16 @@ export function LooksPage() {
               </div>
             )}
           </div>
+        </section>
+
+        <div className="lookedit-mobile-dock">
+          <button type="button" className="lookedit-dock-save" onClick={handleSave}>
+            <Check size={18} aria-hidden="true" />
+            <span>{saveLabel}</span>
+          </button>
         </div>
-      </section>
+      </div>
+    </>
   )
 
   const lookbookSection = (
@@ -1904,71 +2060,64 @@ export function LooksPage() {
   )
 
   return (
-    <div className="page looks-page">
-      <header className="page-header looks-page-header">
-        <div className="looks-header-copy">
-          <p className="eyebrow">{composerOpen ? 'Lookbook studio' : 'Your lookbook'}</p>
-          <h1>{composerOpen ? (editingLookId ? 'Edit look' : 'New look') : 'Lookbook'}</h1>
-          <p className="page-subtitle">
-            {composerOpen
-              ? 'Compose an outfit from your wardrobe, then save it to your lookbook.'
-              : 'Create, organise and revisit outfit combinations from your wardrobe.'}
-          </p>
-        </div>
-        <div className="page-header-actions looks-header-actions">
-          {composerOpen ? (
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={requestCloseComposer}
-            >
-              <X size={18} aria-hidden="true" />
-              Back to lookbook
-            </button>
-          ) : (
-            <button
-              ref={newLookRef}
-              type="button"
-              className="button button-primary looks-new-btn"
-              onClick={requestNewLook}
-            >
-              <Plus size={18} aria-hidden="true" />
-              New look
-            </button>
+    <div className={composerOpen ? 'looks-composer-page' : 'page looks-page'}>
+      {composerOpen ? (
+        composerSection
+      ) : (
+        <>
+          <header className="page-header looks-page-header">
+            <div className="looks-header-copy">
+              <p className="eyebrow">Your lookbook</p>
+              <h1>Lookbook</h1>
+              <p className="page-subtitle">
+                Create, organise and revisit outfit combinations from your wardrobe.
+              </p>
+            </div>
+            <div className="page-header-actions looks-header-actions">
+              <button
+                ref={newLookRef}
+                type="button"
+                className="button button-primary looks-new-btn"
+                onClick={requestNewLook}
+              >
+                <Plus size={18} aria-hidden="true" />
+                New look
+              </button>
+            </div>
+          </header>
+
+          {lookbookUndo && (
+            <div className="looks-undo" role="status">
+              <span>
+                {lookbookUndo.kind === 'assign' ? (
+                  Object.keys(lookbookUndo.previousPicks).length > 0 ? (
+                    <>
+                      Replaced Day {lookbookUndo.dayNumber} {lookbookUndo.role} with “
+                      {lookbookUndo.lookName}”.
+                    </>
+                  ) : (
+                    <>
+                      Assigned “{lookbookUndo.lookName}” to Day {lookbookUndo.dayNumber}{' '}
+                      {lookbookUndo.role}.
+                    </>
+                  )
+                ) : (
+                  <>
+                    Updated {lookbookUndo.updatedCount}{' '}
+                    {lookbookUndo.updatedCount === 1 ? 'assigned day' : 'assigned days'} to match “
+                    {lookbookUndo.lookName}”.
+                  </>
+                )}
+              </span>
+              <button type="button" className="text-link" onClick={handleUndoLookbook}>
+                Undo
+              </button>
+            </div>
           )}
-        </div>
-      </header>
 
-      {lookbookUndo && (
-        <div className="looks-undo" role="status">
-          <span>
-            {lookbookUndo.kind === 'assign' ? (
-              Object.keys(lookbookUndo.previousPicks).length > 0 ? (
-                <>
-                  Replaced Day {lookbookUndo.dayNumber} {lookbookUndo.role} with “
-                  {lookbookUndo.lookName}”.
-                </>
-              ) : (
-                <>
-                  Assigned “{lookbookUndo.lookName}” to Day {lookbookUndo.dayNumber}{' '}
-                  {lookbookUndo.role}.
-                </>
-              )
-            ) : (
-              <>
-                Updated {lookbookUndo.updatedCount}{' '}
-                {lookbookUndo.updatedCount === 1 ? 'assigned day' : 'assigned days'} to match “
-                {lookbookUndo.lookName}”.
-              </>
-            )}
-          </span>
-          <button type="button" className="text-link" onClick={handleUndoLookbook}>
-            Undo
-          </button>
-        </div>
+          {lookbookSection}
+        </>
       )}
-
-      {composerOpen ? studioSection : lookbookSection}
 
       <AssignLookModal
         open={Boolean(assignTarget)}
@@ -2166,6 +2315,32 @@ export function LooksPage() {
         onClose={() => setCollectionDeleteTarget(null)}
         onConfirm={confirmDeleteCollection}
       />
+
+      <Modal
+        open={occasionStyleOpen}
+        onClose={() => setOccasionStyleOpen(false)}
+        title="Style for an occasion"
+        kicker="Look studio"
+        size="small"
+      >
+        <div className="lookedit-occasion-modal">
+          <p className="lookedit-occasion-modal-copy">
+            Pick an occasion and we&rsquo;ll compose a starting look from pieces you own.
+          </p>
+          <div className="lookedit-occasion-modal-grid">
+            {OCCASION_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                className="lookedit-occasion-choice"
+                onClick={() => applyOccasionStyle(preset)}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

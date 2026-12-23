@@ -11,7 +11,9 @@ import {
   Snowflake,
   Sparkles,
   Sun,
+  Tag,
   Thermometer,
+  Wallet,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { EmptyState, Photo } from '../components/ui'
@@ -24,7 +26,9 @@ import {
   categoryCoverageNote,
   colourCoverageNote,
   materialCoverageNote,
+  priceCoverageNote,
   type ColourInsightRow,
+  type PiecePricingEntry,
 } from '../lib/insights'
 import { isOwned } from '../lib/ownership'
 
@@ -42,6 +46,60 @@ function formatCount(count: number) {
 
 function formatPercent(share: number) {
   return `${Math.round(share * 100)}%`
+}
+
+function formatMoney(amount: number, currency: string) {
+  return `${currency}${Math.round(amount).toLocaleString()}`
+}
+
+function PricingPieceRow({
+  entry,
+  metric,
+}: {
+  entry: PiecePricingEntry
+  metric: 'price' | 'costPerWear'
+}) {
+  const { item, price, currency, wearCount, costPerWear } = entry
+  const meta = CATEGORY_META[item.category]
+  return (
+    <li className="insights-piece-row">
+      <div className="insights-piece-left">
+        <span
+          className="insights-piece-thumb"
+          style={{ background: meta?.softColor ?? 'var(--insights-subcard-bg)' }}
+        >
+          <Photo src={item.image} alt={item.name} fallback={<Shirt size={16} />} />
+        </span>
+        <div className="insights-piece-info">
+          <strong>{item.name}</strong>
+          <span>
+            {item.category}
+            {wearCount > 0
+              ? ` · ${wearCount} ${wearCount === 1 ? 'wear' : 'wears'}`
+              : ' · not worn on a trip day yet'}
+          </span>
+        </div>
+      </div>
+      <div className="insights-piece-metrics">
+        {metric === 'price' ? (
+          <span className="insights-metric-badge">
+            {formatMoney(price, currency)}
+          </span>
+        ) : (
+          <span className="insights-metric-badge is-trip">
+            {costPerWear !== null
+              ? `${formatMoney(costPerWear, currency)} / wear`
+              : 'No wears yet'}
+          </span>
+        )}
+        {metric === 'costPerWear' && (
+          <span className="insights-metric-badge">
+            {formatMoney(price, currency)}
+          </span>
+        )}
+      </div>
+    </li>
+  )
 }
 
 function swatchStyle(row: ColourInsightRow) {
@@ -81,8 +139,9 @@ export function WardrobeInsightsPage() {
     }
   }, [state.wardrobe])
 
-  const { ownedCount, colours, categories, seasons, warmth, materials, utilisation, coverage } =
+  const { ownedCount, colours, categories, seasons, warmth, materials, utilisation, pricing, coverage } =
     insights
+  const pricingSummary = pricing.summaries[0] ?? null
 
   const donutSegments = useMemo(() => {
     const r = 44
@@ -521,6 +580,117 @@ export function WardrobeInsightsPage() {
             </div>
           </section>
 
+          {/* Pricing Metrics */}
+          <section className="insights-panel" aria-labelledby="insights-pricing-heading">
+            <div className="insights-panel-head">
+              <span className="insights-panel-icon is-neutral" aria-hidden="true">
+                <Wallet size={18} />
+              </span>
+              <div>
+                <h2 id="insights-pricing-heading">Pricing metrics</h2>
+                <p>
+                  Purchase prices recorded for owned pieces, paired with trip-day wear counts.
+                  Wishlist pieces and target budgets are excluded.
+                </p>
+              </div>
+            </div>
+
+            {pricing.pricedCount === 0 || !pricingSummary ? (
+              <p className="insights-empty-note">
+                No purchase prices recorded for owned pieces yet. Add a price in the wardrobe
+                editor to see total value and cost per wear.
+              </p>
+            ) : (
+              <>
+                <div className="insights-pricing-stats">
+                  <div className="insights-pricing-stat">
+                    <span className="insights-subhead-caps">Total value</span>
+                    <strong>{formatMoney(pricingSummary.totalValue, pricingSummary.currency)}</strong>
+                    <span className="insights-pricing-sub">
+                      Across {formatCount(pricingSummary.pricedCount)} with a price
+                    </span>
+                  </div>
+                  <div className="insights-pricing-stat">
+                    <span className="insights-subhead-caps">Average per piece</span>
+                    <strong>{formatMoney(pricingSummary.averagePrice, pricingSummary.currency)}</strong>
+                    <span className="insights-pricing-sub">
+                      {pricingSummary.currency} spent per priced piece
+                    </span>
+                  </div>
+                  <div className="insights-pricing-stat">
+                    <span className="insights-subhead-caps">Average cost per wear</span>
+                    <strong>
+                      {pricingSummary.averageCostPerWear !== null
+                        ? formatMoney(pricingSummary.averageCostPerWear, pricingSummary.currency)
+                        : '—'}
+                    </strong>
+                    <span className="insights-pricing-sub">
+                      {pricingSummary.totalWears > 0
+                        ? `${pricingSummary.totalWears} ${pricingSummary.totalWears === 1 ? 'wear' : 'wears'} across ${pricingSummary.wornCount} worn ${pricingSummary.wornCount === 1 ? 'piece' : 'pieces'}`
+                        : 'No trip-day wears logged yet'}
+                    </span>
+                  </div>
+                  <div className="insights-pricing-stat">
+                    <span className="insights-subhead-caps">Without a price</span>
+                    <strong>{formatCount(pricing.unpricedCount)}</strong>
+                    <span className="insights-pricing-sub">
+                      {pricing.pricedCount} of {ownedCount} owned pieces priced
+                    </span>
+                  </div>
+                </div>
+
+                {pricing.summaries.length > 1 && (
+                  <p className="insights-pricing-currency-note">
+                    Other currencies:{' '}
+                    {pricing.summaries
+                      .slice(1)
+                      .map(
+                        (summary) =>
+                          `${formatMoney(summary.totalValue, summary.currency)} across ${summary.pricedCount} ${summary.pricedCount === 1 ? 'piece' : 'pieces'}`,
+                      )
+                      .join(' · ')}
+                  </p>
+                )}
+
+                <div className="insights-pricing-grid">
+                  <div className="insights-pricing-col">
+                    <h3 className="insights-subhead-caps">
+                      <Tag size={14} aria-hidden="true" />
+                      <span>Highest price pieces</span>
+                    </h3>
+                    <ul className="insights-piece-list">
+                      {pricing.highestPrice.map((entry) => (
+                        <PricingPieceRow key={entry.item.id} entry={entry} metric="price" />
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="insights-pricing-col">
+                    <h3 className="insights-subhead-caps">
+                      <Wallet size={14} aria-hidden="true" />
+                      <span>Best value · lowest cost per wear</span>
+                    </h3>
+                    {pricing.bestValue.length === 0 ? (
+                      <p className="insights-empty-note">
+                        Cost per wear appears once priced pieces are worn on trip days.
+                      </p>
+                    ) : (
+                      <ul className="insights-piece-list">
+                        {pricing.bestValue.map((entry) => (
+                          <PricingPieceRow
+                            key={entry.item.id}
+                            entry={entry}
+                            metric="costPerWear"
+                          />
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
+
           {/* Data Coverage */}
           <section className="insights-panel" aria-labelledby="insights-coverage-heading">
             <div className="insights-panel-head">
@@ -597,6 +767,30 @@ export function WardrobeInsightsPage() {
                 {coverage.materialMissing > 0 && (
                   <Link to="/wardrobe?missing=material" className="insights-coverage-action">
                     Review {coverage.materialMissing} in wardrobe
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
+
+              <div className="insights-coverage-card">
+                <div className="insights-coverage-card-body">
+                  <div className="insights-coverage-card-head">
+                    <strong>Prices</strong>
+                    <span
+                      className={`insights-status-pill ${
+                        pricing.unpricedCount === 0 ? 'is-complete' : 'is-missing'
+                      }`}
+                    >
+                      {pricing.unpricedCount === 0
+                        ? 'Complete'
+                        : `${pricing.unpricedCount} missing`}
+                    </span>
+                  </div>
+                  <p>{priceCoverageNote(pricing.unpricedCount)}</p>
+                </div>
+                {pricing.unpricedCount > 0 && (
+                  <Link to="/wardrobe" className="insights-coverage-action">
+                    Add prices in wardrobe
                     <ArrowRight size={14} aria-hidden="true" />
                   </Link>
                 )}

@@ -167,7 +167,20 @@ export async function removeImageBackground(
   const prepared = await resizeImageBlob(rawBlob)
 
   // Loaded lazily so the heavy model/runtime never touches the initial bundle.
-  const { removeBackground } = await import('@imgly/background-removal')
+  let removeBackground: typeof import('@imgly/background-removal')['removeBackground']
+  try {
+    ;({ removeBackground } = await import('@imgly/background-removal'))
+  } catch (caught) {
+    const message = caught instanceof Error ? caught.message : ''
+    if (/Failed to fetch dynamically imported module|Importing a module script failed/i.test(message)) {
+      throw new Error(
+        import.meta.env.DEV
+          ? 'The background remover could not load its dev bundle. Refresh the page and try again, or turn off “Remove background” to save the photo as-is.'
+          : 'The background remover could not load. Check your connection and try again, or turn off “Remove background” to save the photo as-is.',
+      )
+    }
+    throw caught
+  }
 
   const result = await removeBackground(prepared, {
     model: 'isnet_fp16',

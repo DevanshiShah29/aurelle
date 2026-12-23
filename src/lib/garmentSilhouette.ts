@@ -293,13 +293,18 @@ function resolveShoes(name: string, notes: string): GarmentSilhouette {
   const legWarmer = evidence(name, notes, /\bleg[- ]?warmer\b/, 'knee-high leg-warmer boots', 'medium')
   if (legWarmer) return withEvidence({ kind: 'shoes' as const, height: 'knee' as const }, legWarmer)
 
-  const ankle = evidence(name, notes, /\bankle\b(?![- ]strap)|\bhigh[- ]?top\b/, 'ankle-height shoes')
+  const ankle = evidence(
+    name,
+    notes,
+    /\bankle\b(?![- ]strap)|\bhigh[- ]?top\b|\bcombat\b/,
+    'ankle-height shoes',
+  )
   if (ankle) return withEvidence({ kind: 'shoes' as const, height: 'ankle' as const }, ankle)
 
   const shoe = evidence(
     name,
     notes,
-    /\b(sneaker|heel|flat|sandal|slipper|loafer|shoe)s?\b/,
+    /\b(sneaker|trainer|dunk|heel|stiletto|pump|flat|sandal|slide|slipper|loafer|mule|clog|shoe)s?\b/,
     'low shoes',
   )
   if (shoe) return withEvidence({ kind: 'shoes' as const, height: 'shoe' as const }, shoe)

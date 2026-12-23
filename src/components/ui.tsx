@@ -11,6 +11,7 @@ import {
 import { createPortal } from 'react-dom'
 import { useWardrobe } from '../context/WardrobeContext'
 import { cacheImageOffline, extractApiImageHash, getOfflineImageObjectUrl } from '../lib/imageCache'
+import { getTrimmedImageUrl } from '../lib/imageTrim'
 import { useKeyboardInset } from '../lib/useKeyboardInset'
 import { cn } from '../lib/utils'
 
@@ -351,6 +352,7 @@ export function Photo({
   fallback,
   width,
   height,
+  trimTransparent = false,
 }: {
   src: string
   alt: string
@@ -358,16 +360,40 @@ export function Photo({
   fallback?: ReactNode
   width?: number
   height?: number
+  /** Crop transparent padding so the visible garment controls its own size. */
+  trimTransparent?: boolean
 }) {
   const [failed, setFailed] = useState(false)
   const [resolvedSrc, setResolvedSrc] = useState(src)
+  const [trimmedSrc, setTrimmedSrc] = useState<string | null>(null)
+  const [trimPending, setTrimPending] = useState(false)
   const triedOffline = useRef(false)
 
   useEffect(() => {
     setFailed(false)
     setResolvedSrc(src)
+    setTrimmedSrc(null)
+    setTrimPending(false)
     triedOffline.current = false
   }, [src])
+
+  useEffect(() => {
+    if (!trimTransparent || !resolvedSrc || failed) {
+      setTrimmedSrc(null)
+      setTrimPending(false)
+      return
+    }
+    let active = true
+    setTrimPending(true)
+    void getTrimmedImageUrl(resolvedSrc).then((url) => {
+      if (!active) return
+      setTrimmedSrc(url)
+      setTrimPending(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [trimTransparent, resolvedSrc, failed])
 
   const handleLoad = () => {
     if (extractApiImageHash(src)) {
@@ -396,9 +422,9 @@ export function Photo({
 
   return (
     <img
-      src={resolvedSrc}
+      src={trimmedSrc ?? resolvedSrc}
       alt={alt}
-      className={className}
+      className={cn(className, trimPending && 'photo-trim-pending')}
       width={width}
       height={height}
       loading="lazy"

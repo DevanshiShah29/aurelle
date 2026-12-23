@@ -1,7 +1,7 @@
 {
-  "name": "Aurelle — Personal Wardrobe & Trip Stylist",
+  "name": "Aurelle — Your wardrobe. Your style. Your space.",
   "short_name": "Aurelle",
-  "description": "Aurelle is a personal wardrobe and trip outfit planner.",
+  "description": "Aurelle is a private digital wardrobe, lookbook and styling companion for making more of what you already own.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

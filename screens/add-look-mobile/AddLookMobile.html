@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aurelle — Add a New Look (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&family=Source+Code+Pro:wght@500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-background text-on-background antialiased">
+  <div class="min-h-screen flex flex-col bg-background pb-24">
+    <!-- Focused Studio Mobile Top Bar -->
+    <header class="sticky top-0 z-30 h-16 px-4 bg-surface-container-low border-b border-outline-variant flex items-center justify-between gap-2">
+      <a href="#looks" aria-label="Back to lookbook" class="inline-flex items-center gap-1 min-h-[44px] pr-2 text-on-surface font-label text-label-md">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+        <span>Lookbook</span>
+      </a>
+
+      <div class="flex items-center gap-1.5">
+        <button id="m-ai-btn" type="button" aria-label="Style for an occasion" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-primary-container border border-outline-variant text-on-primary-container">
+          <span class="material-symbols-outlined text-[19px]" aria-hidden="true">auto_awesome</span>
+        </button>
+        <button id="m-fav-btn" type="button" aria-pressed="false" aria-label="Mark as favourite" class="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full bg-surface border border-outline-variant text-on-surface-variant">
+          <span class="material-symbols-outlined text-[19px]" aria-hidden="true">star</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 px-4 pt-4 flex flex-col gap-4">
+      <!-- Inline Editable Title -->
+      <div class="flex flex-col gap-0.5">
+        <div class="flex items-center justify-between">
+          <span class="font-label text-label-sm uppercase text-primary">New look · <span id="m-piece-count">0 pieces</span></span>
+          <span id="m-wishlist-pill" hidden class="px-2 py-0.5 rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm">0 wishlist</span>
+        </div>
+        <input
+          id="m-look-name"
+          type="text"
+          placeholder="Name your new look…"
+          aria-label="Look name"
+          class="font-display text-display-lg-mobile text-on-surface placeholder:text-on-surface-variant/60 bg-transparent border-0 border-b border-outline-variant focus:border-primary focus:ring-0 px-0 py-0.5 w-full"
+        />
+      </div>
+
+      <!-- Visual 2x2 Flat-Lay Lookboard (Guided Empty Slots) -->
+      <section aria-label="Visual outfit board" class="bg-surface rounded-2xl border border-outline-variant p-3.5 flex flex-col gap-3">
+        <div id="m-lookboard-grid" class="grid grid-cols-2 gap-2.5"></div>
+
+        <div class="rounded-xl bg-surface-container-low border border-outline-variant px-3 py-2 flex items-center justify-between gap-2">
+          <span id="m-compat-pill" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface border border-outline-variant text-on-surface-variant font-label text-label-sm">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">touch_app</span>
+            <span>Pick your first piece</span>
+          </span>
+          <span id="m-harmony" class="font-mono text-mono-sm text-on-surface">Harmony —</span>
+        </div>
+      </section>
+
+      <!-- Quick-Start Vibes -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        <span class="font-label text-label-sm uppercase text-on-surface-variant shrink-0">Quick start:</span>
+        <button type="button" data-vibe="lakeside" class="m-vibe-btn px-3 py-1.5 rounded-full bg-surface border border-outline-variant font-label text-label-sm text-on-surface shrink-0">Lakeside Casual</button>
+        <button type="button" data-vibe="evening" class="m-vibe-btn px-3 py-1.5 rounded-full bg-surface border border-outline-variant font-label text-label-sm text-on-surface shrink-0">Evening Silk</button>
+        <button type="button" data-vibe="travel" class="m-vibe-btn px-3 py-1.5 rounded-full bg-surface border border-outline-variant font-label text-label-sm text-on-surface shrink-0">Highway Travel</button>
+      </div>
+
+      <!-- Studio Mode Switcher: Pick Pieces vs Look Details -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-surface-container-low border border-outline-variant" role="tablist">
+        <button id="tab-pick-btn" type="button" role="tab" aria-selected="true" class="min-h-10 rounded-full bg-surface text-on-surface font-label text-label-md shadow-sm border border-outline-variant">
+          Pick pieces
+        </button>
+        <button id="tab-details-btn" type="button" role="tab" aria-selected="false" class="min-h-10 rounded-full text-on-surface-variant font-label text-label-md">
+          Look details
+        </button>
+      </div>
+
+      <!-- Panel 1: Pick Pieces -->
+      <section id="panel-pick" aria-label="Wardrobe piece picker" class="bg-surface rounded-2xl border border-outline-variant p-4 flex flex-col gap-3.5">
+        <div id="m-slot-nav" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+
+        <div class="relative">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+          <input id="m-search" type="search" placeholder="Search tops…" class="w-full rounded-full border border-outline-variant bg-surface-container-low pl-9 pr-4 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
+        </div>
+
+        <div id="m-picker-grid" class="grid grid-cols-2 gap-2.5"></div>
+      </section>
+
+      <!-- Panel 2: Look Details -->
+      <section id="panel-details" hidden aria-label="Look details" class="bg-surface rounded-2xl border border-outline-variant p-4 flex flex-col gap-4">
+        <label class="flex flex-col gap-1">
+          <span class="font-label text-label-sm text-on-surface-variant">Collection</span>
+          <select class="w-full rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 font-body text-body-md text-on-surface">
+            <option>Everyday</option>
+            <option>Uttarakhand Winter</option>
+            <option>Workwear</option>
+            <option>Evening</option>
+          </select>
+        </label>
+
+        <div class="flex flex-col gap-1.5">
+          <span class="font-label text-label-sm text-on-surface-variant">Occasions</span>
+          <div class="flex flex-wrap gap-1.5">
+            <span class="px-2.5 py-1 rounded-full bg-surface-container-low border border-outline-variant font-label text-label-sm text-on-surface-variant">+ Brunch</span>
+            <span class="px-2.5 py-1 rounded-full bg-surface-container-low border border-outline-variant font-label text-label-sm text-on-surface-variant">+ Work</span>
+            <span class="px-2.5 py-1 rounded-full bg-surface-container-low border border-outline-variant font-label text-label-sm text-on-surface-variant">+ Dinner</span>
+          </div>
+        </div>
+
+        <label class="flex flex-col gap-1">
+          <span class="font-label text-label-sm text-on-surface-variant">Styling note</span>
+          <textarea rows="2" placeholder="Add a reminder on layering, jewellery, or shoes…" class="w-full rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 font-body text-body-md text-on-surface resize-none"></textarea>
+        </label>
+      </section>
+    </main>
+
+    <!-- Sticky Bottom Save Dock -->
+    <div class="fixed bottom-0 inset-x-0 z-40 bg-surface border-t border-outline-variant px-4 py-3 flex items-center justify-between gap-3">
+      <button id="m-clear-btn" type="button" class="min-h-[44px] px-3 font-label text-label-md text-on-surface-variant">Clear</button>
+      <button type="button" class="flex-1 min-h-[44px] px-5 rounded-full bg-primary text-on-primary font-label text-label-lg flex items-center justify-center gap-1.5 shadow-sm">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check</span>
+        <span>Save look</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const CATEGORIES = [
+      { id: 'tops', label: 'Tops', slotName: 'Top' },
+      { id: 'layers', label: 'Layers', slotName: 'Layer' },
+      { id: 'bottoms', label: 'Bottoms', slotName: 'Bottom' },
+      { id: 'skirts', label: 'Skirts', slotName: 'Skirt' },
+      { id: 'shoes', label: 'Shoes', slotName: 'Shoes' }
+    ];
+
+    const CORE_SLOTS = [
+      { id: 'tops', label: 'Top' },
+      { id: 'layers', label: 'Layer' },
+      { id: 'bottoms', label: 'Bottom' },
+      { id: 'shoes', label: 'Shoes' }
+    ];
+
+    const CATALOG = {
+      tops: [
+        { id: 'T6', name: 'Ivory Lace Blouse', color: 'Ivory', img: '../../images/wardrobe_t6_ivory_blouse.jpg', wishlist: false },
+        { id: 'T7', name: 'Burgundy Sweatshirt', color: 'Burgundy', img: '../../images/wardrobe_t7_burgundy_sweatshirt.jpg', wishlist: false }
+      ],
+      layers: [
+        { id: 'O4', name: 'Espresso Leather Jacket', color: 'Espresso', img: '../../images/wardrobe_o4_leather_jacket.jpg', wishlist: false },
+        { id: 'W1', name: 'Cashmere Wrap', color: 'Camel', img: '../../images/wishlist_cashmere_wrap.jpg', wishlist: true }
+      ],
+      bottoms: [
+        { id: 'P1', name: 'Black Tailored Trousers', color: 'Black', img: '../../images/wardrobe_p1_black_trousers.jpg', wishlist: false }
+      ],
+      skirts: [
+        { id: 'SK3', name: 'White Tiered Maxi Skirt', color: 'White', img: '../../images/wardrobe_sk3_white_maxi.jpg', wishlist: false },
+        { id: 'W4', name: 'Silk Midi Skirt', color: 'Champagne', img: '../../images/wishlist_silk_midi_skirt.jpg', wishlist: true }
+      ],
+      shoes: [
+        { id: 'W3', name: 'Suede Ankle Boots', color: 'Tobacco', img: '../../images/wishlist_suede_ankle_boots.jpg', wishlist: true }
+      ]
+    };
+
+    const VIBES = {
+      lakeside: { name: 'Lakeside Morning', pieces: { tops: CATALOG.tops[0], layers: CATALOG.layers[0], bottoms: CATALOG.bottoms[0], shoes: CATALOG.shoes[0] } },
+      evening: { name: 'Evening Silk & Cashmere', pieces: { tops: CATALOG.tops[0], layers: CATALOG.layers[1], skirts: CATALOG.skirts[1], shoes: CATALOG.shoes[0] } },
+      travel: { name: 'Highway Knit Layers', pieces: { tops: CATALOG.tops[1], layers: CATALOG.layers[0], bottoms: CATALOG.bottoms[0], shoes: CATALOG.shoes[0] } }
+    };
+
+    let activeCategory = 'tops';
+    let searchQuery = '';
+    let selectedPieces = {};
+
+    const tabPick = document.getElementById('tab-pick-btn');
+    const tabDetails = document.getElementById('tab-details-btn');
+    const panelPick = document.getElementById('panel-pick');
+    const panelDetails = document.getElementById('panel-details');
+
+    tabPick.addEventListener('click', () => {
+      panelPick.hidden = false; panelDetails.hidden = true;
+      tabPick.className = 'min-h-10 rounded-full bg-surface text-on-surface font-label text-label-md shadow-sm border border-outline-variant';
+      tabDetails.className = 'min-h-10 rounded-full text-on-surface-variant font-label text-label-md';
+    });
+    tabDetails.addEventListener('click', () => {
+      panelPick.hidden = true; panelDetails.hidden = false;
+      tabDetails.className = 'min-h-10 rounded-full bg-surface text-on-surface font-label text-label-md shadow-sm border border-outline-variant';
+      tabPick.className = 'min-h-10 rounded-full text-on-surface-variant font-label text-label-md';
+    });
+
+    function renderAll() {
+      const entries = Object.entries(selectedPieces);
+      document.getElementById('m-piece-count').textContent = `${entries.length} ${entries.length === 1 ? 'piece' : 'pieces'}`;
+      const wc = entries.filter(([, p]) => p.wishlist).length;
+      const wp = document.getElementById('m-wishlist-pill');
+      wp.hidden = wc === 0;
+      wp.textContent = `${wc} wishlist`;
+
+      const compat = document.getElementById('m-compat-pill');
+      const harmony = document.getElementById('m-harmony');
+      if (entries.length === 0) {
+        compat.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface border border-outline-variant text-on-surface-variant font-label text-label-sm';
+        compat.innerHTML = '<span class="material-symbols-outlined text-[14px]" aria-hidden="true">touch_app</span><span>Pick your first piece</span>';
+        harmony.textContent = 'Harmony —';
+      } else if (selectedPieces.tops && (selectedPieces.bottoms || selectedPieces.skirts)) {
+        compat.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm';
+        compat.innerHTML = '<span class="material-symbols-outlined text-[14px]" aria-hidden="true">check_circle</span><span>Look complete</span>';
+        harmony.textContent = 'Harmony 8.9/10';
+      } else {
+        compat.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-tertiary-container text-on-tertiary-container font-label text-label-sm';
+        compat.innerHTML = '<span class="material-symbols-outlined text-[14px]" aria-hidden="true">info</span><span>Add a base piece</span>';
+        harmony.textContent = 'Harmony 7.5/10';
+      }
+
+      const cards = [];
+      const shownIds = new Set();
+      entries.forEach(([slot, item]) => {
+        shownIds.add(slot);
+        cards.push(`
+          <div class="relative rounded-xl border border-outline-variant bg-surface-container-low overflow-hidden">
+            <div class="aspect-square w-full overflow-hidden">
+              <img src="${item.img}" alt="${item.name}" class="w-full h-full object-cover" />
+            </div>
+            <button type="button" data-remove="${slot}" aria-label="Remove ${item.name}" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-surface border border-outline-variant flex items-center justify-center text-on-surface-variant">
+              <span class="material-symbols-outlined text-[14px]" aria-hidden="true">close</span>
+            </button>
+            <div class="p-2 bg-surface border-t border-outline-variant">
+              <p class="font-label text-label-sm text-on-surface truncate">${item.name}</p>
+            </div>
+          </div>
+        `);
+      });
+
+      CORE_SLOTS.forEach(cs => {
+        if (!shownIds.has(cs.id) && cards.length < 4) {
+          const isCurrent = cs.id === activeCategory;
+          cards.push(`
+            <button type="button" data-focus="${cs.id}" class="aspect-square rounded-xl border border-dashed ${isCurrent ? 'border-primary bg-primary-container/25' : 'border-outline-variant bg-surface-container-low'} p-3 flex flex-col items-center justify-center gap-1.5 text-center">
+              <span class="w-8 h-8 rounded-full bg-surface border border-outline-variant flex items-center justify-center ${isCurrent ? 'text-primary' : 'text-on-surface-variant'}">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+              </span>
+              <span class="font-label text-label-sm text-on-surface">Add ${cs.label.toLowerCase()}</span>
+            </button>
+          `);
+        }
+      });
+
+      const grid = document.getElementById('m-lookboard-grid');
+      grid.innerHTML = cards.join('');
+      grid.querySelectorAll('[data-remove]').forEach(b => {
+        b.addEventListener('click', () => { delete selectedPieces[b.dataset.remove]; renderAll(); });
+      });
+      grid.querySelectorAll('[data-focus]').forEach(b => {
+        b.addEventListener('click', () => { activeCategory = b.dataset.focus; renderAll(); });
+      });
+
+      const nav = document.getElementById('m-slot-nav');
+      nav.innerHTML = CATEGORIES.map(cat => {
+        const active = cat.id === activeCategory;
+        const piece = selectedPieces[cat.id];
+        return `
+          <button type="button" data-slot="${cat.id}" class="inline-flex items-center gap-1.5 min-h-9 px-3 py-1 rounded-full font-label text-label-sm border shrink-0 ${
+            active ? 'bg-primary text-on-primary border-primary' : piece ? 'bg-primary-container text-on-primary-container border-outline-variant' : 'bg-surface-container-low text-on-surface-variant border-outline-variant'
+          }">
+            <span>${cat.label}</span>
+          </button>
+        `;
+      }).join('');
+      nav.querySelectorAll('[data-slot]').forEach(b => {
+        b.addEventListener('click', () => { activeCategory = b.dataset.slot; renderAll(); });
+      });
+
+      const items = (CATALOG[activeCategory] || []).filter(i => !searchQuery || i.name.toLowerCase().includes(searchQuery.toLowerCase()));
+      const picker = document.getElementById('m-picker-grid');
+      picker.innerHTML = items.map(item => {
+        const isSelected = selectedPieces[activeCategory]?.id === item.id;
+        return `
+          <button type="button" data-pick="${item.id}" class="text-left rounded-xl border overflow-hidden flex flex-col bg-surface ${isSelected ? 'border-primary ring-2 ring-primary/20' : 'border-outline-variant'}">
+            <div class="relative aspect-[4/5] w-full bg-surface-container-low overflow-hidden">
+              <img src="${item.img}" alt="${item.name}" class="w-full h-full object-cover" />
+              ${isSelected ? '<span class="absolute top-2 right-2 w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center"><span class="material-symbols-outlined text-[14px]" aria-hidden="true">check</span></span>' : ''}
+            </div>
+            <div class="p-2.5">
+              <p class="font-label text-label-md text-on-surface truncate">${item.name}</p>
+              <p class="font-body text-body-sm text-on-surface-variant truncate">${item.color}</p>
+            </div>
+          </button>
+        `;
+      }).join('');
+      picker.querySelectorAll('[data-pick]').forEach(b => {
+        b.addEventListener('click', () => {
+          const item = (CATALOG[activeCategory] || []).find(i => i.id === b.dataset.pick);
+          if (!item) return;
+          if (selectedPieces[activeCategory]?.id === item.id) delete selectedPieces[activeCategory];
+          else selectedPieces[activeCategory] = item;
+          renderAll();
+        });
+      });
+    }
+
+    document.querySelectorAll('.m-vibe-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        const v = VIBES[b.dataset.vibe];
+        if (!v) return;
+        selectedPieces = { ...v.pieces };
+        document.getElementById('m-look-name').value = v.name;
+        renderAll();
+      });
+    });
+
+    document.getElementById('m-ai-btn').addEventListener('click', () => {
+      const v = VIBES.lakeside;
+      selectedPieces = { ...v.pieces };
+      document.getElementById('m-look-name').value = v.name;
+      renderAll();
+    });
+
+    document.getElementById('m-clear-btn').addEventListener('click', () => {
+      selectedPieces = {};
+      document.getElementById('m-look-name').value = '';
+      renderAll();
+    });
+
+    document.getElementById('m-search').addEventListener('input', e => { searchQuery = e.target.value; renderAll(); });
+
+    renderAll();
+  </script>
+</body>
+</html>

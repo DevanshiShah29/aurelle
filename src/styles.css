@@ -4652,6 +4652,10 @@ body:has(.modal-backdrop) .undo-notice {
   pointer-events: none;
 }
 
+.photo-trim-pending {
+  opacity: 0;
+}
+
 .mannequin-fallback {
   display: grid;
   place-items: center;
@@ -4682,13 +4686,11 @@ body:has(.modal-backdrop) .undo-notice {
   height: 40%;
 }
 
-/* Long coats are closed in most product cut-outs, so keeping them above the
-   base layers hides the whole outfit. Tuck the coat behind the inner pieces
-   so the top/knit and skirt/dress stay readable in front. */
+/* Outerwear is the topmost garment layer, including long coats. */
 .slot-outer.is-long {
   top: 11%;
   left: 11%;
-  z-index: 2;
+  z-index: 5;
   width: 78%;
   height: 64%;
 }
@@ -4734,7 +4736,7 @@ body:has(.modal-backdrop) .undo-notice {
 .slot-bottom {
   top: 33.5%;
   left: 22%;
-  z-index: 2;
+  z-index: 4;
   width: 56%;
   height: 53.5%;
 }
@@ -4766,7 +4768,7 @@ body:has(.modal-backdrop) .undo-notice {
 .slot-skirt {
   top: 31.5%;
   left: 23%;
-  z-index: 2;
+  z-index: 4;
   width: 54%;
   height: 34%;
 }
@@ -4799,60 +4801,56 @@ body:has(.modal-backdrop) .undo-notice {
   height: 34%;
 }
 
+/* Shoes sit on the foot baseline. Shoe cut-outs are alpha-trimmed before
+   display, so contain maps the real visible shoe into the same footprint
+   regardless of transparent padding; heels, low sneakers and boots then scale
+   from their own proportions instead of their source canvas size. */
 .slot-shoes {
-  top: 83%;
-  left: 29%;
+  top: auto;
+  bottom: 8%;
+  left: 37%;
   z-index: 1;
-  width: 42%;
-  height: 10%;
+  width: 26%;
+  height: 16%;
+}
+
+.slot-shoes .mannequin-garment {
+  object-fit: contain;
+  object-position: center bottom;
 }
 
 .slot-shoes.is-ankle {
-  top: 79%;
-  left: 33%;
-  width: 34%;
-  height: 14%;
+  left: 36.5%;
+  width: 27%;
+  height: 16%;
 }
 
 .slot-shoes.is-mid-calf {
-  top: 76%;
-  left: 35%;
-  width: 30%;
-  height: 17%;
+  left: 37%;
+  width: 26%;
+  height: 21%;
 }
 
 .slot-shoes.is-knee {
-  top: 72%;
-  left: 37%;
-  width: 26%;
-  height: 22%;
+  left: 38%;
+  width: 24%;
+  height: 23%;
 }
 
 .slot-shoes.is-thigh {
-  top: 59%;
   left: 38%;
   width: 24%;
-  height: 35%;
+  height: 33%;
 }
 
 .slot-shoes.is-unknown {
-  height: 10%;
-}
-
-/* Boots need their transparent margins trimmed so the shaft reaches the
-   knee/thigh. This crops padding only; it never stretches the boot. */
-.slot-shoes.is-ankle .mannequin-garment,
-.slot-shoes.is-mid-calf .mannequin-garment,
-.slot-shoes.is-knee .mannequin-garment,
-.slot-shoes.is-thigh .mannequin-garment {
-  object-fit: cover;
-  object-position: center;
+  height: 16%;
 }
 
 .slot-top {
   top: 12.5%;
   left: 19%;
-  z-index: 3;
+  z-index: 2;
   width: 62%;
   height: 32%;
 }
@@ -4878,7 +4876,7 @@ body:has(.modal-backdrop) .undo-notice {
 .slot-knit {
   top: 11.5%;
   left: 17%;
-  z-index: 4;
+  z-index: 3;
   width: 66%;
   height: 35%;
 }
@@ -13547,9 +13545,59 @@ button.mannequin-legend-item:hover svg {
   border-color: var(--rose-600);
 }
 
+.insights-pricing-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.insights-pricing-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--insights-subcard-bg);
+  border: 1px solid var(--insights-border);
+}
+
+.insights-pricing-stat strong {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.insights-pricing-sub {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.insights-pricing-currency-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.insights-pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.insights-pricing-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
 .insights-coverage-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -13625,8 +13673,23 @@ button.mannequin-legend-item:hover svg {
 
 @media (max-width: 1024px) {
   .insights-utilisation-grid,
+  .insights-pricing-grid,
   .insights-coverage-cards {
     grid-template-columns: 1fr;
+  }
+
+  .insights-pricing-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .insights-pricing-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .insights-pricing-stat strong {
+    font-size: 22px;
   }
 }
 
@@ -19699,5 +19762,2004 @@ button.mannequin-legend-item:hover svg {
   .edit-piece-save-btn {
     width: 100%;
     padding: 10px 14px;
+  }
+}
+
+/* ==========================================================================
+   Add / Edit Look composer — Stitch Desktop & Mobile Design Alignment
+   ========================================================================== */
+
+.looks-composer-page {
+  width: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.looks-composer-page button {
+  font-family: var(--font-body);
+}
+
+.lookedit-mobile-bar,
+.lookedit-mobile-title,
+.lookedit-mobile-quickstart,
+.lookedit-tabs,
+.lookedit-mobile-dock {
+  display: none;
+}
+
+/* Desktop command bar */
+.lookedit-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 32px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.lookedit-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.lookedit-back-btn {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--surface);
+  color: var(--ink);
+  transition: border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.lookedit-back-btn:hover {
+  border-color: var(--rose-600);
+  color: var(--rose-600);
+}
+
+.lookedit-title-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lookedit-kicker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lookedit-kicker {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--rose-600);
+}
+
+.lookedit-kicker-sep {
+  color: var(--line);
+}
+
+.lookedit-piece-count {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  color: var(--ink-600);
+}
+
+.lookedit-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lookedit-name-input {
+  flex: 1 1 auto;
+  width: 256px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 500;
+  letter-spacing: -0.15px;
+  color: var(--ink);
+  outline: none;
+}
+
+.lookedit-name-input::placeholder {
+  color: rgba(91, 79, 70, 0.6);
+}
+
+.lookedit-name-input:focus {
+  border-bottom-color: var(--rose-600);
+}
+
+.lookedit-fav-btn {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--surface);
+  color: var(--ink-600);
+  transition: border-color 150ms ease-out, color 150ms ease-out, background-color 150ms ease-out;
+}
+
+.lookedit-fav-btn:hover {
+  border-color: var(--rose-600);
+}
+
+.lookedit-fav-btn.is-on {
+  background: var(--rose-100);
+  border-color: var(--rose-600);
+  color: var(--rose-600);
+}
+
+.lookedit-saved-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--sage-700);
+}
+
+.lookedit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.lookedit-btn-ai,
+.lookedit-btn-assign,
+.lookedit-btn-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  transition: border-color 150ms ease-out, color 150ms ease-out, opacity 150ms ease-out,
+    background-color 150ms ease-out;
+}
+
+.lookedit-btn-ai {
+  background: var(--rose-100);
+  color: var(--rose-700);
+  border: 1px solid var(--line);
+}
+
+.lookedit-btn-ai:hover {
+  border-color: var(--rose-600);
+}
+
+.lookedit-btn-assign {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.lookedit-btn-assign:hover {
+  border-color: var(--rose-600);
+  color: var(--rose-600);
+}
+
+.lookedit-btn-save {
+  padding: 8px 20px;
+  border: 1px solid var(--rose-600);
+  background: var(--rose-600);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0.1px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.lookedit-btn-save:hover {
+  opacity: 0.95;
+}
+
+/* Desktop two-column studio grid */
+.lookedit-body {
+  flex: 1;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 24px;
+  row-gap: 20px;
+  align-items: stretch;
+  padding: 32px;
+}
+
+.lookedit-left-col {
+  grid-column: span 5;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.lookedit-lookboard,
+.lookedit-details,
+.lookedit-picker {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  min-width: 0;
+}
+
+.lookedit-lookboard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.lookedit-lookboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lookedit-lookboard-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lookedit-lookboard-icon {
+  color: var(--rose-600);
+  flex-shrink: 0;
+}
+
+.lookedit-lookboard-title h2 {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+
+.lookedit-wishlist-pill {
+  padding: 2px 10px;
+  border-radius: 9999px;
+  background: var(--gold-100);
+  color: var(--gold-700);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  white-space: nowrap;
+}
+
+.lookedit-board-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lookedit-board-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--cream-50);
+}
+
+.lookedit-board-card-photo {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: var(--cream-50);
+  text-align: left;
+}
+
+.lookedit-board-card-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lookedit-board-card-photo .photo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--ink-600);
+  background: var(--cream-50);
+}
+
+.lookedit-board-id-pill {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: 'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.lookedit-board-wishlist-pill {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--gold-100);
+  color: var(--gold-700);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+}
+
+.lookedit-board-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--surface);
+  color: var(--ink-600);
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+
+.lookedit-board-remove:hover {
+  background: var(--danger-soft);
+  color: var(--danger-deep);
+}
+
+.lookedit-board-card-body {
+  padding: 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.lookedit-board-card-body p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lookedit-board-empty {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  border: 1px dashed var(--line);
+  border-radius: 26px;
+  background: var(--cream-50);
+  color: var(--ink);
+  text-align: center;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out;
+}
+
+.lookedit-board-empty:hover {
+  border-color: var(--rose-600);
+}
+
+.lookedit-board-empty.is-current {
+  border-color: var(--rose-600);
+  background: rgba(247, 231, 229, 0.25);
+}
+
+.lookedit-board-empty-plus {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--surface);
+  color: var(--ink-600);
+}
+
+.lookedit-board-empty.is-current .lookedit-board-empty-plus {
+  color: var(--rose-600);
+}
+
+.lookedit-board-empty-title {
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lookedit-board-empty-hint {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0.1px;
+  color: var(--ink-600);
+}
+
+.lookedit-compat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--cream-50);
+}
+
+.lookedit-compat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+.lookedit-compat-pill.is-empty {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink-600);
+}
+
+.lookedit-compat-pill.is-complete {
+  background: var(--sage-100);
+  color: var(--sage-700);
+}
+
+.lookedit-compat-pill.is-partial {
+  background: var(--gold-100);
+  color: var(--gold-700);
+}
+
+.lookedit-harmony {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.lookedit-harmony-label {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  color: var(--ink-600);
+}
+
+.lookedit-harmony-value {
+  font-family: 'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.4px;
+  color: var(--ink);
+}
+
+/* Look details */
+.lookedit-details {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.lookedit-details-title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lookedit-details-collection-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lookedit-collection-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.lookedit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.lookedit-field-label {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  color: var(--ink-600);
+}
+
+.lookedit-optional {
+  font-weight: 400;
+}
+
+.lookedit-select,
+.lookedit-occasion-add input,
+.lookedit-new-collection-row input,
+.lookedit-textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--cream-50);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 20px;
+  outline: none;
+}
+
+.lookedit-select {
+  padding: 8px 12px;
+}
+
+.lookedit-select:focus,
+.lookedit-occasion-add input:focus,
+.lookedit-new-collection-row input:focus,
+.lookedit-textarea:focus {
+  border-color: var(--rose-600);
+  background: var(--surface);
+  box-shadow: 0 0 0 2px rgba(123, 62, 70, 0.16);
+}
+
+.lookedit-new-collection-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  transition: border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.lookedit-new-collection-btn:hover {
+  border-color: var(--rose-600);
+  color: var(--rose-600);
+}
+
+.lookedit-new-collection-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--cream-50);
+}
+
+.lookedit-new-collection-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lookedit-new-collection-add {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--rose-600);
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+}
+
+.lookedit-new-collection-add:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.lookedit-new-collection-cancel {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ink-600);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+}
+
+.lookedit-occasions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lookedit-occasion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lookedit-occasion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 9999px;
+  background: var(--rose-100);
+  color: var(--rose-700);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+}
+
+.lookedit-occasion-chip button {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+}
+
+.lookedit-occasion-chip button:hover {
+  background: rgba(123, 62, 70, 0.15);
+}
+
+.lookedit-occasion-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lookedit-occasion-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.lookedit-occasion-add button {
+  min-height: 40px;
+  padding: 0 14px;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  transition: border-color 150ms ease-out;
+}
+
+.lookedit-occasion-add button:hover {
+  border-color: var(--rose-600);
+}
+
+.lookedit-occasion-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lookedit-preset-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--cream-50);
+  color: var(--ink-600);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  transition: border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.lookedit-preset-chip:hover {
+  border-color: var(--rose-600);
+  color: var(--rose-600);
+}
+
+.lookedit-textarea {
+  padding: 8px 12px;
+  resize: none;
+}
+
+.lookedit-select::placeholder,
+.lookedit-occasion-add input::placeholder,
+.lookedit-new-collection-row input::placeholder,
+.lookedit-textarea::placeholder {
+  color: rgba(91, 79, 70, 0.55);
+}
+
+/* Desktop wardrobe picker */
+.lookedit-picker {
+  grid-column: span 7;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  height: 100%;
+  padding: 24px;
+}
+
+.lookedit-vibes-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--cream-50);
+}
+
+.lookedit-vibes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lookedit-vibes-label {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--ink-600);
+}
+
+.lookedit-vibes-hint {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0.1px;
+  color: var(--ink-600);
+}
+
+.lookedit-vibes-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lookedit-vibe-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  transition: border-color 150ms ease-out, color 150ms ease-out;
+}
+
+.lookedit-vibe-btn:hover {
+  border-color: var(--rose-600);
+  color: var(--rose-600);
+}
+
+.lookedit-slot-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lookedit-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lookedit-slot-label {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--ink-600);
+}
+
+.lookedit-slot-hint {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0.1px;
+  color: var(--ink-600);
+}
+
+.lookedit-slot-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lookedit-slot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 14px 6px 8px;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--cream-50);
+  color: var(--ink-600);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out;
+}
+
+.lookedit-slot-pill:hover {
+  border-color: var(--rose-600);
+}
+
+.lookedit-slot-pill.is-filled {
+  border-color: var(--line);
+  background: var(--rose-100);
+  color: var(--rose-700);
+}
+
+.lookedit-slot-pill.is-active {
+  border-color: var(--rose-600);
+  background: var(--rose-600);
+  color: #ffffff;
+}
+
+.lookedit-slot-plus,
+.lookedit-slot-thumb {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--surface);
+  color: var(--ink-600);
+}
+
+.lookedit-slot-pill.is-active .lookedit-slot-plus {
+  color: var(--rose-600);
+}
+
+.lookedit-slot-thumb {
+  border-color: var(--surface);
+  background: var(--cream-200);
+}
+
+.lookedit-slot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lookedit-slot-thumb .photo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--ink-600);
+}
+
+.lookedit-picker-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.lookedit-picker-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lookedit-picker-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 500;
+  letter-spacing: -0.15px;
+  color: var(--ink);
+}
+
+.lookedit-picker-head h2 span {
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-600);
+}
+
+.lookedit-picker-count {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: var(--ink-600);
+  white-space: nowrap;
+}
+
+.lookedit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.lookedit-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.lookedit-search > svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-600);
+  pointer-events: none;
+}
+
+.lookedit-search input {
+  width: 100%;
+  padding: 8px 16px 8px 36px;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--cream-50);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 20px;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.lookedit-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.lookedit-search input::placeholder {
+  color: rgba(91, 79, 70, 0.55);
+}
+
+.lookedit-search input:focus {
+  border-color: var(--rose-600);
+  background: var(--surface);
+  box-shadow: 0 0 0 2px rgba(123, 62, 70, 0.16);
+}
+
+.lookedit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lookedit-filter-chip {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--cream-50);
+  color: var(--ink-600);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  transition: border-color 150ms ease-out;
+}
+
+.lookedit-filter-chip:hover {
+  border-color: var(--rose-600);
+}
+
+.lookedit-filter-chip.is-active {
+  border-color: var(--rose-600);
+  background: var(--rose-100);
+  color: var(--rose-700);
+}
+
+.lookedit-picker-results {
+  min-width: 0;
+}
+
+.lookedit-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.lookedit-pick-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  transition: border-color 150ms ease-out;
+}
+
+.lookedit-pick-card:hover {
+  border-color: var(--rose-600);
+}
+
+.lookedit-pick-card.is-selected {
+  border-color: var(--rose-600);
+  box-shadow: 0 0 0 2px rgba(123, 62, 70, 0.2);
+}
+
+.lookedit-pick-thumb {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  width: 100%;
+  overflow: hidden;
+  background: var(--cream-50);
+}
+
+.lookedit-pick-thumb img,
+.lookedit-pick-thumb .photo-fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lookedit-pick-thumb .photo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-600);
+}
+
+.lookedit-pick-check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--rose-600);
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.lookedit-pick-wishlist {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--gold-100);
+  color: var(--gold-700);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+}
+
+.lookedit-pick-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  min-width: 0;
+}
+
+.lookedit-pick-meta strong {
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lookedit-pick-sub {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0.1px;
+  color: var(--ink-600);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lookedit-picker-empty {
+  padding: 40px 16px;
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-600);
+}
+
+/* Occasion style modal */
+.lookedit-occasion-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lookedit-occasion-modal-copy {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-600);
+}
+
+.lookedit-occasion-modal-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lookedit-occasion-choice {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--cream-50);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  transition: border-color 150ms ease-out, color 150ms ease-out, background-color 150ms ease-out;
+}
+
+.lookedit-occasion-choice:hover {
+  border-color: var(--rose-600);
+  background: var(--rose-100);
+  color: var(--rose-700);
+}
+
+/* ==========================================================================
+   Composer — Mobile / Tablet (Stitch Add Look Mobile)
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .app-shell:has(.looks-composer-page) .mobile-topbar,
+  .app-shell:has(.looks-composer-page) .mobile-nav {
+    display: none;
+  }
+
+  .app-shell:has(.looks-composer-page) .app-content {
+    padding-bottom: 0;
+  }
+
+  .looks-composer-page {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .lookedit-topbar {
+    display: none;
+  }
+
+  .lookedit-mobile-bar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 64px;
+    padding: 0 16px;
+    background: var(--cream-50);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .lookedit-mobile-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0 8px 0 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+  }
+
+  .lookedit-mobile-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .lookedit-mobile-ai,
+  .lookedit-mobile-fav {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    border-radius: 9999px;
+  }
+
+  .lookedit-mobile-ai {
+    background: var(--rose-100);
+    color: var(--rose-700);
+  }
+
+  .lookedit-mobile-fav {
+    background: var(--surface);
+    color: var(--ink-600);
+  }
+
+  .lookedit-mobile-fav.is-on {
+    background: var(--rose-100);
+    color: var(--rose-600);
+    border-color: var(--rose-600);
+  }
+
+  .lookedit-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px 16px 112px;
+  }
+
+  .lookedit-left-col {
+    display: contents;
+  }
+
+  .lookedit-mobile-title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .lookedit-mobile-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .lookedit-mobile-kicker {
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--rose-600);
+  }
+
+  .lookedit-mobile-wishlist {
+    padding: 2px 8px;
+    border-radius: 9999px;
+    background: var(--gold-100);
+    color: var(--gold-700);
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    white-space: nowrap;
+  }
+
+  .lookedit-mobile-name {
+    width: 100%;
+    padding: 2px 0;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 32px;
+    line-height: 36px;
+    font-weight: 500;
+    letter-spacing: -0.25px;
+    outline: none;
+  }
+
+  .lookedit-mobile-name::placeholder {
+    color: rgba(91, 79, 70, 0.6);
+  }
+
+  .lookedit-mobile-name:focus {
+    border-bottom-color: var(--rose-600);
+  }
+
+  .lookedit-lookboard,
+  .lookedit-details,
+  .lookedit-picker {
+    border-radius: 16px;
+  }
+
+  .lookedit-lookboard {
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .lookedit-lookboard-head,
+  .lookedit-vibes-card,
+  .lookedit-slot-head,
+  .lookedit-picker-head,
+  .lookedit-filters,
+  .lookedit-details-title,
+  .lookedit-new-collection-btn,
+  .lookedit-new-collection-row,
+  .lookedit-occasion-add,
+  .lookedit-optional,
+  .lookedit-preset-chip.is-desktop-only {
+    display: none;
+  }
+
+  .lookedit-board-grid {
+    gap: 10px;
+  }
+
+  .lookedit-board-card-photo {
+    aspect-ratio: 1 / 1;
+  }
+
+  .lookedit-board-id-pill,
+  .lookedit-board-wishlist-pill {
+    display: none;
+  }
+
+  .lookedit-board-remove {
+    top: 6px;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .lookedit-board-remove svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .lookedit-board-card-body {
+    padding: 8px;
+  }
+
+  .lookedit-board-card-body p {
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+  }
+
+  .lookedit-board-empty {
+    aspect-ratio: 1 / 1;
+    gap: 6px;
+    padding: 12px;
+  }
+
+  .lookedit-board-empty-plus {
+    width: 32px;
+    height: 32px;
+  }
+
+  .lookedit-board-empty-plus svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .lookedit-board-empty-title {
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+  }
+
+  .lookedit-board-empty-hint {
+    display: none;
+  }
+
+  .lookedit-compat {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .lookedit-compat-pill {
+    gap: 4px;
+    padding: 2px 10px;
+    font-size: 12px;
+    line-height: 14px;
+    letter-spacing: 0.8px;
+  }
+
+  .lookedit-compat-pill svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .lookedit-harmony {
+    gap: 4px;
+  }
+
+  .lookedit-harmony-label,
+  .lookedit-harmony-value {
+    font-family: 'Source Code Pro', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    letter-spacing: 0.4px;
+    color: var(--ink);
+  }
+
+  .lookedit-mobile-quickstart {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .lookedit-mobile-quickstart::-webkit-scrollbar {
+    display: none;
+  }
+
+  .lookedit-mobile-quickstart-label {
+    flex-shrink: 0;
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--ink-600);
+  }
+
+  .lookedit-mobile-vibe-btn {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9999px;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 14px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    white-space: nowrap;
+  }
+
+  .lookedit-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 9999px;
+    background: var(--cream-50);
+  }
+
+  .lookedit-tab {
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: 9999px;
+    background: transparent;
+    color: var(--ink-600);
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+  }
+
+  .lookedit-tab.is-active {
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+
+  .lookedit-body[data-mobile-tab='pick'] .lookedit-details {
+    display: none;
+  }
+
+  .lookedit-body[data-mobile-tab='details'] .lookedit-picker {
+    display: none;
+  }
+
+  .lookedit-details {
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .lookedit-collection-row {
+    display: block;
+  }
+
+  .lookedit-occasion-presets {
+    gap: 6px;
+  }
+
+  .lookedit-picker {
+    gap: 14px;
+    padding: 16px;
+    height: auto;
+  }
+
+  .lookedit-slot-section {
+    gap: 0;
+  }
+
+  .lookedit-slot-strip {
+    flex-wrap: nowrap;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .lookedit-slot-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .lookedit-slot-pill[data-slot='tops'] {
+    order: 1;
+  }
+  .lookedit-slot-pill[data-slot='outerwear'] {
+    order: 2;
+  }
+  .lookedit-slot-pill[data-slot='bottoms'] {
+    order: 3;
+  }
+  .lookedit-slot-pill[data-slot='skirts'] {
+    order: 4;
+  }
+  .lookedit-slot-pill[data-slot='shoes'] {
+    order: 5;
+  }
+  .lookedit-slot-pill[data-slot='knitwear'] {
+    order: 6;
+  }
+  .lookedit-slot-pill[data-slot='indianDresses'] {
+    order: 7;
+  }
+  .lookedit-slot-pill[data-slot='westernDresses'] {
+    order: 8;
+  }
+  .lookedit-slot-pill[data-slot='accessories'] {
+    order: 9;
+  }
+
+  .lookedit-slot-pill {
+    gap: 6px;
+    min-height: 36px;
+    padding: 4px 12px;
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 14px;
+    letter-spacing: 0.8px;
+  }
+
+  .lookedit-slot-plus,
+  .lookedit-slot-thumb {
+    display: none;
+  }
+
+  .lookedit-picker-main {
+    display: contents;
+  }
+
+  .lookedit-toolbar {
+    display: block;
+  }
+
+  .lookedit-search {
+    display: flex;
+    width: 100%;
+  }
+
+  .lookedit-search input {
+    width: 100%;
+    padding: 8px 16px 8px 36px;
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  .lookedit-picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .lookedit-pick-thumb {
+    aspect-ratio: 4 / 5;
+  }
+
+  .lookedit-pick-check {
+    top: 8px;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+  }
+
+  .lookedit-pick-check svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .lookedit-pick-wishlist {
+    display: none;
+  }
+
+  .lookedit-pick-meta {
+    gap: 0;
+    padding: 10px;
+  }
+
+  .lookedit-pick-meta strong {
+    font-family: var(--font-body);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+  }
+
+  .lookedit-pick-style {
+    display: none;
+  }
+
+  .lookedit-mobile-dock {
+    position: fixed;
+    z-index: 40;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+
+  .lookedit-dock-save {
+    flex: 1;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--rose-600);
+    color: #ffffff;
+    font-family: var(--font-body);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 600;
+    letter-spacing: 0.1px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+}
+
+@media (min-width: 641px) and (max-width: 1024px) {
+  .lookedit-picker-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+/* ==========================================================================
+   Look composer — mannequin lookboard
+   ========================================================================== */
+
+.lookedit-mannequin-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  width: 100%;
+  min-width: 0;
+}
+
+.lookedit-mannequin-wrap .look-mannequin {
+  width: 100%;
+  gap: 0;
+}
+
+.lookedit-mannequin-wrap .look-mannequin.is-studio .mannequin-stage {
+  max-width: 292px;
+  border-color: var(--line);
+  border-radius: 26px;
+}
+
+.lookedit-mannequin-wrap .mannequin-figure {
+  opacity: 0.42;
+}
+
+.lookedit-mannequin-wrap.is-empty .mannequin-figure {
+  opacity: 0.55;
+  filter: blur(2.5px);
+}
+
+.lookedit-mannequin-wrap .look-mannequin.is-studio .mannequin-detail-rail {
+  max-width: 292px;
+}
+
+.lookedit-mannequin-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.lookedit-tray-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+}
+
+.lookedit-tray-slot {
+  flex-shrink: 0;
+  font-family: var(--font-body);
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--rose-600);
+}
+
+.lookedit-tray-name {
+  min-width: 0;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--ink-600);
+}
+
+.lookedit-tray-chip > button {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ink-600);
+}
+
+.lookedit-tray-chip > button:hover {
+  background: rgba(123, 62, 70, 0.12);
+  color: var(--rose-700);
+}
+
+.lookedit-tray-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 9999px;
+  background: var(--cream-50);
+  color: var(--ink-600);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color 150ms ease-out, color 150ms ease-out, background-color 150ms ease-out;
+}
+
+.lookedit-tray-add:hover,
+.lookedit-tray-add.is-current {
+  border-color: var(--rose-600);
+  background: rgba(247, 231, 229, 0.35);
+  color: var(--rose-700);
+}
+
+@media (max-width: 1024px) {
+  .lookedit-mannequin-wrap .look-mannequin.is-studio .mannequin-stage {
+    max-width: 200px;
+  }
+
+  .lookedit-mannequin-wrap .look-mannequin.is-studio .mannequin-detail-rail {
+    max-width: 220px;
+  }
+
+  .lookedit-mannequin-tray {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .lookedit-mannequin-tray::-webkit-scrollbar {
+    display: none;
+  }
+
+  .lookedit-tray-name {
+    max-width: 112px;
   }
 }

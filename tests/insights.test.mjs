@@ -26,6 +26,7 @@ const {
   colourCoverageNote,
   materialCoverageNote,
   categoryCoverageNote,
+  priceCoverageNote,
 } = await import('../src/lib/insights.ts')
 
 function item(id, overrides = {}) {
@@ -226,6 +227,14 @@ describe('wardrobe insights — shares, empty state and purity', () => {
         versatileCount: 0,
         neverUsed: [],
       },
+      pricing: {
+        pricedCount: 0,
+        unpricedCount: 0,
+        summaries: [],
+        primaryCurrency: null,
+        highestPrice: [],
+        bestValue: [],
+      },
       coverage: { colourMissing: 0, materialMissing: 0, categoryMissing: 0 },
     })
   })
@@ -330,6 +339,116 @@ describe('wardrobe insights — seasons, warmth, materials and utilisation', () 
     assert.deepEqual(
       result.utilisation.neverUsed.map((entry) => entry.id),
       ['T2'],
+    )
+  })
+})
+
+describe('wardrobe insights — pricing metrics', () => {
+  it('summarises owned prices and computes cost per wear from distinct trip days only', () => {
+    const items = [
+      item('A', { name: 'Silk Saree', price: 2000 }),
+      item('B', { name: 'Linen Shirt', price: 1000, priceCurrency: '₹' }),
+      item('C', { name: 'Unpriced Skirt', category: 'Skirts' }),
+      item('W', { name: 'Wishlist Coat', ownership: 'wishlist', price: 99999, priceCurrency: '₹' }),
+    ]
+    const looks = [
+      {
+        id: 'look-1',
+        name: 'Look 1',
+        notes: '',
+        picks: { tops: 'B' },
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]
+    const selections = {
+      'day-1': {
+        // A and B both appear on day-1; A is Primary and Backup -> still 1 wear for A.
+        tops: { primary: 'A', secondary: 'A' },
+        bottoms: { primary: 'B' },
+      },
+      'day-2': { tops: { primary: 'A' } },
+    }
+
+    const result = buildWardrobeInsights(items, looks, selections)
+    const { pricing } = result
+
+    assert.equal(pricing.pricedCount, 2)
+    assert.equal(pricing.unpricedCount, 1)
+    assert.equal(pricing.primaryCurrency, '₹')
+    assert.equal(pricing.summaries.length, 1)
+    assert.deepEqual(pricing.summaries[0], {
+      currency: '₹',
+      totalValue: 3000,
+      pricedCount: 2,
+      averagePrice: 1500,
+      wornCount: 2,
+      totalWears: 3,
+      averageCostPerWear: 1000,
+    })
+
+    const a = pricing.highestPrice.find((entry) => entry.item.id === 'A')
+    const b = pricing.highestPrice.find((entry) => entry.item.id === 'B')
+    assert.equal(a?.wearCount, 2)
+    assert.equal(a?.costPerWear, 1000)
+    assert.equal(b?.wearCount, 1)
+    assert.equal(b?.costPerWear, 1000)
+    assert.deepEqual(
+      pricing.highestPrice.map((entry) => entry.item.id),
+      ['A', 'B'],
+    )
+    // Equal cost per wear breaks ties by more wears.
+    assert.deepEqual(
+      pricing.bestValue.map((entry) => entry.item.id),
+      ['A', 'B'],
+    )
+  })
+
+  it('ignores invalid or missing prices and reports no cost per wear for unworn pieces', () => {
+    const result = buildWardrobeInsights([
+      item('A', { price: 1500 }),
+      item('B', { price: 0 }),
+      item('C', { price: -20 }),
+      item('D', { price: Number.NaN }),
+    ])
+
+    assert.equal(result.pricing.pricedCount, 1)
+    assert.equal(result.pricing.unpricedCount, 3)
+    assert.equal(result.pricing.summaries[0].averageCostPerWear, null)
+    assert.equal(result.pricing.summaries[0].wornCount, 0)
+    assert.equal(result.pricing.highestPrice.length, 1)
+    assert.equal(result.pricing.highestPrice[0].costPerWear, null)
+    assert.deepEqual(result.pricing.bestValue, [])
+  })
+
+  it('groups totals by currency and ranks pieces only within the primary currency', () => {
+    const result = buildWardrobeInsights([
+      item('I1', { name: 'Rupee One', price: 4000, priceCurrency: '₹' }),
+      item('I2', { name: 'Rupee Two', price: 2000, priceCurrency: '₹' }),
+      item('U1', { name: 'Dollar One', price: 100, priceCurrency: '$' }),
+    ])
+
+    assert.deepEqual(
+      result.pricing.summaries.map((summary) => [
+        summary.currency,
+        summary.totalValue,
+        summary.pricedCount,
+      ]),
+      [
+        ['₹', 6000, 2],
+        ['$', 100, 1],
+      ],
+    )
+    assert.equal(result.pricing.primaryCurrency, '₹')
+    assert.deepEqual(
+      result.pricing.highestPrice.map((entry) => entry.item.id),
+      ['I1', 'I2'],
+    )
+    assert.equal(priceCoverageNote(0), 'Every owned piece has a recorded purchase price.')
+    assert.equal(priceCoverageNote(1), '1 owned piece has no purchase price recorded yet.')
+    assert.equal(
+      priceCoverageNote(2),
+      '2 owned pieces have no purchase price recorded yet.',
     )
   })
 })
