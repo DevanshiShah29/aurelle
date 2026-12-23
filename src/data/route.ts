@@ -500,23 +500,3 @@ export function scenesForDay(dayNumber: number): DayScene[] {
 export function legForDay(dayNumber: number): RouteLeg | undefined {
   return ROUTE_LEGS.find((leg) => leg.dayNumber === dayNumber)
 }
-
-/** Approximate scenic colour palettes used by the stylist engine. */
-export const SCENE_PALETTE: Record<SceneKind, string[]> = {
-  drive: ['cream', 'beige', 'navy', 'grey', 'brown'],
-  viewpoint: ['cream', 'ivory', 'sage', 'rust', 'blush'],
-  temple: ['ivory', 'cream', 'gold', 'maroon', 'rust', 'beige'],
-  forest: ['sage', 'olive', 'green', 'brown', 'cream'],
-  lake: ['blue', 'denim', 'ivory', 'white', 'sage'],
-  waterfall: ['blue', 'white', 'stone', 'sage', 'grey'],
-  wildlife: ['olive', 'khaki', 'brown', 'rust', 'green'],
-  river: ['blue', 'white', 'ivory', 'sage', 'teal'],
-  aarti: ['gold', 'rust', 'maroon', 'cream', 'orange'],
-  ashram: ['ivory', 'cream', 'beige', 'sage', 'gold'],
-  bridge: ['denim', 'blue', 'white', 'grey', 'red'],
-  market: ['rust', 'brown', 'gold', 'magenta', 'coral'],
-  cafe: ['cream', 'brown', 'camel', 'blush', 'sage'],
-  garden: ['sage', 'blush', 'cream', 'lilac', 'rose'],
-  adventure: ['olive', 'rust', 'navy', 'grey', 'teal'],
-  town: ['camel', 'cream', 'navy', 'brown', 'grey'],
-}

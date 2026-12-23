@@ -116,39 +116,3 @@ export function cacheImageOffline(src: string): Promise<void> {
   inFlightCacheWrites.set(hash, task)
   return task
 }
-
-/**
- * Warms the IndexedDB image cache in small idle batches for a list of image
- * URLs (wardrobe items, material textures, etc.) so offline mode works even
- * for photos that haven't scrolled into view yet.
- */
-export function warmOfflineImageCache(urls: Iterable<string>): () => void {
-  const queue = Array.from(
-    new Set(
-      Array.from(urls).filter((url) => extractApiImageHash(url) !== null),
-    ),
-  )
-  if (queue.length === 0 || typeof window === 'undefined') return () => {}
-
-  let cancelled = false
-  let index = 0
-
-  const pump = async () => {
-    while (!cancelled && index < queue.length) {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
-      const batch = queue.slice(index, index + 4)
-      index += 4
-      await Promise.all(batch.map((url) => cacheImageOffline(url)))
-      await new Promise((resolve) => window.setTimeout(resolve, 120))
-    }
-  }
-
-  const timer = window.setTimeout(() => {
-    void pump()
-  }, 1500)
-
-  return () => {
-    cancelled = true
-    window.clearTimeout(timer)
-  }
-}

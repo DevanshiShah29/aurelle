@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import {
   ArrowLeft,
   Calendar,
@@ -43,7 +43,6 @@ import {
   assignmentsForLook,
   canUndoLookPropagation,
   findAssignment,
-  formatAssignmentDate,
   lookAssignmentState,
   roleSelections,
   samePicks,
@@ -209,7 +208,6 @@ function ComposerSlotStrip({
 
 type DraftGuard =
   | { kind: 'new' }
-  | { kind: 'cancel' }
   | { kind: 'close' }
   | { kind: 'edit'; look: SavedLook }
 
@@ -563,15 +561,6 @@ export function LooksPage() {
       return
     }
     beginNewLook()
-  }
-
-  const requestCancelEdit = () => {
-    if (hasUnsavedChanges) {
-      setDraftGuard({ kind: 'cancel' })
-      return
-    }
-    resetStudio()
-    focusStudioName()
   }
 
   const requestCloseComposer = () => {
@@ -965,7 +954,6 @@ export function LooksPage() {
   const draftGuardTitle = (() => {
     if (!draftGuard) return ''
     if (draftGuard.kind === 'new') return 'Start a new look?'
-    if (draftGuard.kind === 'cancel') return 'Discard your changes?'
     if (draftGuard.kind === 'close') return 'Close the composer?'
     return `Open “${draftGuard.look.name}”?`
   })()
@@ -976,9 +964,6 @@ export function LooksPage() {
       return editingLook
         ? `Your changes to “${editingLook.name}” aren’t saved yet.`
         : 'Your current draft isn’t saved yet.'
-    }
-    if (draftGuard.kind === 'cancel') {
-      return `Your edits to “${editingLook?.name ?? 'this look'}” aren’t saved.`
     }
     if (draftGuard.kind === 'close') {
       return editingLook
@@ -994,7 +979,6 @@ export function LooksPage() {
   const draftGuardConfirmLabel = (() => {
     if (!draftGuard) return ''
     if (draftGuard.kind === 'new') return 'Start new look'
-    if (draftGuard.kind === 'cancel') return 'Discard changes'
     if (draftGuard.kind === 'close') return 'Discard and close'
     return 'Discard and open'
   })()
@@ -1778,7 +1762,6 @@ export function LooksPage() {
                     record,
                     day,
                     state: lookAssignmentState(
-                      record,
                       look.picks,
                       state.selections[record.dayId],
                       record.role,
@@ -2061,6 +2044,9 @@ export function LooksPage() {
 
   return (
     <div className={composerOpen ? 'looks-composer-page' : 'page looks-page'}>
+      <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </span>
       {composerOpen ? (
         composerSection
       ) : (
@@ -2169,9 +2155,6 @@ export function LooksPage() {
           if (!draftGuard) return
           if (draftGuard.kind === 'new') {
             beginNewLook()
-          } else if (draftGuard.kind === 'cancel') {
-            resetStudio()
-            focusStudioName()
           } else if (draftGuard.kind === 'close') {
             resetStudio()
             setComposerOpen(false)

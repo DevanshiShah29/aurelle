@@ -5,7 +5,6 @@ import {
   ChevronDown,
   Heart,
   ImagePlus,
-  Link2,
   Palette,
   Plus,
   ScanSearch,

@@ -1,6 +1,5 @@
 import { SELECTION_CATEGORY_ORDER } from '../data/categories'
 import { isWishlist } from './ownership'
-import { evaluateOutfit } from './outfit'
 import { pruneEmptySelections } from './packing'
 import { weatherLabel } from './utils'
 import type {
@@ -105,17 +104,6 @@ export function summariseAssignment(
   }
 }
 
-/** Score the incoming look against the real day, reusing the day engine. */
-export function incomingLook(
-  day: TripDay,
-  picks: Picks,
-  role: SelectionRole,
-  wardrobe: WardrobeItem[],
-  preferences: string[],
-): OutfitLook {
-  return evaluateOutfit(day, buildIncomingSelections(picks, role), role, wardrobe, preferences)
-}
-
 /** One quiet sentence about weather fit; no numbers, no ranking. */
 export function dayFitNote(look: OutfitLook, day: TripDay): string | null {
   if (day.weather.low == null || day.weather.high == null) return null
@@ -126,13 +114,6 @@ export function dayFitNote(look: OutfitLook, day: TripDay): string | null {
   if (weather >= 7) return `Suits ${detail}`
   if (weather >= 4.5) return `Workable for ${detail}`
   return `Thin for ${detail}`
-}
-
-/** Format an assignment timestamp without assuming a date-only string. */
-export function formatAssignmentDate(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(date)
 }
 
 export function wishlistPickCount(picks: Picks, wardrobe: WardrobeItem[]) {
@@ -158,7 +139,6 @@ export function assignmentsForLook(records: LookAssignment[], lookId: string) {
 
 /** The single shared derivation for the card and any other assignment label. */
 export function lookAssignmentState(
-  record: LookAssignment,
   lookPicks: Picks,
   daySelections: DaySelections | undefined,
   role: SelectionRole,
@@ -279,7 +259,7 @@ export function buildPropagationTargets(
   for (const record of assignmentsForLook([...records], look.id)) {
     const resolved = dayLookup.get(record.dayId)
     if (!resolved) continue
-    if (lookAssignmentState(record, look.picks, selections[record.dayId], record.role) !== 'edited') {
+    if (lookAssignmentState(look.picks, selections[record.dayId], record.role) !== 'edited') {
       continue
     }
     targets.push({

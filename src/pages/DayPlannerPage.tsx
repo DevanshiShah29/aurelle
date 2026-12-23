@@ -40,7 +40,6 @@ import { ConfirmDialog, EmptyState, FilterChip, OwnershipBadge, Photo } from '..
 import { useWardrobe } from '../context/WardrobeContext'
 import {
   CATEGORY_META,
-  SELECTION_CATEGORY_ORDER,
   SELECTION_SECTIONS,
   SELECTION_TO_WARDROBE,
   WARDROBE_CATEGORIES,
@@ -77,7 +76,6 @@ import {
   weatherLabel,
 } from '../lib/utils'
 import type {
-  DaySelections,
   LookAssignment,
   LookAssignmentResult,
   SelectionCategory,
@@ -390,7 +388,6 @@ export function DayPlannerPage() {
   } | null>(null)
   const [dayUndo, setDayUndo] = useState<DayUndoState | null>(null)
   const [captureTarget, setCaptureTarget] = useState<{
-    role: SelectionRole
     picks: Partial<Record<SelectionCategory, string>>
     duplicateName: string
   } | null>(null)
@@ -748,10 +745,7 @@ export function DayPlannerPage() {
     setAddItemOpen(true)
   }
 
-  const saveCapture = (
-    role: SelectionRole,
-    picks: Partial<Record<SelectionCategory, string>>,
-  ) => {
+  const saveCapture = (picks: Partial<Record<SelectionCategory, string>>) => {
     if (captureLock.current) return
     captureLock.current = true
     const created = createLook({
@@ -772,10 +766,10 @@ export function DayPlannerPage() {
     if (Object.keys(picks).length === 0) return
     const duplicate = (state.looks ?? []).find((look) => samePicks(look.picks, picks))
     if (duplicate) {
-      setCaptureTarget({ role, picks, duplicateName: duplicate.name })
+      setCaptureTarget({ picks, duplicateName: duplicate.name })
       return
     }
-    saveCapture(role, picks)
+    saveCapture(picks)
   }
 
   const clearRole = (role: 'primary' | 'secondary') => {
@@ -1665,7 +1659,7 @@ export function DayPlannerPage() {
         tone="neutral"
         onClose={() => setCaptureTarget(null)}
         onConfirm={() => {
-          if (captureTarget) saveCapture(captureTarget.role, captureTarget.picks)
+          if (captureTarget) saveCapture(captureTarget.picks)
           setCaptureTarget(null)
         }}
       />

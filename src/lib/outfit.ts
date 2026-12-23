@@ -1,7 +1,6 @@
 import { SELECTION_CATEGORY_ORDER } from '../data/categories'
 import type {
   DaySelections,
-  OutfitEvaluation,
   OutfitLook,
   OutfitMetrics,
   SelectionRole,

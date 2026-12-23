@@ -277,21 +277,6 @@ export function resolveColourGroup(name?: string | null): ColourGroupKey | null 
   return match?.group ?? 'other'
 }
 
-/** Every colour name on a piece, primary first, without duplicates. */
-export function itemColourNames(item: WardrobeItem) {
-  const names: string[] = []
-  const seen = new Set<string>()
-  for (const colour of [item.color, ...(item.secondaryColors ?? [])]) {
-    const trimmed = colour?.trim()
-    if (!trimmed) continue
-    const key = trimmed.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    names.push(trimmed)
-  }
-  return names
-}
-
 /**
  * Every colour family a piece belongs to for filtering. Secondary colours let
  * patterned pieces match accent filters (like Pinks, Blues or Gold), while a

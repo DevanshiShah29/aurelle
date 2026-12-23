@@ -4,7 +4,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  Grid2X2,
   Images,
   Layers,
   Palette,
@@ -438,21 +437,6 @@ export function WardrobePage() {
     [state.wardrobe, ownershipFilter],
   )
   const colourBatchRunning = colourBatch?.running ?? false
-
-  const colourSections = useMemo(() => {
-    if (sort !== 'colour') return []
-    const sections = new Map<ColourGroupKey, WardrobeItem[]>()
-    filtered.forEach((item) => {
-      const key = primaryColourGroup(item)
-      const items = sections.get(key) ?? []
-      items.push(item)
-      sections.set(key, items)
-    })
-    return COLOUR_GROUPS.map((group) => ({
-      group,
-      items: sections.get(group.key) ?? [],
-    })).filter((section) => section.items.length > 0)
-  }, [filtered, sort])
 
   const activeColourGroup =
     colourFilter === 'All' ? null : COLOUR_GROUP_META[colourFilter]
