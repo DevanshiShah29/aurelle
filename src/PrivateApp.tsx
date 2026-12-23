@@ -32,6 +32,12 @@ const WardrobePage = lazy(() =>
 const WishlistPage = lazy(() =>
   import('./pages/WishlistPage').then((module) => ({ default: module.WishlistPage })),
 )
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((module) => ({ default: module.AdminPage })),
+)
+const AdminPreviewPage = lazy(() =>
+  import('./pages/AdminPreviewPage').then((module) => ({ default: module.AdminPreviewPage })),
+)
 
 function AppRoutes() {
   const { isLoaded } = useWardrobe()
@@ -41,6 +47,8 @@ function AppRoutes() {
   return (
     <Suspense fallback={<LoadingScreen />}>
       <Routes>
+        <Route path="/admin" element={<AdminPage />} />
+        <Route path="/admin/preview" element={<AdminPreviewPage />} />
         <Route element={<AppShell />}>
           <Route index element={<Navigate to="/home" replace />} />
           <Route path="/home" element={<HomePage />} />

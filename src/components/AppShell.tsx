@@ -12,6 +12,7 @@ import {
   Plus,
   Route,
   Shirt,
+  Sparkles,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -199,6 +200,12 @@ export function AppShell() {
             </div>
           </div>
           <div className="sidebar-footer-row">
+            <Link to="/admin" className="sidebar-cms-link">
+              <Sparkles size={14} aria-hidden="true" />
+              Landing page CMS
+            </Link>
+          </div>
+          <div className="sidebar-footer-row">
             <p>Made for your real wardrobe.</p>
             <button
               type="button"
@@ -281,6 +288,10 @@ export function AppShell() {
         onPlanTrip={() => {
           setMoreOpen(false)
           setNewTripOpen(true)
+        }}
+        onEditLanding={() => {
+          setMoreOpen(false)
+          navigate('/admin')
         }}
         onSignOut={() => {
           setMoreOpen(false)

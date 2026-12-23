@@ -14,6 +14,15 @@ import {
 } from './neon.mjs'
 import { extractWebpDimensions, hashImageBytes, parseDataUrl } from './images.mjs'
 import {
+  LANDING_ID,
+  LANDING_IMAGE_CACHE_CONTROL,
+  LANDING_URL_PREFIX,
+  MAX_LANDING_CONTENT_BYTES,
+  landingContentBytes,
+  parseLandingUploadBody,
+  parseLandingWriteBody,
+} from './landing.mjs'
+import {
   checkLoginAllowed,
   clearSessionCookieHeader,
   createSessionToken,
@@ -152,6 +161,22 @@ function createSqliteStore() {
       height INTEGER,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS aurelle_landing (
+      id TEXT PRIMARY KEY,
+      json TEXT NOT NULL,
+      revision INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS aurelle_landing_images (
+      id TEXT PRIMARY KEY,
+      mime TEXT NOT NULL,
+      bytes BLOB NOT NULL,
+      byte_size INTEGER NOT NULL,
+      label TEXT,
+      width INTEGER,
+      height INTEGER,
+      created_at TEXT NOT NULL
+    );
   `)
 
   const selectState = db.prepare('SELECT json, revision, updated_at FROM app_state WHERE id = ?')
@@ -188,6 +213,33 @@ function createSqliteStore() {
   )
   const selectImagesByKind = db.prepare(
     'SELECT id, mime, byte_size, kind, width, height, created_at FROM aurelle_images WHERE kind = ? ORDER BY created_at DESC',
+  )
+
+  const selectLanding = db.prepare(
+    'SELECT json, revision, updated_at FROM aurelle_landing WHERE id = ?',
+  )
+  const selectLandingRevision = db.prepare(
+    'SELECT revision, updated_at FROM aurelle_landing WHERE id = ?',
+  )
+  const upsertLanding = db.prepare(`
+    INSERT INTO aurelle_landing (id, json, revision, updated_at)
+    VALUES (?, ?, 1, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      json = excluded.json,
+      revision = aurelle_landing.revision + 1,
+      updated_at = excluded.updated_at
+  `)
+  const insertLandingImage = db.prepare(`
+    INSERT INTO aurelle_landing_images (id, mime, bytes, byte_size, label, width, height, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      label = COALESCE(aurelle_landing_images.label, excluded.label)
+  `)
+  const selectLandingImage = db.prepare(
+    'SELECT id, mime, bytes FROM aurelle_landing_images WHERE id = ?',
+  )
+  const selectLandingImageMeta = db.prepare(
+    'SELECT id, mime, byte_size, label, width, height, created_at FROM aurelle_landing_images WHERE id = ?',
   )
 
   function prepareState(state, now) {
@@ -375,6 +427,94 @@ function createSqliteStore() {
         createdAt: row.created_at,
       }))
     },
+
+    /* ---- Public landing-page CMS ----------------------------------------- */
+
+    async readLanding() {
+      const row = selectLanding.get(LANDING_ID)
+      if (!row) return null
+      return {
+        content: JSON.parse(row.json),
+        revision: Number(row.revision),
+        updatedAt: row.updated_at,
+        backend: 'sqlite',
+      }
+    },
+
+    async writeLanding(content, options = {}) {
+      const now = new Date().toISOString()
+      const json = JSON.stringify(content)
+      const bytes = Buffer.byteLength(json)
+
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const expectedRevision = options?.expectedRevision
+        if (typeof expectedRevision === 'number' && Number.isFinite(expectedRevision)) {
+          const existing = selectLandingRevision.get(LANDING_ID)
+          const currentRevision = existing ? Number(existing.revision) : 0
+          if (currentRevision !== expectedRevision) {
+            db.exec('ROLLBACK')
+            return {
+              conflict: true,
+              revision: currentRevision,
+              updatedAt: existing?.updated_at ?? null,
+              backend: 'sqlite',
+            }
+          }
+        }
+
+        upsertLanding.run(LANDING_ID, json, now)
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+
+      const row = selectLandingRevision.get(LANDING_ID)
+      return {
+        content,
+        revision: Number(row.revision),
+        updatedAt: row.updated_at,
+        bytes,
+        backend: 'sqlite',
+      }
+    },
+
+    async saveLandingImage(image) {
+      const now = new Date().toISOString()
+      insertLandingImage.run(
+        image.id,
+        image.mime,
+        image.bytes,
+        image.byteSize,
+        image.label ?? null,
+        image.width ?? null,
+        image.height ?? null,
+        now,
+      )
+      const row = selectLandingImageMeta.get(image.id)
+      return {
+        id: row.id,
+        url: `${LANDING_URL_PREFIX}${row.id}`,
+        mime: row.mime,
+        byteSize: row.byte_size,
+        label: row.label ?? null,
+        width: row.width ?? null,
+        height: row.height ?? null,
+        createdAt: row.created_at,
+      }
+    },
+
+    async readLandingImage(id) {
+      const row = selectLandingImage.get(id)
+      if (!row) return null
+      return {
+        id: row.id,
+        mime: row.mime,
+        bytes: Buffer.from(row.bytes),
+      }
+    },
+
     async close() {
       db.close()
     },
@@ -561,6 +701,112 @@ const server = createServer(async (request, response) => {
       }
       ensureSsePolling()
       request.on('close', () => sseClients.delete(client))
+      return
+    }
+
+    /* ---- Public landing-page CMS ---------------------------------------- */
+
+    if (url.pathname === '/api/landing' && request.method === 'GET') {
+      const current = await store.readLanding()
+      send(
+        response,
+        200,
+        {
+          content: current?.content ?? null,
+          revision: current?.revision ?? 0,
+          updatedAt: current?.updatedAt ?? null,
+          backend: store.backend,
+        },
+        { 'Cache-Control': 'no-store' },
+      )
+      return
+    }
+
+    if (
+      url.pathname === '/api/landing' &&
+      (request.method === 'PUT' || request.method === 'POST')
+    ) {
+      if (!requireAuth(request, response)) return
+      let raw
+      try {
+        raw = JSON.parse(await readBody(request))
+      } catch {
+        send(response, 400, { error: 'Body must be JSON.' })
+        return
+      }
+      const parsed = parseLandingWriteBody(raw)
+      if (!parsed) {
+        send(response, 400, { error: 'Body does not look like landing page content.' })
+        return
+      }
+      if (landingContentBytes(parsed.content) > MAX_LANDING_CONTENT_BYTES) {
+        send(response, 413, { error: 'Landing page content is too large.' })
+        return
+      }
+
+      const result = await store.writeLanding(parsed.content, {
+        expectedRevision: parsed.expectedRevision,
+      })
+      if (result.conflict) {
+        send(response, 409, {
+          error: 'Landing page revision conflict',
+          revision: result.revision,
+          updatedAt: result.updatedAt,
+          backend: store.backend,
+        })
+        return
+      }
+      send(response, 200, result)
+      return
+    }
+
+    if (url.pathname === '/api/landing/upload' && request.method === 'POST') {
+      if (!requireAuth(request, response)) return
+      let raw
+      try {
+        raw = JSON.parse(await readBody(request))
+      } catch {
+        send(response, 400, { error: 'Body must be JSON.' })
+        return
+      }
+      const parsed = parseLandingUploadBody(raw)
+      if (!parsed.ok) {
+        send(response, 400, { error: parsed.error })
+        return
+      }
+      const image = await store.saveLandingImage(parsed.image)
+      send(response, 200, { image })
+      return
+    }
+
+    const landingImageMatch = /^\/api\/landing\/images\/([a-f0-9]{16,64})$/.exec(url.pathname)
+    if (landingImageMatch && request.method === 'GET') {
+      const imageId = landingImageMatch[1]
+      const etag = `"landing-${imageId}"`
+      if (request.headers['if-none-match'] === etag) {
+        response.writeHead(304, {
+          ETag: etag,
+          'Cache-Control': LANDING_IMAGE_CACHE_CONTROL,
+          'Access-Control-Allow-Origin': '*',
+        })
+        response.end()
+        return
+      }
+
+      const image = await store.readLandingImage(imageId)
+      if (!image) {
+        send(response, 404, { error: 'Image not found' })
+        return
+      }
+
+      response.writeHead(200, {
+        'Content-Type': image.mime,
+        'Content-Length': image.bytes.length,
+        'Cache-Control': LANDING_IMAGE_CACHE_CONTROL,
+        ETag: etag,
+        'Access-Control-Allow-Origin': '*',
+      })
+      response.end(image.bytes)
       return
     }
 

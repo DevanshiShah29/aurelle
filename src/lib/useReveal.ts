@@ -8,7 +8,7 @@ import { useLayoutEffect, type RefObject } from 'react'
  * JavaScript fails or reduced motion is requested. Anything already in view
  * on mount is revealed before the first paint, so visitors never wait on it.
  */
-export function useReveal(rootRef: RefObject<HTMLElement | null>) {
+export function useReveal(rootRef: RefObject<HTMLElement | null>, revision?: unknown) {
   useLayoutEffect(() => {
     const root = rootRef.current
     if (!root) return
@@ -52,5 +52,5 @@ export function useReveal(rootRef: RefObject<HTMLElement | null>) {
 
     belowFold.forEach((target) => observer.observe(target))
     return () => observer.disconnect()
-  }, [rootRef])
+  }, [rootRef, revision])
 }

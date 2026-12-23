@@ -5,6 +5,7 @@ import {
   hashImageBytes,
   parseDataUrl,
 } from './images.mjs'
+import { LANDING_ID, LANDING_URL_PREFIX } from './landing.mjs'
 
 const { Pool } = pg
 
@@ -61,6 +62,24 @@ CREATE INDEX IF NOT EXISTS aurelle_state_history_state_created_idx
 
 CREATE INDEX IF NOT EXISTS aurelle_state_history_state_id_idx
   ON aurelle_state_history (state_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS aurelle_landing (
+  id text PRIMARY KEY,
+  data jsonb NOT NULL,
+  revision bigint NOT NULL DEFAULT 1,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS aurelle_landing_images (
+  id text PRIMARY KEY,
+  mime text NOT NULL,
+  bytes bytea NOT NULL,
+  byte_size integer NOT NULL,
+  label text,
+  width integer,
+  height integer,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 `
 
 export function poolOptions(connectionString, max = 8) {
@@ -208,6 +227,7 @@ export function createNeonStore(pool, options = {}) {
   const historyIntervalMs = options.historyIntervalMs ?? HISTORY_INTERVAL_MS
   const historyRefreshMs = options.historyRefreshMs ?? HISTORY_REFRESH_MS
   const imageCache = createImageCache(options.imageCacheBytes ?? 24 * 1024 * 1024)
+  const landingImageCache = createImageCache(options.imageCacheBytes ?? 24 * 1024 * 1024)
 
   async function prepareState(state, client = pool) {
     if (!Array.isArray(state?.wardrobe)) return state
@@ -492,6 +512,126 @@ export function createNeonStore(pool, options = {}) {
         createdAt: new Date(row.created_at).toISOString(),
       }))
     },
+
+    /* ---- Public landing-page CMS ----------------------------------------- */
+
+    async readLanding() {
+      const { rows } = await pool.query(
+        'SELECT data, revision, updated_at FROM aurelle_landing WHERE id = $1',
+        [LANDING_ID],
+      )
+      const row = rows[0]
+      if (!row) return null
+      return {
+        content: row.data,
+        revision: Number(row.revision),
+        updatedAt: new Date(row.updated_at).toISOString(),
+        backend: 'neon',
+      }
+    },
+
+    async writeLanding(content, options = {}) {
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        await client.query('SELECT pg_advisory_xact_lock($1::bigint)', [728198413])
+
+        const current = await client.query(
+          'SELECT revision, updated_at FROM aurelle_landing WHERE id = $1',
+          [LANDING_ID],
+        )
+        const currentRow = current.rows[0]
+        const currentRevision = currentRow ? Number(currentRow.revision) : 0
+        const expectedRevision = options?.expectedRevision
+        if (
+          typeof expectedRevision === 'number' &&
+          Number.isFinite(expectedRevision) &&
+          currentRevision !== expectedRevision
+        ) {
+          await client.query('ROLLBACK')
+          return {
+            conflict: true,
+            revision: currentRevision,
+            updatedAt: currentRow ? new Date(currentRow.updated_at).toISOString() : null,
+            backend: 'neon',
+          }
+        }
+
+        const json = JSON.stringify(content)
+        const { rows } = await client.query(
+          `INSERT INTO aurelle_landing (id, data, revision, updated_at)
+           VALUES ($1, $2::jsonb, 1, now())
+           ON CONFLICT (id) DO UPDATE SET
+             data = EXCLUDED.data,
+             revision = aurelle_landing.revision + 1,
+             updated_at = now()
+           RETURNING revision, updated_at`,
+          [LANDING_ID, json],
+        )
+
+        await client.query('COMMIT')
+        return {
+          content,
+          revision: Number(rows[0].revision),
+          updatedAt: new Date(rows[0].updated_at).toISOString(),
+          bytes: Buffer.byteLength(json),
+          backend: 'neon',
+        }
+      } catch (error) {
+        try {
+          await client.query('ROLLBACK')
+        } catch {
+          // The connection is already unusable; the pool will discard it.
+        }
+        throw error
+      } finally {
+        client.release()
+      }
+    },
+
+    async saveLandingImage(image) {
+      const { rows } = await pool.query(
+        `INSERT INTO aurelle_landing_images (id, mime, bytes, byte_size, label, width, height)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (id) DO UPDATE SET
+           label = COALESCE(aurelle_landing_images.label, EXCLUDED.label)
+         RETURNING id, mime, byte_size, label, width, height, created_at`,
+        [
+          image.id,
+          image.mime,
+          image.bytes,
+          image.byteSize,
+          image.label ?? null,
+          image.width ?? null,
+          image.height ?? null,
+        ],
+      )
+      const row = rows[0]
+      return {
+        id: row.id,
+        url: `${LANDING_URL_PREFIX}${row.id}`,
+        mime: row.mime,
+        byteSize: row.byte_size,
+        label: row.label ?? null,
+        width: row.width ?? null,
+        height: row.height ?? null,
+        createdAt: new Date(row.created_at).toISOString(),
+      }
+    },
+
+    async readLandingImage(id) {
+      const cached = landingImageCache.get(id)
+      if (cached) return cached
+      const { rows } = await pool.query(
+        'SELECT id, mime, bytes FROM aurelle_landing_images WHERE id = $1',
+        [id],
+      )
+      if (!rows[0]) return null
+      const image = { id: rows[0].id, mime: rows[0].mime, bytes: rows[0].bytes }
+      landingImageCache.set(id, image)
+      return image
+    },
+
     async close() {
       await pool.end()
     },

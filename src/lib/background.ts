@@ -129,9 +129,10 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 export async function fileToImageDataUrl(
   file: File,
   maxDimension = MAX_IMAGE_DIMENSION,
+  quality = 0.86,
 ): Promise<string> {
   assertImageFile(file)
-  const resized = await resizeImageBlob(file, maxDimension, 0.86)
+  const resized = await resizeImageBlob(file, maxDimension, quality)
   return blobToDataUrl(resized)
 }
 

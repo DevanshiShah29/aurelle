@@ -14846,6 +14846,37 @@ button.mannequin-legend-item:hover svg {
   color: var(--muted);
 }
 
+.sidebar-cms-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink-700);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    border-color 0.18s ease,
+    color 0.18s ease,
+    background 0.18s ease;
+}
+
+.sidebar-cms-link:hover {
+  border-color: var(--rose-300);
+  background: var(--rose-pale);
+  color: var(--rose-deep);
+}
+
+.sidebar-cms-link svg {
+  flex: none;
+  color: var(--rose);
+}
+
 /* ---- Home Dashboard ----------------------------------------------------- */
 
 .home-page {
