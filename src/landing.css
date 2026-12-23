@@ -131,6 +131,26 @@
   transform: translateY(-2px);
 }
 
+.lp-btn:active {
+  transform: translateY(0) scale(0.985);
+  transition-duration: 0.08s;
+}
+
+.lp-btn svg {
+  flex: none;
+  transition: transform 0.28s var(--ease-out);
+}
+
+@media (hover: hover) {
+  .lp-btn:hover svg {
+    transform: translateX(3px);
+  }
+
+  .lp-btn--outline:hover svg {
+    transform: translateY(2px);
+  }
+}
+
 .lp-btn--sm {
   min-height: 44px;
   padding: 10px 17px;
@@ -431,50 +451,56 @@
 }
 
 .lp-hc-top {
+  --lp-rot: -5deg;
   top: 15%;
   left: 10%;
   width: 43%;
-  transform: rotate(-5deg);
+  transform: rotate(var(--lp-rot));
   z-index: 3;
 }
 
 .lp-hc-bottom {
+  --lp-rot: 2.5deg;
   top: 43%;
   left: 7%;
   width: 38%;
-  transform: rotate(2.5deg);
+  transform: rotate(var(--lp-rot));
   z-index: 2;
 }
 
 .lp-hc-bag {
+  --lp-rot: 5deg;
   top: 33%;
   right: 5%;
   width: 25%;
-  transform: rotate(5deg);
+  transform: rotate(var(--lp-rot));
   z-index: 4;
 }
 
 .lp-hc-necklace {
+  --lp-rot: 9deg;
   top: 13%;
   right: 16%;
   width: 23%;
-  transform: rotate(9deg);
+  transform: rotate(var(--lp-rot));
   z-index: 4;
 }
 
 .lp-hc-shoes {
+  --lp-rot: -5deg;
   bottom: 5%;
   left: 11%;
   width: 37%;
-  transform: rotate(-5deg);
+  transform: rotate(var(--lp-rot));
   z-index: 5;
 }
 
 .lp-hc-sunglasses {
+  --lp-rot: 5deg;
   bottom: 11%;
   right: 7%;
   width: 25%;
-  transform: rotate(5deg);
+  transform: rotate(var(--lp-rot));
   z-index: 5;
 }
 
@@ -734,6 +760,7 @@
   height: auto;
   object-fit: contain;
   filter: drop-shadow(0 16px 16px rgba(62, 40, 32, 0.2));
+  transition: transform 0.6s var(--ease-out);
 }
 
 .lp-intro-disc--rose {
@@ -1054,11 +1081,16 @@
   border: 1px solid rgba(232, 225, 216, 0.9);
   border-radius: 15px;
   background: #fff;
+  transition:
+    transform 0.35s var(--ease-out),
+    box-shadow 0.35s ease,
+    border-color 0.35s ease;
 }
 
 .lp-wardrobe-photo {
   position: relative;
   height: clamp(88px, 10vw, 124px);
+  overflow: hidden;
 }
 
 .lp-wardrobe-tile--1 .lp-wardrobe-photo {
@@ -1080,6 +1112,7 @@
   height: calc(100% - 16px);
   object-fit: contain;
   filter: drop-shadow(0 8px 8px rgba(62, 40, 32, 0.14));
+  transition: transform 0.55s var(--ease-out);
 }
 
 .lp-wardrobe-meta {
@@ -1291,6 +1324,7 @@
   width: calc(100% - 8px);
   height: calc(100% - 8px);
   object-fit: contain;
+  transition: transform 0.5s var(--ease-out);
 }
 
 .lp-journal-looks li > span:nth-child(2) {
@@ -1692,6 +1726,7 @@
   height: calc(100% - 24px);
   object-fit: contain;
   filter: drop-shadow(0 10px 12px rgba(62, 40, 32, 0.16));
+  transition: transform 0.55s var(--ease-out);
 }
 
 .lp-priority {
@@ -1913,6 +1948,7 @@
   height: calc(100% - 12px);
   object-fit: contain;
   filter: drop-shadow(0 6px 7px rgba(62, 40, 32, 0.14));
+  transition: transform 0.5s var(--ease-out);
 }
 
 .lp-day-tag {
@@ -2074,9 +2110,11 @@
   text-align: left;
   cursor: pointer;
   transition:
-    background 0.22s ease,
-    border-color 0.22s ease,
-    transform 0.22s var(--ease-out);
+    background 0.24s ease,
+    border-color 0.24s ease,
+    color 0.24s ease,
+    box-shadow 0.24s ease,
+    transform 0.24s var(--ease-out);
 }
 
 .lp-look-tab:hover {
@@ -2085,11 +2123,19 @@
   transform: translateX(2px);
 }
 
+.lp-look-tab:active {
+  transform: translateX(0) scale(0.99);
+}
+
 .lp-look-tab.is-active {
   border-color: #fbf5ec;
   background: #fbf5ec;
   color: var(--ink-900);
   box-shadow: 0 18px 36px rgba(0, 0, 0, 0.24);
+}
+
+.lp-look-tab.is-active:hover {
+  transform: none;
 }
 
 .lp-look-tab-num {
@@ -2149,6 +2195,9 @@
   border-radius: 6px;
   background: rgba(255, 248, 240, 0.1);
   object-fit: contain;
+  transition:
+    background 0.24s ease,
+    transform 0.24s var(--ease-out);
 }
 
 .lp-look-tab.is-active .lp-look-tab-thumbs img {
@@ -2443,6 +2492,7 @@
   width: calc(100% - 8px);
   height: calc(100% - 8px);
   object-fit: contain;
+  transition: transform 0.5s var(--ease-out);
 }
 
 .lp-look-piece-copy {
@@ -2610,6 +2660,7 @@
   height: auto;
   object-fit: contain;
   filter: drop-shadow(0 14px 14px rgba(62, 40, 32, 0.18));
+  transition: scale 0.55s var(--ease-out);
 }
 
 .lp-step-visual--rose .lp-step-cut--main {
@@ -3155,7 +3206,7 @@
 @keyframes lp-rise {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
@@ -3163,9 +3214,48 @@
   }
 }
 
+@keyframes lp-hero-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lp-cut-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) rotate(var(--lp-rot, 0deg)) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotate(var(--lp-rot, 0deg)) scale(1);
+  }
+}
+
+@keyframes lp-badge-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* Hero: copy fades up first, then the collage pieces settle in one by one. */
+
 @media (prefers-reduced-motion: no-preference) {
   .lp-hero-copy > * {
-    animation: lp-rise 0.8s var(--ease-out) both;
+    animation: lp-rise 0.7s var(--ease-out) backwards;
+  }
+
+  .lp-hero-copy > *:nth-child(1) {
+    animation-delay: 0.02s;
   }
 
   .lp-hero-copy > *:nth-child(2) {
@@ -3184,13 +3274,277 @@
     animation-delay: 0.24s;
   }
 
-  .lp-hero-art {
-    animation: lp-rise 0.9s 0.1s var(--ease-out) both;
+  .lp-hero-actions .lp-btn {
+    animation: lp-rise 0.6s var(--ease-out) backwards;
+  }
+
+  .lp-hero-actions .lp-btn:nth-child(2) {
+    animation-delay: 0.07s;
+  }
+
+  .lp-hero-panel {
+    animation: lp-hero-panel-in 0.85s 0.08s var(--ease-out) backwards;
+  }
+
+  .lp-hero-collage .lp-cut {
+    animation: lp-cut-in 0.7s var(--ease-out) backwards;
+  }
+
+  .lp-hero-collage .lp-hc-top {
+    animation-delay: 0.16s;
+  }
+
+  .lp-hero-collage .lp-hc-necklace {
+    animation-delay: 0.26s;
+  }
+
+  .lp-hero-collage .lp-hc-bottom {
+    animation-delay: 0.32s;
+  }
+
+  .lp-hero-collage .lp-hc-bag {
+    animation-delay: 0.4s;
+  }
+
+  .lp-hero-collage .lp-hc-shoes {
+    animation-delay: 0.48s;
+  }
+
+  .lp-hero-collage .lp-hc-sunglasses {
+    animation-delay: 0.56s;
+  }
+
+  .lp-hero-count,
+  .lp-hero-saved,
+  .lp-stamp {
+    animation: lp-badge-in 0.6s var(--ease-out) backwards;
+  }
+
+  .lp-hero-count {
+    animation-delay: 0.46s;
+  }
+
+  .lp-hero-saved {
+    animation-delay: 0.58s;
+  }
+
+  .lp-stamp {
+    animation-delay: 0.64s;
+  }
+}
+
+/* Scroll reveals: elements settle upward as they enter the viewport.
+   Hidden states live only under no-preference + .lp-motion-ready, so content
+   stays visible without JS or when reduced motion is requested. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .lp-motion-ready [data-reveal] {
+    opacity: 0;
+    transform: translateY(22px);
+    transition:
+      opacity 0.8s var(--ease-out),
+      transform 0.8s var(--ease-out);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+
+  .lp-motion-ready [data-reveal='soft'] {
+    transform: translateY(14px);
+  }
+
+  .lp-motion-ready [data-reveal='visual'] {
+    transform: translateY(26px) scale(0.974);
+    transition-duration: 0.95s;
+  }
+
+  .lp-motion-ready [data-reveal].is-revealed {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Stagger tokens — grouped headings, copy and visuals step in order. */
+  .lp-motion-ready [data-reveal-delay='1'] {
+    --reveal-delay: 90ms;
+  }
+
+  .lp-motion-ready [data-reveal-delay='2'] {
+    --reveal-delay: 180ms;
+  }
+
+  .lp-motion-ready [data-reveal-delay='3'] {
+    --reveal-delay: 270ms;
+  }
+
+  .lp-motion-ready [data-reveal-delay='4'] {
+    --reveal-delay: 360ms;
+  }
+
+  .lp-motion-ready [data-reveal-delay='5'] {
+    --reveal-delay: 450ms;
+  }
+
+  .lp-motion-ready [data-reveal-delay='6'] {
+    --reveal-delay: 540ms;
+  }
+
+  /* Steps stagger as a row, and each step's visual settles in softly. */
+  .lp-motion-ready .lp-steps [data-reveal]:nth-child(2) {
+    --reveal-delay: 90ms;
+  }
+
+  .lp-motion-ready .lp-steps [data-reveal]:nth-child(3) {
+    --reveal-delay: 180ms;
+  }
+
+  .lp-motion-ready .lp-step[data-reveal] .lp-step-visual {
+    transform: scale(0.978);
+    transition: transform 0.95s var(--ease-out);
+    transition-delay: calc(var(--reveal-delay, 0ms) + 90ms);
+  }
+
+  .lp-motion-ready .lp-step[data-reveal].is-revealed .lp-step-visual {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (max-width: 720px) {
+  .lp-motion-ready [data-reveal] {
+    transform: translateY(16px);
+  }
+
+  .lp-motion-ready [data-reveal='soft'] {
+    transform: translateY(10px);
+  }
+
+  .lp-motion-ready [data-reveal='visual'] {
+    transform: translateY(18px) scale(0.98);
+  }
+
+  .lp-motion-ready [data-reveal].is-revealed {
+    transform: none;
+  }
+}
+
+/* Lookbook: refined crossfade with a slight directional slide. */
+
+.lp-look-sheet {
+  --look-enter-x: 18px;
+}
+
+.lp-look-sheet[data-direction='prev'] {
+  --look-enter-x: -18px;
+}
+
+.lp-look-page {
+  animation: lp-look-page-in 0.42s var(--ease-out) backwards;
+}
+
+.lp-look-page--notes {
+  animation-name: lp-look-notes-in;
+  animation-delay: 0.03s;
+}
+
+.lp-look-collage .lp-cut {
+  animation: lp-look-piece-in 0.5s var(--ease-out) backwards;
+}
+
+.lp-look-collage .lp-cut:nth-child(2) {
+  animation-delay: 0.04s;
+}
+
+.lp-look-collage .lp-cut:nth-child(3) {
+  animation-delay: 0.08s;
+}
+
+.lp-look-collage .lp-cut:nth-child(4) {
+  animation-delay: 0.12s;
+}
+
+.lp-look-collage .lp-cut:nth-child(5) {
+  animation-delay: 0.16s;
+}
+
+.lp-look-collage .lp-cut:nth-child(6) {
+  animation-delay: 0.2s;
+}
+
+@keyframes lp-look-page-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--look-enter-x, 18px));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes lp-look-notes-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--look-enter-x, 18px) * 0.55));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes lp-look-piece-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+    scale: 0.97;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+/* Hover polish: subtle image zooms on hover-capable pointers only. */
+
+@media (hover: hover) {
+  .lp-wardrobe-tile:hover {
+    border-color: rgba(215, 204, 191, 1);
+    box-shadow: 0 10px 24px rgba(72, 52, 40, 0.1);
+    transform: translateY(-2px);
+  }
+
+  .lp-wardrobe-tile:hover .lp-wardrobe-photo img,
+  .lp-journal-looks li:hover .lp-journal-thumb img {
+    transform: scale(1.05);
+  }
+
+  .lp-wish-card:hover .lp-wish-photo img {
+    transform: scale(1.045);
+  }
+
+  .lp-day-col:hover .lp-day-look img {
+    transform: scale(1.05);
+  }
+
+  .lp-intro-disc:hover img {
+    transform: scale(1.04);
+  }
+
+  .lp-step:hover .lp-step-cut {
+    scale: 1.035;
+  }
+
+  .lp-look-pieces li:hover .lp-look-piece-thumb img {
+    transform: scale(1.06);
+  }
+
+  .lp-look-tab:hover .lp-look-tab-thumbs img {
+    transform: translateY(-1px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lp-stamp svg {
+  .lp-stamp svg,
+  .lp-look-page,
+  .lp-look-collage .lp-cut {
     animation: none;
   }
 
@@ -3199,7 +3553,9 @@
   .lp *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
   }
 }
@@ -3778,5 +4134,136 @@
     bottom: 12px;
     left: 12px;
     padding: 7px 10px;
+  }
+}
+
+/* ==========================================================================
+   Refresh — real product screens, truthful CTAs, responsive polish
+   ========================================================================== */
+
+#inside,
+#lookbook {
+  scroll-margin-top: 86px;
+}
+
+.lp-nav-explore {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-700);
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.lp-nav-explore:hover {
+  color: var(--rose-700);
+  border-color: var(--rose-300);
+}
+
+/* Keep the Lookbook sheet stable while switching between 5- and 6-piece looks */
+
+.lp-look-sheet {
+  min-height: 586px;
+}
+
+.lp-look-pieces ul {
+  min-height: 275px;
+  align-content: start;
+}
+
+/* Narrow-phone wrapping fixes (<= 420px, especially 320px) */
+
+@media (max-width: 420px) {
+  .lp-nav-inner {
+    gap: 8px;
+  }
+
+  .lp-nav-actions {
+    gap: 10px;
+    flex: none;
+  }
+
+  .lp-brand {
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .lp-brand .brand-mark {
+    width: 32px;
+    height: 32px;
+    font-size: 17px;
+  }
+
+  .lp-brand-word {
+    font-size: 21px;
+    white-space: nowrap;
+  }
+
+  .lp-nav-explore {
+    padding: 8px 0;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .lp-nav-actions .lp-btn--sm {
+    padding: 9px 12px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .lp-hero-actions {
+    gap: 10px;
+  }
+
+  .lp-hero-actions .lp-btn {
+    padding-inline: 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .lp-hero-actions .lp-btn svg {
+    flex: none;
+  }
+
+  .lp-hero-note {
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .lp-hero-note svg {
+    flex: none;
+    margin-top: 2px;
+  }
+}
+
+@media (max-width: 340px) {
+  .lp-hero .lp-eyebrow {
+    font-size: 8px;
+    letter-spacing: 0.14em;
+  }
+
+  .lp-hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .lp-hero-actions .lp-btn {
+    flex: none;
+    width: 100%;
+  }
+}
+
+@media (max-width: 980px) {
+  .lp-hero-actions .lp-btn {
+    white-space: nowrap;
   }
 }

@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  ArrowDown,
   ArrowRight,
-  ArrowUpRight,
   BarChart3,
   CalendarDays,
   Check,
@@ -20,6 +20,7 @@ import {
   Star,
   WandSparkles,
 } from 'lucide-react'
+import { useReveal } from '../lib/useReveal'
 import '../landing.css'
 
 interface ItemMeta {
@@ -28,6 +29,7 @@ interface ItemMeta {
   color: string
   category: string
   img: string
+  img320: string
   w: number
   h: number
 }
@@ -40,12 +42,14 @@ function item(
   w = 560,
   h = 700,
 ): ItemMeta {
+  const file = id.toLowerCase()
   return {
     id,
     name,
     color,
     category,
-    img: `/landing/wardrobe/${id.toLowerCase()}.webp`,
+    img: `/landing/wardrobe/${file}.webp`,
+    img320: `/landing/wardrobe/${file}-320.webp`,
     w,
     h,
   }
@@ -95,14 +99,10 @@ const SWATCH: Record<string, string> = {
   Green: '#4f6a45',
   Ivory: '#efe4cf',
   Pearl: '#eae2d5',
-  Olive: '#767a54',
   Brown: '#71503d',
   Chestnut: '#7b4a32',
-  Coral: '#e7907c',
   Silver: '#c2c1be',
   'Rose gold': '#d8a18f',
-  Rose: '#c9858a',
-  Butter: '#f0d778',
   Blue: '#33548f',
 }
 
@@ -155,7 +155,7 @@ const LOOKS: Look[] = [
     occasion: 'Evening · Date night',
     plan: 'Planned for Friday',
     note: 'Satin with a sharp blazer, blush heels and a burgundy bag. Polished enough for dinner, comfortable enough to stay for one more coffee.',
-    bg: 'linear-gradient(155deg, #e4e7ee 0%, #d5dbe8 52%, #c4ccdf 100%)',
+    bg: 'linear-gradient(155deg, #e4e7ee 0%, #d5dbe8 50%, #c4ccdf 100%)',
     accent: '#6f2d36',
     pieces: [
       { item: ITEMS.d5, slot: 'dress', role: 'Dress' },
@@ -247,6 +247,46 @@ const HERO_PIECES: Array<{ item: ItemMeta; className: string; priority?: boolean
   { item: ITEMS.a11, className: 'lp-hc-sunglasses' },
 ]
 
+interface CutoutProps {
+  piece: ItemMeta
+  sizes?: string
+  className?: string
+  eager?: boolean
+  priority?: boolean
+}
+
+/** Responsive garment cutout (320w / 560w) used across the editorial visuals. */
+function Cutout({
+  piece,
+  sizes = '220px',
+  className,
+  eager = false,
+  priority = false,
+}: CutoutProps) {
+  return (
+    <img
+      className={className}
+      src={piece.img}
+      srcSet={`${piece.img320} 320w, ${piece.img} 560w`}
+      sizes={sizes}
+      alt=""
+      width={piece.w}
+      height={piece.h}
+      loading={eager ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : undefined}
+      decoding="async"
+      draggable={false}
+    />
+  )
+}
+
+function scrollToSection(id: string) {
+  const target = document.getElementById(id)
+  if (!target) return
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+}
+
 function BrandMark() {
   return <span className="brand-mark" aria-hidden="true" />
 }
@@ -274,16 +314,11 @@ function LookCollage({ look }: { look: Look }) {
   return (
     <div className="lp-collage lp-look-collage" aria-hidden="true">
       {look.pieces.map(({ item: piece, slot }) => (
-        <img
+        <Cutout
           key={`${piece.id}-${slot}`}
+          piece={piece}
           className={`lp-cut lp-slot-${slot}`}
-          src={piece.img}
-          alt=""
-          width={piece.w}
-          height={piece.h}
-          loading="lazy"
-          decoding="async"
-          draggable={false}
+          sizes="(max-width: 480px) 42vw, (max-width: 980px) 40vw, 220px"
         />
       ))}
     </div>
@@ -291,15 +326,33 @@ function LookCollage({ look }: { look: Look }) {
 }
 
 export function LandingPage() {
+  const rootRef = useRef<HTMLDivElement>(null)
   const [activeLookId, setActiveLookId] = useState(LOOKS[0].id)
-  const activeLook = LOOKS.find((look) => look.id === activeLookId) ?? LOOKS[0]
+  const [lookDirection, setLookDirection] = useState<1 | -1>(1)
+  const activeLookIndex = Math.max(
+    LOOKS.findIndex((look) => look.id === activeLookId),
+    0,
+  )
+  const activeLook = LOOKS[activeLookIndex] ?? LOOKS[0]
   const activePalette = Array.from(
     new Set(activeLook.pieces.map(({ item: piece }) => piece.color)),
   )
   const year = new Date().getFullYear()
 
+  useReveal(rootRef)
+
+  const selectLook = (id: string) => {
+    if (id === activeLookId) return
+    const nextIndex = Math.max(
+      LOOKS.findIndex((look) => look.id === id),
+      0,
+    )
+    setLookDirection(nextIndex > activeLookIndex ? 1 : -1)
+    setActiveLookId(id)
+  }
+
   return (
-    <div className="lp">
+    <div className="lp" ref={rootRef}>
       <a
         className="skip-link"
         href="#lp-main"
@@ -317,13 +370,17 @@ export function LandingPage() {
             <BrandMark />
             <span className="lp-brand-word">Aurelle</span>
           </Link>
-          <nav className="lp-nav-actions" aria-label="Account">
-            <Link to="/login" className="lp-nav-login">
-              Log in
-            </Link>
+          <nav className="lp-nav-actions" aria-label="Explore and account">
+            <button
+              type="button"
+              className="lp-nav-explore"
+              onClick={() => scrollToSection('inside')}
+            >
+              Explore
+            </button>
             <Link to="/login" className="lp-btn lp-btn--ink lp-btn--sm">
-              Get started
-              <ArrowUpRight size={14} aria-hidden="true" />
+              Log in
+              <ArrowRight size={14} aria-hidden="true" />
             </Link>
           </nav>
         </div>
@@ -354,10 +411,14 @@ export function LandingPage() {
                   Log in
                   <ArrowRight size={16} aria-hidden="true" />
                 </Link>
-                <Link to="/login" className="lp-btn lp-btn--outline lp-btn--lg">
+                <button
+                  type="button"
+                  className="lp-btn lp-btn--outline lp-btn--lg"
+                  onClick={() => scrollToSection('inside')}
+                >
                   Explore Aurelle
-                  <ArrowUpRight size={15} aria-hidden="true" />
-                </Link>
+                  <ArrowDown size={15} aria-hidden="true" />
+                </button>
               </div>
               <p className="lp-hero-note">
                 <Lock size={13} aria-hidden="true" />
@@ -376,23 +437,19 @@ export function LandingPage() {
                   <span className="lp-hero-ring" />
                   <div className="lp-collage lp-hero-collage">
                     {HERO_PIECES.map(({ item: piece, className, priority }) => (
-                      <img
+                      <Cutout
                         key={piece.id}
+                        piece={piece}
                         className={`lp-cut ${className}`}
-                        src={piece.img}
-                        alt=""
-                        width={piece.w}
-                        height={piece.h}
-                        loading="eager"
-                        fetchPriority={priority ? 'high' : 'auto'}
-                        decoding="async"
-                        draggable={false}
+                        sizes="(max-width: 480px) 42vw, (max-width: 980px) 36vw, 230px"
+                        eager
+                        priority={priority}
                       />
                     ))}
                   </div>
                   <div className="lp-hero-count">
                     <span className="lp-dot" />
-                    Wardrobe · 128 pieces
+                    Wardrobe · 134 pieces
                   </div>
                   <div className="lp-hero-saved">
                     <span className="lp-hero-saved-icon">
@@ -429,28 +486,28 @@ export function LandingPage() {
 
           <div className="lp-container">
             <ul className="lp-hero-values" aria-label="What you can do in Aurelle">
-              <li>
+              <li data-reveal="soft">
                 <Shirt size={19} strokeWidth={1.5} aria-hidden="true" />
                 <span>
                   <strong>Digital wardrobe</strong>
                   <em>Every piece, beautifully organised</em>
                 </span>
               </li>
-              <li>
+              <li data-reveal="soft" data-reveal-delay="1">
                 <Layers3 size={19} strokeWidth={1.5} aria-hidden="true" />
                 <span>
                   <strong>Visual lookbook</strong>
                   <em>Outfits made from what you own</em>
                 </span>
               </li>
-              <li>
+              <li data-reveal="soft" data-reveal-delay="2">
                 <BarChart3 size={19} strokeWidth={1.5} aria-hidden="true" />
                 <span>
                   <strong>Wardrobe insights</strong>
                   <em>Your colours and categories, gently</em>
                 </span>
               </li>
-              <li>
+              <li data-reveal="soft" data-reveal-delay="3">
                 <Heart size={19} strokeWidth={1.5} aria-hidden="true" />
                 <span>
                   <strong>Wishlist &amp; plans</strong>
@@ -464,46 +521,49 @@ export function LandingPage() {
         {/* --------------------------------------------------------------- Intro */}
         <section className="lp-intro" aria-labelledby="lp-intro-title">
           <div className="lp-container lp-intro-grid">
-            <div className="lp-intro-side lp-intro-side--left" aria-hidden="true">
+            <div
+              className="lp-intro-side lp-intro-side--left"
+              aria-hidden="true"
+              data-reveal="visual"
+              data-reveal-delay="2"
+            >
               <div className="lp-intro-disc lp-intro-disc--rose">
-                <img
-                  src={ITEMS.t25.img}
-                  alt=""
-                  width={ITEMS.t25.w}
-                  height={ITEMS.t25.h}
-                  loading="lazy"
-                  decoding="async"
-                />
+                <Cutout piece={ITEMS.t25} sizes="160px" />
               </div>
               <span className="lp-hand-note">already yours</span>
             </div>
 
             <div className="lp-intro-copy">
-              <p className="lp-eyebrow lp-eyebrow--center">A quieter way to get dressed</p>
-              <h2 id="lp-intro-title">
+              <p className="lp-eyebrow lp-eyebrow--center" data-reveal="soft">
+                A quieter way to get dressed
+              </p>
+              <h2 id="lp-intro-title" data-reveal data-reveal-delay="1">
                 A little more love for the wardrobe <em>you already have.</em>
               </h2>
-              <p className="lp-intro-text">
+              <p className="lp-intro-text" data-reveal data-reveal-delay="2">
                 Your wardrobe holds more possibilities than you think. Aurelle helps you discover
                 them, organise your pieces and bring new combinations to life.
               </p>
-              <span className="lp-intro-ornament" aria-hidden="true">
+              <span
+                className="lp-intro-ornament"
+                aria-hidden="true"
+                data-reveal="soft"
+                data-reveal-delay="3"
+              >
                 <span />
                 <Sparkles size={14} />
                 <span />
               </span>
             </div>
 
-            <div className="lp-intro-side lp-intro-side--right" aria-hidden="true">
+            <div
+              className="lp-intro-side lp-intro-side--right"
+              aria-hidden="true"
+              data-reveal="visual"
+              data-reveal-delay="3"
+            >
               <div className="lp-intro-disc lp-intro-disc--sage">
-                <img
-                  src={ITEMS.d24.img}
-                  alt=""
-                  width={ITEMS.d24.w}
-                  height={ITEMS.d24.h}
-                  loading="lazy"
-                  decoding="async"
-                />
+                <Cutout piece={ITEMS.d24} sizes="160px" />
               </div>
               <span className="lp-hand-note lp-hand-note--right">wear it again</span>
             </div>
@@ -514,11 +574,13 @@ export function LandingPage() {
         <section id="inside" className="lp-features" aria-labelledby="lp-features-title">
           <div className="lp-container">
             <header className="lp-section-head lp-section-head--center">
-              <p className="lp-eyebrow lp-eyebrow--center">Inside Aurelle</p>
-              <h2 id="lp-features-title">
+              <p className="lp-eyebrow lp-eyebrow--center" data-reveal="soft">
+                Inside Aurelle
+              </p>
+              <h2 id="lp-features-title" data-reveal data-reveal-delay="1">
                 A whole wardrobe world, <em>beautifully considered.</em>
               </h2>
-              <p className="lp-section-lede">
+              <p className="lp-section-lede" data-reveal data-reveal-delay="2">
                 Five gentle ways to organise, style and plan — all built around the clothes you
                 already own.
               </p>
@@ -527,16 +589,18 @@ export function LandingPage() {
             {/* 01 — Wardrobe */}
             <article className="lp-chapter" aria-labelledby="lp-ch-wardrobe">
               <div className="lp-chapter-copy">
-                <p className="lp-chapter-index">
+                <p className="lp-chapter-index" data-reveal="soft">
                   <span>01</span> Your Wardrobe
                 </p>
-                <h3 id="lp-ch-wardrobe">Every piece you own, in one calm place.</h3>
-                <p>
+                <h3 id="lp-ch-wardrobe" data-reveal data-reveal-delay="1">
+                  Every piece you own, in one calm place.
+                </h3>
+                <p data-reveal data-reveal-delay="2">
                   Add your clothes with a photo and let Aurelle lift each piece cleanly from its
                   background. Organise by category and colour, record the details that matter and
                   find anything in seconds.
                 </p>
-                <ul className="lp-points">
+                <ul className="lp-points" data-reveal data-reveal-delay="3">
                   <li>Background removed on your device</li>
                   <li>Search, filters and colour families</li>
                   <li>Owned and wishlist pieces side by side</li>
@@ -547,6 +611,8 @@ export function LandingPage() {
                 className="lp-chapter-visual lp-visual-wardrobe"
                 role="img"
                 aria-label="Preview of the Aurelle wardrobe: a searchable grid of clothing pieces including a lace blouse, floral dress, striped polo, jeans, leather bag and white sneakers."
+                data-reveal="visual"
+                data-reveal-delay="2"
               >
                 <div className="lp-mockup" aria-hidden="true">
                   <span className="lp-visual-wash lp-visual-wash--sage" />
@@ -609,16 +675,18 @@ export function LandingPage() {
               aria-labelledby="lp-ch-lookbook"
             >
               <div className="lp-chapter-copy">
-                <p className="lp-chapter-index">
+                <p className="lp-chapter-index" data-reveal="soft">
                   <span>02</span> Your Lookbook
                 </p>
-                <h3 id="lp-ch-lookbook">Outfits, composed like pages in a journal.</h3>
-                <p>
+                <h3 id="lp-ch-lookbook" data-reveal data-reveal-delay="1">
+                  Outfits, composed like pages in a journal.
+                </h3>
+                <p data-reveal data-reveal-delay="2">
                   Mix and match pieces from your wardrobe to create looks you love. Save them,
                   assign a primary and a backup, and revisit them whenever you need a little
                   outfit inspiration.
                 </p>
-                <ul className="lp-points">
+                <ul className="lp-points" data-reveal data-reveal-delay="3">
                   <li>Build looks from your own clothes</li>
                   <li>Save, name and organise by occasion</li>
                   <li>Revisit favourites for any day</li>
@@ -629,6 +697,8 @@ export function LandingPage() {
                 className="lp-chapter-visual lp-visual-lookbook"
                 role="img"
                 aria-label="Preview of a saved lookbook page with a blue satin dress, black blazer, pink heels, burgundy bag and rose gold jewellery, alongside a list of saved looks."
+                data-reveal="visual"
+                data-reveal-delay="2"
               >
                 <div className="lp-mockup" aria-hidden="true">
                   <div className="lp-journal-stack">
@@ -722,16 +792,18 @@ export function LandingPage() {
             <article className="lp-insights-band" aria-labelledby="lp-ch-insights">
               <div className="lp-chapter lp-chapter--insights">
                 <div className="lp-chapter-copy">
-                  <p className="lp-chapter-index">
+                  <p className="lp-chapter-index" data-reveal="soft">
                     <span>03</span> Wardrobe Insights
                   </p>
-                  <h3 id="lp-ch-insights">See your wardrobe in a new light.</h3>
-                  <p>
+                  <h3 id="lp-ch-insights" data-reveal data-reveal-delay="1">
+                    See your wardrobe in a new light.
+                  </h3>
+                  <p data-reveal data-reveal-delay="2">
                     A gentle, visual overview of what you own — the colours you gravitate toward
                     and the categories that fill your rail. No scores, no judgement, no pressure to
                     buy.
                   </p>
-                  <ul className="lp-points">
+                  <ul className="lp-points" data-reveal data-reveal-delay="3">
                     <li>Colour and category distribution</li>
                     <li>A clear view of your palette</li>
                     <li>Quiet, judgement-free insights</li>
@@ -742,6 +814,8 @@ export function LandingPage() {
                   className="lp-chapter-visual lp-visual-insights"
                   role="img"
                   aria-label="Preview of Wardrobe Insights showing 128 pieces, a category breakdown led by tops, dresses and bottoms, and a colour palette of black, navy, denim, burgundy, cream and green."
+                  data-reveal="visual"
+                  data-reveal-delay="2"
                 >
                   <div className="lp-mockup" aria-hidden="true">
                     <div className="lp-paper lp-insights-card">
@@ -815,16 +889,18 @@ export function LandingPage() {
             {/* 04 — Wishlist */}
             <article className="lp-chapter" aria-labelledby="lp-ch-wishlist">
               <div className="lp-chapter-copy">
-                <p className="lp-chapter-index">
+                <p className="lp-chapter-index" data-reveal="soft">
                   <span>04</span> Your Wishlist
                 </p>
-                <h3 id="lp-ch-wishlist">Pause before the purchase.</h3>
-                <p>
+                <h3 id="lp-ch-wishlist" data-reveal data-reveal-delay="1">
+                  Pause before the purchase.
+                </h3>
+                <p data-reveal data-reveal-delay="2">
                   Save the pieces you&rsquo;re considering with a photo, description and link. Mark
                   them as Considering or Must-have, try them in looks first, and move them into
                   your wardrobe once they&rsquo;re truly yours.
                 </p>
-                <ul className="lp-points">
+                <ul className="lp-points" data-reveal data-reveal-delay="3">
                   <li>Save product photos, notes and links</li>
                   <li>Considering or Must-have priorities</li>
                   <li>Move to owned in one simple step</li>
@@ -835,6 +911,8 @@ export function LandingPage() {
                 className="lp-chapter-visual lp-visual-wishlist"
                 role="img"
                 aria-label="Preview of the Aurelle wishlist with two saved pieces: a navy V-neck top marked Must-have and a butter yellow sweatshirt marked Considering, each with a note and product link."
+                data-reveal="visual"
+                data-reveal-delay="2"
               >
                 <div className="lp-mockup" aria-hidden="true">
                   <span className="lp-visual-wash lp-visual-wash--gold" />
@@ -950,16 +1028,18 @@ export function LandingPage() {
             {/* 05 — Days & getaways */}
             <article className="lp-days-band" aria-labelledby="lp-ch-days">
               <div className="lp-days-copy">
-                <p className="lp-chapter-index">
+                <p className="lp-chapter-index" data-reveal="soft">
                   <span>05</span> Days &amp; Getaways
                 </p>
-                <h3 id="lp-ch-days">From quiet Tuesdays to faraway weekends.</h3>
-                <p>
+                <h3 id="lp-ch-days" data-reveal data-reveal-delay="1">
+                  From quiet Tuesdays to faraway weekends.
+                </h3>
+                <p data-reveal data-reveal-delay="2">
                   Plan outfits for the days ahead — a dinner, a work week, a trip. Give each day a
                   primary look and a backup, keep everything in your calendar, and make getting
                   dressed feel effortless.
                 </p>
-                <ul className="lp-points">
+                <ul className="lp-points" data-reveal data-reveal-delay="3">
                   <li>Plan looks by day and occasion</li>
                   <li>Primary and backup outfits</li>
                   <li>Pack and plan for trips</li>
@@ -970,6 +1050,8 @@ export function LandingPage() {
                 className="lp-days-visual"
                 role="img"
                 aria-label="Preview of a planned week in Aurelle: five days each with a chosen look, plus a trip card for the Kumaon hills with eight of nine looks planned."
+                data-reveal="visual"
+                data-reveal-delay="2"
               >
                 <div className="lp-mockup" aria-hidden="true">
                   <div className="lp-paper lp-week-board">
@@ -1026,24 +1108,30 @@ export function LandingPage() {
           <div className="lp-container">
             <header className="lp-lookbook-head">
               <div>
-                <p className="lp-eyebrow lp-eyebrow--light">
+                <p className="lp-eyebrow lp-eyebrow--light" data-reveal="soft">
                   <span className="lp-eyebrow-line" aria-hidden="true" />
                   The Lookbook
                 </p>
-                <h2 id="lp-lookbook-title">
+                <h2 id="lp-lookbook-title" data-reveal data-reveal-delay="1">
                   One wardrobe.
                   <br />
                   <em>Endless ways to wear it.</em>
                 </h2>
               </div>
-              <p className="lp-lookbook-lede">
+              <p className="lp-lookbook-lede" data-reveal data-reveal-delay="2">
                 The creative heart of Aurelle. Pull pieces you already own onto one page, see how
                 they sit together, and save the combinations you&rsquo;ll reach for again.
               </p>
             </header>
 
             <div className="lp-lookbook-layout">
-              <div className="lp-look-tabs" role="group" aria-label="Choose a saved look">
+              <div
+                className="lp-look-tabs"
+                role="group"
+                aria-label="Choose a saved look"
+                data-reveal="soft"
+                data-reveal-delay="1"
+              >
                 {LOOKS.map((look) => (
                   <button
                     key={look.id}
@@ -1051,7 +1139,7 @@ export function LandingPage() {
                     className={`lp-look-tab${look.id === activeLook.id ? ' is-active' : ''}`}
                     aria-pressed={look.id === activeLook.id}
                     aria-controls="lp-look-panel"
-                    onClick={() => setActiveLookId(look.id)}
+                    onClick={() => selectLook(look.id)}
                   >
                     <span className="lp-look-tab-num">{look.num}</span>
                     <span className="lp-look-tab-copy">
@@ -1060,14 +1148,10 @@ export function LandingPage() {
                     </span>
                     <span className="lp-look-tab-thumbs" aria-hidden="true">
                       {look.pieces.slice(0, 3).map(({ item: piece, slot }) => (
-                        <img
+                        <Cutout
                           key={`${piece.id}-${slot}`}
-                          src={piece.img}
-                          alt=""
-                          width={piece.w}
-                          height={piece.h}
-                          loading="lazy"
-                          decoding="async"
+                          piece={piece}
+                          sizes="32px"
                         />
                       ))}
                     </span>
@@ -1079,11 +1163,20 @@ export function LandingPage() {
                 </p>
               </div>
 
-              <div id="lp-look-panel" className="lp-look-sheet">
+              <div
+                id="lp-look-panel"
+                className="lp-look-sheet"
+                data-direction={lookDirection > 0 ? 'next' : 'prev'}
+                data-reveal="visual"
+                data-reveal-delay="2"
+              >
                 <p className="visually-hidden" aria-live="polite">
                   Showing look {activeLook.num}: {activeLook.name}, {activeLook.occasion}.
                 </p>
-                <div className="lp-look-page lp-look-page--visual">
+                <div
+                  key={`${activeLook.id}-visual`}
+                  className="lp-look-page lp-look-page--visual"
+                >
                   <div
                     className="lp-look-visual"
                     style={{ background: activeLook.bg }}
@@ -1105,7 +1198,10 @@ export function LandingPage() {
                   </div>
                 </div>
 
-                <div className="lp-look-page lp-look-page--notes">
+                <div
+                  key={`${activeLook.id}-notes`}
+                  className="lp-look-page lp-look-page--notes"
+                >
                   <div className="lp-look-notes-top">
                     <span className="lp-look-kicker">
                       <Heart size={12} aria-hidden="true" /> Saved in your lookbook
@@ -1124,14 +1220,7 @@ export function LandingPage() {
                       {activeLook.pieces.map(({ item: piece, slot, role }) => (
                         <li key={`${piece.id}-${slot}`}>
                           <span className="lp-look-piece-thumb">
-                            <img
-                              src={piece.img}
-                              alt=""
-                              width={piece.w}
-                              height={piece.h}
-                              loading="lazy"
-                              decoding="async"
-                            />
+                            <Cutout piece={piece} sizes="40px" />
                           </span>
                           <span className="lp-look-piece-copy">
                             <strong>{piece.name}</strong>
@@ -1155,7 +1244,7 @@ export function LandingPage() {
               </div>
             </div>
 
-            <p className="lp-lookbook-foot">
+            <p className="lp-lookbook-foot" data-reveal="soft">
               <Sparkles size={14} aria-hidden="true" />
               Every piece above comes straight from the same digital wardrobe.
             </p>
@@ -1167,34 +1256,32 @@ export function LandingPage() {
           <div className="lp-container">
             <header className="lp-section-head lp-section-head--split">
               <div>
-                <p className="lp-eyebrow">How it works</p>
-                <h2 id="lp-how-title">
+                <p className="lp-eyebrow" data-reveal="soft">
+                  How it works
+                </p>
+                <h2 id="lp-how-title" data-reveal data-reveal-delay="1">
                   Getting dressed,
                   <br />
                   <em>a little easier.</em>
                 </h2>
               </div>
-              <p className="lp-section-lede">
+              <p className="lp-section-lede" data-reveal data-reveal-delay="2">
                 No new habits to learn. Bring your clothes in once, and let your wardrobe start
                 working a little harder for you.
               </p>
             </header>
 
             <ol className="lp-steps">
-              <li className="lp-step">
+              <li className="lp-step" data-reveal>
                 <div className="lp-step-top">
                   <span className="lp-step-num">01</span>
                   <span className="lp-step-line" aria-hidden="true" />
                 </div>
                 <div className="lp-step-visual lp-step-visual--rose" aria-hidden="true">
-                  <img
+                  <Cutout
+                    piece={ITEMS.t6}
                     className="lp-step-cut lp-step-cut--main"
-                    src={ITEMS.t6.img}
-                    alt=""
-                    width={ITEMS.t6.w}
-                    height={ITEMS.t6.h}
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 46vw, 240px"
                   />
                   <span className="lp-step-plus">
                     <Plus size={16} />
@@ -1205,37 +1292,31 @@ export function LandingPage() {
                 </div>
                 <h3>Bring your wardrobe in</h3>
                 <p>
-                  Add the pieces you own, one photo at a time. Aurelle tidies the background on
-                  your device and files each piece neatly into your wardrobe.
+                  Add the pieces you own by photo. Aurelle tidies the background on your device
+                  and files each piece neatly into your wardrobe.
                 </p>
               </li>
 
-              <li className="lp-step">
+              <li className="lp-step" data-reveal>
                 <div className="lp-step-top">
                   <span className="lp-step-num">02</span>
                   <span className="lp-step-line" aria-hidden="true" />
                 </div>
                 <div className="lp-step-visual lp-step-visual--sage" aria-hidden="true">
-                  <img
+                  <Cutout
+                    piece={ITEMS.t24}
                     className="lp-step-cut lp-step-cut--a"
-                    src={ITEMS.t24.img}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 30vw, 170px"
                   />
-                  <img
+                  <Cutout
+                    piece={ITEMS.p12}
                     className="lp-step-cut lp-step-cut--b"
-                    src={ITEMS.p12.img}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 30vw, 170px"
                   />
-                  <img
+                  <Cutout
+                    piece={ITEMS.sh1}
                     className="lp-step-cut lp-step-cut--c"
-                    src={ITEMS.sh1.img}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 30vw, 170px"
                   />
                   <span className="lp-step-caption lp-step-caption--saved">
                     <Check size={13} /> Saved as &ldquo;City stroll&rdquo;
@@ -1244,36 +1325,31 @@ export function LandingPage() {
                 <h3>Create your own looks</h3>
                 <p>
                   Mix, match and save outfits from the clothes you already own. Give each look a
-                  name, an occasion and a place in your lookbook.
+                  name and occasion, then assign it to a trip day as your primary or backup
+                  outfit.
                 </p>
               </li>
 
-              <li className="lp-step">
+              <li className="lp-step" data-reveal>
                 <div className="lp-step-top">
                   <span className="lp-step-num">03</span>
                   <span className="lp-step-line" aria-hidden="true" />
                 </div>
                 <div className="lp-step-visual lp-step-visual--gold" aria-hidden="true">
-                  <img
+                  <Cutout
+                    piece={ITEMS.d30}
                     className="lp-step-cut lp-step-cut--d"
-                    src={ITEMS.d30.img}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 37vw, 210px"
                   />
-                  <img
+                  <Cutout
+                    piece={ITEMS.a13}
                     className="lp-step-cut lp-step-cut--e"
-                    src={ITEMS.a13.img}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 25vw, 140px"
                   />
-                  <img
+                  <Cutout
+                    piece={ITEMS.sh5}
                     className="lp-step-cut lp-step-cut--f"
-                    src={ITEMS.sh5.img}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 28vw, 160px"
                   />
                   <span className="lp-step-caption lp-step-caption--planned">
                     <CalendarDays size={13} /> Friday · Dinner
@@ -1282,8 +1358,9 @@ export function LandingPage() {
                 </div>
                 <h3>Make getting dressed easier</h3>
                 <p>
-                  Plan looks ahead for days out, special occasions and trips. Open your calendar,
-                  see what&rsquo;s styled and get dressed with a little more ease.
+                  Plan saved looks on your calendar, style every trip day and pack from your
+                  plans. Open your calendar, see what&rsquo;s ready and get dressed with a little
+                  more ease.
                 </p>
               </li>
             </ol>
@@ -1294,16 +1371,18 @@ export function LandingPage() {
         <section className="lp-philosophy" aria-labelledby="lp-philosophy-title">
           <div className="lp-container lp-philosophy-grid">
             <div className="lp-philosophy-copy">
-              <p className="lp-eyebrow">Our philosophy</p>
-              <h2 id="lp-philosophy-title">
+              <p className="lp-eyebrow" data-reveal="soft">
+                Our philosophy
+              </p>
+              <h2 id="lp-philosophy-title" data-reveal data-reveal-delay="1">
                 Style isn&rsquo;t about having more.{' '}
                 <em>It&rsquo;s about seeing more possibilities.</em>
               </h2>
-              <p className="lp-philosophy-body">
+              <p className="lp-philosophy-body" data-reveal data-reveal-delay="2">
                 Aurelle is a space to explore your personal style, rediscover the pieces you love
                 and make thoughtful choices about the things you add to your wardrobe.
               </p>
-              <p className="lp-philosophy-sign">
+              <p className="lp-philosophy-sign" data-reveal data-reveal-delay="3">
                 <BrandMark />
                 <span>
                   <strong>Make more of what you already own.</strong>
@@ -1316,6 +1395,8 @@ export function LandingPage() {
               className="lp-philosophy-art"
               role="img"
               aria-label="An editorial arrangement of well-loved pieces from one wardrobe: a forest green floral dress, ivory lace blouse, pink heels, burgundy bag and pearl necklace."
+              data-reveal="visual"
+              data-reveal-delay="2"
             >
               <span className="lp-philosophy-quote" aria-hidden="true">
                 &ldquo;
@@ -1323,50 +1404,30 @@ export function LandingPage() {
               <div className="lp-philosophy-arch" aria-hidden="true">
                 <span className="lp-philosophy-label">Re-wear · Re-style · Rediscover</span>
                 <div className="lp-collage lp-philosophy-collage">
-                  <img
+                  <Cutout
+                    piece={ITEMS.d24}
                     className="lp-cut lp-pc-dress"
-                    src={ITEMS.d24.img}
-                    alt=""
-                    width={ITEMS.d24.w}
-                    height={ITEMS.d24.h}
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 38vw, 190px"
                   />
-                  <img
+                  <Cutout
+                    piece={ITEMS.t6}
                     className="lp-cut lp-pc-top"
-                    src={ITEMS.t6.img}
-                    alt=""
-                    width={ITEMS.t6.w}
-                    height={ITEMS.t6.h}
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 30vw, 150px"
                   />
-                  <img
+                  <Cutout
+                    piece={ITEMS.a13}
                     className="lp-cut lp-pc-bag"
-                    src={ITEMS.a13.img}
-                    alt=""
-                    width={ITEMS.a13.w}
-                    height={ITEMS.a13.h}
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 22vw, 110px"
                   />
-                  <img
+                  <Cutout
+                    piece={ITEMS.sh5}
                     className="lp-cut lp-pc-shoes"
-                    src={ITEMS.sh5.img}
-                    alt=""
-                    width={ITEMS.sh5.w}
-                    height={ITEMS.sh5.h}
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 28vw, 140px"
                   />
-                  <img
+                  <Cutout
+                    piece={ITEMS.a3}
                     className="lp-cut lp-pc-necklace"
-                    src={ITEMS.a3.img}
-                    alt=""
-                    width={ITEMS.a3.w}
-                    height={ITEMS.a3.h}
-                    loading="lazy"
-                    decoding="async"
+                    sizes="(max-width: 980px) 22vw, 110px"
                   />
                 </div>
               </div>
@@ -1380,48 +1441,37 @@ export function LandingPage() {
         {/* ------------------------------------------------------------ Final CTA */}
         <section className="lp-cta" aria-labelledby="lp-cta-title">
           <div className="lp-container">
-            <div className="lp-cta-panel">
+            <div className="lp-cta-panel" data-reveal>
               <div className="lp-cta-deco lp-cta-deco--left" aria-hidden="true">
-                <img
-                  src={ITEMS.t9.img}
-                  alt=""
-                  width={ITEMS.t9.w}
-                  height={ITEMS.t9.h}
-                  loading="lazy"
-                  decoding="async"
-                />
+                <Cutout piece={ITEMS.t9} sizes="220px" />
               </div>
               <div className="lp-cta-deco lp-cta-deco--right" aria-hidden="true">
-                <img
-                  src={ITEMS.sk3.img}
-                  alt=""
-                  width={ITEMS.sk3.w}
-                  height={ITEMS.sk3.h}
-                  loading="lazy"
-                  decoding="async"
-                />
+                <Cutout piece={ITEMS.sk3} sizes="220px" />
               </div>
               <span className="lp-cta-arch" aria-hidden="true" />
               <div className="lp-cta-content">
-                <p className="lp-eyebrow lp-eyebrow--light lp-eyebrow--center">Your space awaits</p>
-                <h2 id="lp-cta-title">
+                <p
+                  className="lp-eyebrow lp-eyebrow--light lp-eyebrow--center"
+                  data-reveal="soft"
+                  data-reveal-delay="1"
+                >
+                  Your space awaits
+                </p>
+                <h2 id="lp-cta-title" data-reveal="soft" data-reveal-delay="2">
                   Your wardrobe deserves <em>its own little space.</em>
                 </h2>
-                <p className="lp-cta-lede">
+                <p className="lp-cta-lede" data-reveal="soft" data-reveal-delay="3">
                   Start building your personal style space with Aurelle.
                 </p>
-                <div className="lp-cta-actions">
+                <div className="lp-cta-actions" data-reveal="soft" data-reveal-delay="4">
                   <Link to="/login" className="lp-btn lp-btn--light lp-btn--lg">
-                    Get started
+                    Log in
                     <ArrowRight size={16} aria-hidden="true" />
                   </Link>
-                  <Link to="/login" className="lp-cta-login">
-                    Already have a space? Log in
-                  </Link>
                 </div>
-                <p className="lp-cta-fine">
+                <p className="lp-cta-fine" data-reveal="soft" data-reveal-delay="5">
                   <Lock size={12} aria-hidden="true" />
-                  Private by design · Your wardrobe stays yours
+                  Private by design · Sign in with your Aurelle details
                 </p>
               </div>
             </div>
@@ -1447,7 +1497,10 @@ export function LandingPage() {
             <button
               type="button"
               className="lp-footer-top"
-              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              onClick={() => {
+                const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+                window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+              }}
             >
               Back to top ↑
             </button>

@@ -9,8 +9,10 @@ import {
 } from 'react'
 import {
   checkSession,
+  clearOpenedBefore,
   login as apiLogin,
   logout as apiLogout,
+  markOpenedBefore,
   refreshSession,
   type LoginResult,
 } from '../lib/auth'
@@ -47,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false
     void checkSession().then((session) => {
       if (cancelled) return
+      if (session === 'authenticated') markOpenedBefore()
       setStatus(
         session === 'offline'
           ? 'offline'
@@ -62,12 +65,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     const result = await apiLogin(username, password)
-    if (result.ok) setStatus('authenticated')
+    if (result.ok) {
+      markOpenedBefore()
+      setStatus('authenticated')
+    }
     return result
   }, [])
 
   const logout = useCallback(async () => {
     await apiLogout()
+    clearOpenedBefore()
     setStatus('unauthenticated')
   }, [])
 

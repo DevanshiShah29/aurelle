@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Eye, EyeOff, Lock, Sparkles } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import '../styles.css'
 
 export function LoginPage() {
   const { login } = useAuth()

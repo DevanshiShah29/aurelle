@@ -1,6 +1,37 @@
 export type SessionStatus = 'authenticated' | 'unauthenticated' | 'offline'
 
 /**
+ * Remembers that this browser has opened the wardrobe before. It is only a
+ * client-side hint for the public/private shell: it lets returning users keep
+ * offline access while first-time visitors always see the public landing page.
+ */
+const OPENED_BEFORE_KEY = 'aurelle:opened-before'
+
+export function hasOpenedBefore(): boolean {
+  try {
+    return window.localStorage.getItem(OPENED_BEFORE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function markOpenedBefore(): void {
+  try {
+    window.localStorage.setItem(OPENED_BEFORE_KEY, '1')
+  } catch {
+    // Storage can be unavailable in private modes; the app still works online.
+  }
+}
+
+export function clearOpenedBefore(): void {
+  try {
+    window.localStorage.removeItem(OPENED_BEFORE_KEY)
+  } catch {
+    // Best effort only.
+  }
+}
+
+/**
  * Asks the API whether the current request carries a valid session cookie.
  * A failed fetch means the API is unreachable (offline / static hosting), in
  * which case the app falls back to its existing local behaviour.
