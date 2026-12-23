@@ -390,32 +390,54 @@
     inset 0 0 0 10px rgba(255, 250, 244, 0.22);
 }
 
+.lp-hero-photo {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 46%;
+}
+
 .lp-hero-panel::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background-image: repeating-linear-gradient(
-    118deg,
-    rgba(255, 255, 255, 0.12) 0 1px,
-    transparent 1px 16px
-  );
-  opacity: 0.55;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 250, 246, 0.42) 0%,
+      rgba(255, 250, 246, 0.04) 30%,
+      rgba(50, 35, 30, 0.05) 62%,
+      rgba(50, 35, 30, 0.3) 100%
+    );
+}
+
+.lp-hero-panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 10px rgba(255, 250, 244, 0.16);
+  border-radius: inherit;
 }
 
 .lp-hero-watermark {
   position: absolute;
   left: 50%;
   bottom: 4%;
-  z-index: 0;
+  z-index: 2;
   transform: translateX(-50%);
   font-family: var(--font-display);
   font-style: italic;
   font-size: clamp(88px, 11vw, 150px);
   line-height: 1;
   letter-spacing: -0.04em;
-  color: rgba(255, 250, 244, 0.34);
+  color: rgba(255, 250, 244, 0.3);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -424,11 +446,11 @@
   position: absolute;
   top: 5%;
   left: 50%;
-  z-index: 0;
+  z-index: 2;
   width: 72%;
   aspect-ratio: 1;
   transform: translateX(-50%);
-  border: 1px solid rgba(255, 250, 244, 0.48);
+  border: 1px solid rgba(255, 250, 244, 0.4);
   border-radius: 50%;
   pointer-events: none;
 }
@@ -756,10 +778,9 @@
 }
 
 .lp-intro-disc img {
-  width: 68%;
-  height: auto;
-  object-fit: contain;
-  filter: drop-shadow(0 16px 16px rgba(62, 40, 32, 0.2));
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   transition: transform 0.6s var(--ease-out);
 }
 
@@ -1107,11 +1128,10 @@
 
 .lp-wardrobe-photo img {
   position: absolute;
-  inset: 8px;
-  width: calc(100% - 16px);
-  height: calc(100% - 16px);
-  object-fit: contain;
-  filter: drop-shadow(0 8px 8px rgba(62, 40, 32, 0.14));
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   transition: transform 0.55s var(--ease-out);
 }
 
@@ -1229,14 +1249,24 @@
 .lp-journal-page--visual {
   position: relative;
   overflow: hidden;
-  padding: 14px;
+  padding: 0;
+}
+
+.lp-journal-photo {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 42%;
 }
 
 .lp-journal-page--visual .lp-journal-watermark {
   position: absolute;
   right: 10px;
   bottom: 2px;
-  z-index: 0;
+  z-index: 1;
   font-family: var(--font-display);
   font-size: 92px;
   line-height: 1;
@@ -1248,6 +1278,7 @@
   top: 10px;
   left: 50%;
   z-index: 8;
+  pointer-events: none;
   width: 66px;
   height: 16px;
   border: 1px solid rgba(215, 204, 191, 0.5);
@@ -1320,10 +1351,10 @@
 
 .lp-journal-thumb img {
   position: absolute;
-  inset: 4px;
-  width: calc(100% - 8px);
-  height: calc(100% - 8px);
-  object-fit: contain;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   transition: transform 0.5s var(--ease-out);
 }
 
@@ -1721,11 +1752,10 @@
 
 .lp-wish-photo img {
   position: absolute;
-  inset: 12px;
-  width: calc(100% - 24px);
-  height: calc(100% - 24px);
-  object-fit: contain;
-  filter: drop-shadow(0 10px 12px rgba(62, 40, 32, 0.16));
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   transition: transform 0.55s var(--ease-out);
 }
 
@@ -1847,10 +1877,10 @@
 
 .lp-wishlist-mini img {
   position: absolute;
-  inset: 4px;
-  width: calc(100% - 8px);
-  height: calc(100% - 8px);
-  object-fit: contain;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .lp-wishlist-extra-count {
@@ -1943,11 +1973,10 @@
 
 .lp-day-look img {
   position: absolute;
-  inset: 6px;
-  width: calc(100% - 12px);
-  height: calc(100% - 12px);
-  object-fit: contain;
-  filter: drop-shadow(0 6px 7px rgba(62, 40, 32, 0.14));
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   transition: transform 0.5s var(--ease-out);
 }
 
@@ -2194,7 +2223,7 @@
   padding: 2px;
   border-radius: 6px;
   background: rgba(255, 248, 240, 0.1);
-  object-fit: contain;
+  object-fit: cover;
   transition:
     background 0.24s ease,
     transform 0.24s var(--ease-out);
@@ -2255,23 +2284,47 @@
   border-radius: 16px;
 }
 
+.lp-look-photo {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 40%;
+}
+
+.lp-look-visual::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(35, 26, 23, 0.08) 0%,
+    rgba(35, 26, 23, 0) 45%,
+    rgba(35, 26, 23, 0.28) 100%
+  );
+}
+
 .lp-look-watermark {
   position: absolute;
   right: 14px;
   bottom: 2px;
-  z-index: 0;
+  z-index: 2;
   font-family: var(--font-display);
   font-size: clamp(110px, 13vw, 170px);
   line-height: 0.85;
   letter-spacing: -0.04em;
-  color: rgba(255, 252, 246, 0.36);
+  color: rgba(255, 252, 246, 0.3);
 }
 
 .lp-look-dash {
   position: absolute;
   inset: 12px;
-  z-index: 1;
-  border: 1px dashed rgba(255, 252, 246, 0.62);
+  z-index: 2;
+  border: 1px dashed rgba(255, 252, 246, 0.5);
   border-radius: 10px;
   pointer-events: none;
 }
@@ -2488,10 +2541,10 @@
 
 .lp-look-piece-thumb img {
   position: absolute;
-  inset: 4px;
-  width: calc(100% - 8px);
-  height: calc(100% - 8px);
-  object-fit: contain;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   transition: transform 0.5s var(--ease-out);
 }
 
@@ -2649,17 +2702,18 @@
   content: '';
   position: absolute;
   inset: 12px;
-  border: 1px dashed rgba(255, 255, 255, 0.7);
+  z-index: 2;
+  border: 1px dashed rgba(255, 255, 255, 0.62);
   border-radius: 14px;
   pointer-events: none;
 }
 
-.lp-step-cut {
+.lp-step-photo {
   position: absolute;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-  filter: drop-shadow(0 14px 14px rgba(62, 40, 32, 0.18));
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   transition: scale 0.55s var(--ease-out);
 }
 
@@ -2674,7 +2728,7 @@
   position: absolute;
   right: 16%;
   bottom: 23%;
-  z-index: 2;
+  z-index: 3;
   display: grid;
   place-items: center;
   width: 42px;
@@ -2893,12 +2947,27 @@
   pointer-events: none;
 }
 
+.lp-philosophy-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 48%;
+}
+
 .lp-philosophy-label {
   position: absolute;
-  top: 13%;
+  top: 12%;
   left: 50%;
   z-index: 6;
   transform: translateX(-50%);
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 253, 249, 0.72);
+  border-radius: 999px;
+  background: rgba(255, 253, 249, 0.84);
+  box-shadow: 0 8px 18px rgba(62, 40, 32, 0.1);
+  backdrop-filter: blur(5px);
   font-size: 8.5px;
   font-weight: 700;
   letter-spacing: 0.2em;
@@ -3083,7 +3152,11 @@
 .lp-cta-deco img {
   width: 100%;
   height: auto;
-  filter: drop-shadow(0 20px 24px rgba(0, 0, 0, 0.32));
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  border: 1px solid rgba(255, 248, 240, 0.22);
+  border-radius: 18px;
+  box-shadow: 0 20px 34px rgba(0, 0, 0, 0.34);
 }
 
 .lp-cta-deco--left {
@@ -3528,7 +3601,7 @@
     transform: scale(1.04);
   }
 
-  .lp-step:hover .lp-step-cut {
+  .lp-step:hover .lp-step-photo {
     scale: 1.035;
   }
 

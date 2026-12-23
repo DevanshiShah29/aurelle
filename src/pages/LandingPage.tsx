@@ -36,55 +36,73 @@ interface ItemMeta {
 
 function item(
   id: string,
+  slug: string,
   name: string,
   color: string,
   category: string,
   w = 560,
   h = 700,
 ): ItemMeta {
-  const file = id.toLowerCase()
   return {
     id,
     name,
     color,
     category,
-    img: `/landing/wardrobe/${file}.webp`,
-    img320: `/landing/wardrobe/${file}-320.webp`,
+    img: `/landing/editorial/items/${slug}.webp`,
+    img320: `/landing/editorial/items/${slug}-320.webp`,
     w,
     h,
   }
 }
 
 const ITEMS = {
-  t6: item('T6', 'Ivory Lace Puff-Sleeve Blouse', 'Ivory', 'Tops'),
-  t24: item('T24', 'Navy Striped Ruched Polo Top', 'Cream', 'Tops'),
-  t9: item('T9', 'Green Floral Shirt', 'Green', 'Tops'),
-  t22: item('T22', 'Navy White-Trim V-Neck Top', 'Navy', 'Tops'),
-  t23: item('T23', 'Pink Tie-Dye One-Shoulder Top', 'Coral', 'Tops'),
-  t25: item('T25', 'Red Botanical Peplum Top', 'Red', 'Tops'),
-  t38: item('T38', "Butter Yellow 'Emperor Sport Club' Sweatshirt", 'Butter', 'Tops'),
-  p12: item('P12', 'Cream Wide-Leg Trousers', 'Cream', 'Bottoms'),
-  p13: item('P13', 'Light-Wash Wide-Leg Jeans', 'Denim', 'Bottoms'),
-  sk3: item('SK3', 'White Tiered Maxi Skirt', 'White', 'Skirts'),
-  sk7: item('SK7', 'Black Rose Mini Skirt', 'Black', 'Skirts'),
-  d5: item('D5', 'Blue Satin Midi Dress', 'Blue', 'Western dresses'),
-  d24: item('D24', 'Forest Green Floral Chiffon Midi Dress', 'Green', 'Western dresses'),
-  d30: item('D30', 'Green Fit-and-Flare Midi Dress', 'Green', 'Western dresses'),
-  o7: item('O7', 'Light Wash Denim Jacket', 'Denim', 'Outerwear'),
-  o8: item('O8', 'Black Tailored Blazer', 'Black', 'Outerwear'),
-  sh1: item('SH1', 'Sage-Accent White Sneakers', 'White', 'Shoes'),
-  sh4: item('SH4', 'White Canvas Sneakers', 'Pearl', 'Shoes'),
-  sh5: item('SH5', 'Pink Strappy Heels', 'Blush', 'Shoes'),
-  a2: item('A2', 'Gold Chain Necklace', 'Gold', 'Accessories'),
-  a3: item('A3', 'Pearl Chain Necklace', 'Pearl', 'Accessories'),
-  a4: item('A4', 'Rose Gold Heart Necklace', 'Rose gold', 'Accessories'),
-  a5: item('A5', 'Gold Star Charm Necklace', 'Gold', 'Accessories'),
-  a6: item('A6', 'Silver Link Watch', 'Silver', 'Accessories'),
-  a10: item('A10', 'Rose Gold Link Watch', 'Rose gold', 'Accessories'),
-  a11: item('A11', 'Black Wayfarer Sunglasses', 'Black', 'Accessories'),
-  a12: item('A12', 'Brown Leather Shoulder Bag', 'Chestnut', 'Accessories'),
-  a13: item('A13', 'Burgundy Shoulder Bag', 'Burgundy', 'Accessories'),
+  t6: item('T6', 'ivory-lace-blouse', 'Ivory Lace Puff-Sleeve Blouse', 'Ivory', 'Tops'),
+  t24: item('T24', 'navy-striped-polo', 'Navy Striped Ruched Polo Top', 'Cream', 'Tops'),
+  t9: item('T9', 'sage-green-shirt', 'Green Floral Shirt', 'Green', 'Tops'),
+  t22: item('T22', 'navy-v-neck-top', 'Navy White-Trim V-Neck Top', 'Navy', 'Tops'),
+  t23: item('T23', 'pink-one-shoulder-top', 'Pink Tie-Dye One-Shoulder Top', 'Coral', 'Tops'),
+  t38: item('T38', 'butter-yellow-sweatshirt', "Butter Yellow 'Emperor Sport Club' Sweatshirt", 'Butter', 'Tops'),
+  p12: item('P12', 'cream-wide-leg-trousers', 'Cream Wide-Leg Trousers', 'Cream', 'Bottoms'),
+  p13: item('P13', 'light-wash-jeans', 'Light-Wash Wide-Leg Jeans', 'Denim', 'Bottoms'),
+  sk7: item('SK7', 'black-floral-mini-skirt', 'Black Rose Mini Skirt', 'Black', 'Skirts'),
+  d5: item('D5', 'blue-satin-midi-dress', 'Blue Satin Midi Dress', 'Blue', 'Western dresses'),
+  d24: item('D24', 'green-floral-midi-dress', 'Forest Green Floral Chiffon Midi Dress', 'Green', 'Western dresses'),
+  d30: item('D30', 'green-fit-flare-dress', 'Green Fit-and-Flare Midi Dress', 'Green', 'Western dresses'),
+  o7: item('O7', 'light-wash-denim-jacket', 'Light Wash Denim Jacket', 'Denim', 'Outerwear'),
+  o8: item('O8', 'black-tailored-blazer', 'Black Tailored Blazer', 'Black', 'Outerwear'),
+  sh1: item('SH1', 'white-sneakers-sage', 'Sage-Accent White Sneakers', 'White', 'Shoes'),
+  sh4: item('SH4', 'white-canvas-sneakers', 'White Canvas Sneakers', 'Pearl', 'Shoes'),
+  sh5: item('SH5', 'blush-pink-heels', 'Pink Strappy Heels', 'Blush', 'Shoes'),
+  a2: item('A2', 'gold-chain-necklace', 'Gold Chain Necklace', 'Gold', 'Accessories'),
+  a3: item('A3', 'pearl-necklace', 'Pearl Chain Necklace', 'Pearl', 'Accessories'),
+  a4: item('A4', 'rose-gold-heart-necklace', 'Rose Gold Heart Necklace', 'Rose gold', 'Accessories'),
+  a5: item('A5', 'gold-charm-necklace', 'Gold Star Charm Necklace', 'Gold', 'Accessories'),
+  a6: item('A6', 'silver-link-watch', 'Silver Link Watch', 'Silver', 'Accessories'),
+  a10: item('A10', 'rose-gold-watch', 'Rose Gold Link Watch', 'Rose gold', 'Accessories'),
+  a11: item('A11', 'black-sunglasses', 'Black Wayfarer Sunglasses', 'Black', 'Accessories'),
+  a12: item('A12', 'brown-leather-bag', 'Brown Leather Shoulder Bag', 'Chestnut', 'Accessories'),
+  a13: item('A13', 'burgundy-leather-bag', 'Burgundy Shoulder Bag', 'Burgundy', 'Accessories'),
 } as const
+
+interface SceneMeta {
+  img: string
+  img640?: string
+  w: number
+  h: number
+}
+
+const SCENES = {
+  hero: { img: '/landing/editorial/scenes/hero-editorial.webp', img640: '/landing/editorial/scenes/hero-editorial-640.webp', w: 1000, h: 1080 },
+  introRose: { img: '/landing/editorial/scenes/intro-muted-rose.webp', w: 400, h: 400 },
+  introSage: { img: '/landing/editorial/scenes/intro-sage-linen.webp', w: 400, h: 400 },
+  journalLook: { img: '/landing/editorial/scenes/look-dinner-sorted.webp', img640: '/landing/editorial/scenes/look-dinner-sorted-640.webp', w: 1000, h: 1250 },
+  stepImport: { img: '/landing/editorial/scenes/step-import-flatlay.webp', img640: '/landing/editorial/scenes/step-import-flatlay-640.webp', w: 960, h: 720 },
+  stepLooks: { img: '/landing/editorial/scenes/step-outfit-flatlay.webp', img640: '/landing/editorial/scenes/step-outfit-flatlay-640.webp', w: 960, h: 720 },
+  stepPlan: { img: '/landing/editorial/scenes/step-travel-flatlay.webp', img640: '/landing/editorial/scenes/step-travel-flatlay-640.webp', w: 960, h: 720 },
+  moodboard: { img: '/landing/editorial/scenes/philosophy-moodboard.webp', w: 920, h: 1000 },
+  ctaTravel: { img: '/landing/editorial/scenes/cta-travel-look.webp', w: 480, h: 600 },
+  ctaAccessories: { img: '/landing/editorial/scenes/cta-accessories.webp', w: 480, h: 600 },
+} as const satisfies Record<string, SceneMeta>
 
 const SWATCH: Record<string, string> = {
   Black: '#2a2422',
@@ -127,6 +145,9 @@ interface Look {
   note: string
   bg: string
   accent: string
+  img: string
+  img640: string
+  imageAlt: string
   pieces: LookPiece[]
 }
 
@@ -140,6 +161,9 @@ const LOOKS: Look[] = [
     note: 'Soft lace and light denim, finished with canvas sneakers and a slouchy leather bag. Easy for a long brunch that turns into a walk.',
     bg: 'linear-gradient(155deg, #f1dfd8 0%, #e8cfc6 55%, #dabdb2 100%)',
     accent: '#7b3e46',
+    img: '/landing/editorial/scenes/look-slow-sunday.webp',
+    img640: '/landing/editorial/scenes/look-slow-sunday-640.webp',
+    imageAlt: 'A relaxed outfit flat lay with an ivory knit, light-wash denim jacket and jeans, a beige overshirt and white sneakers on warm wood',
     pieces: [
       { item: ITEMS.t6, slot: 'top', role: 'Top' },
       { item: ITEMS.p13, slot: 'bottom', role: 'Bottom' },
@@ -157,6 +181,9 @@ const LOOKS: Look[] = [
     note: 'Satin with a sharp blazer, blush heels and a burgundy bag. Polished enough for dinner, comfortable enough to stay for one more coffee.',
     bg: 'linear-gradient(155deg, #e4e7ee 0%, #d5dbe8 50%, #c4ccdf 100%)',
     accent: '#6f2d36',
+    img: '/landing/editorial/scenes/look-dinner-sorted.webp',
+    img640: '/landing/editorial/scenes/look-dinner-sorted-640.webp',
+    imageAlt: 'A woman in a dark satin dress holding a burgundy handbag against a deep burgundy studio backdrop',
     pieces: [
       { item: ITEMS.d5, slot: 'dress', role: 'Dress' },
       { item: ITEMS.o8, slot: 'layer', role: 'Layer' },
@@ -175,6 +202,9 @@ const LOOKS: Look[] = [
     note: 'Stripes, cream trousers and a light denim jacket — relaxed pieces that still feel put together. Sunglasses and sneakers for the walk between.',
     bg: 'linear-gradient(155deg, #e7ecdf 0%, #dbe3d0 55%, #cad6bd 100%)',
     accent: '#4d6246',
+    img: '/landing/editorial/scenes/look-city-stroll.webp',
+    img640: '/landing/editorial/scenes/look-city-stroll-640.webp',
+    imageAlt: 'A woman in a cream sleeveless top and wide-leg trousers standing with a vintage bicycle against a warm stone wall',
     pieces: [
       { item: ITEMS.t24, slot: 'top', role: 'Top' },
       { item: ITEMS.p12, slot: 'bottom', role: 'Bottom' },
@@ -193,6 +223,9 @@ const LOOKS: Look[] = [
     note: 'A swishy green midi dress with blush heels, a burgundy bag and a little gold. One dress, a few favourites — and a whole different mood.',
     bg: 'linear-gradient(155deg, #f0e6d2 0%, #e8dac0 55%, #dcc9aa 100%)',
     accent: '#6a5430',
+    img: '/landing/editorial/scenes/look-garden-lunch.webp',
+    img640: '/landing/editorial/scenes/look-garden-lunch-640.webp',
+    imageAlt: 'A woman in a flowing sage-green tiered midi dress against a soft neutral backdrop',
     pieces: [
       { item: ITEMS.d30, slot: 'dress', role: 'Dress' },
       { item: ITEMS.sh5, slot: 'shoes', role: 'Shoes' },
@@ -238,15 +271,6 @@ const WEEK = [
   { day: 'Fri', date: '16', label: 'Weekend away', item: ITEMS.t9, tint: '#f0e8d9' },
 ] as const
 
-const HERO_PIECES: Array<{ item: ItemMeta; className: string; priority?: boolean }> = [
-  { item: ITEMS.a12, className: 'lp-hc-bag', priority: true },
-  { item: ITEMS.t6, className: 'lp-hc-top', priority: true },
-  { item: ITEMS.p13, className: 'lp-hc-bottom' },
-  { item: ITEMS.a3, className: 'lp-hc-necklace' },
-  { item: ITEMS.sh4, className: 'lp-hc-shoes' },
-  { item: ITEMS.a11, className: 'lp-hc-sunglasses' },
-]
-
 interface CutoutProps {
   piece: ItemMeta
   sizes?: string
@@ -255,7 +279,7 @@ interface CutoutProps {
   priority?: boolean
 }
 
-/** Responsive garment cutout (320w / 560w) used across the editorial visuals. */
+/** Responsive wardrobe item photograph (320w / 560w) used in the app previews. */
 function Cutout({
   piece,
   sizes = '220px',
@@ -272,6 +296,41 @@ function Cutout({
       alt=""
       width={piece.w}
       height={piece.h}
+      loading={eager ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : undefined}
+      decoding="async"
+      draggable={false}
+    />
+  )
+}
+
+interface ScenePhotoProps {
+  scene: SceneMeta
+  sizes: string
+  alt: string
+  className?: string
+  eager?: boolean
+  priority?: boolean
+}
+
+/** Responsive editorial photograph used for the landing page scenes. */
+function ScenePhoto({
+  scene,
+  sizes,
+  alt,
+  className,
+  eager = false,
+  priority = false,
+}: ScenePhotoProps) {
+  return (
+    <img
+      className={className}
+      src={scene.img}
+      srcSet={scene.img640 ? `${scene.img640} 640w, ${scene.img} ${scene.w}w` : undefined}
+      sizes={scene.img640 ? sizes : undefined}
+      alt={alt}
+      width={scene.w}
+      height={scene.h}
       loading={eager ? 'eager' : 'lazy'}
       fetchPriority={priority ? 'high' : undefined}
       decoding="async"
@@ -307,21 +366,6 @@ function PaletteDots({ colors, size = 'md' }: { colors: string[]; size?: 'sm' | 
         />
       ))}
     </span>
-  )
-}
-
-function LookCollage({ look }: { look: Look }) {
-  return (
-    <div className="lp-collage lp-look-collage" aria-hidden="true">
-      {look.pieces.map(({ item: piece, slot }) => (
-        <Cutout
-          key={`${piece.id}-${slot}`}
-          piece={piece}
-          className={`lp-cut lp-slot-${slot}`}
-          sizes="(max-width: 480px) 42vw, (max-width: 980px) 40vw, 220px"
-        />
-      ))}
-    </div>
   )
 }
 
@@ -430,23 +474,19 @@ export function LandingPage() {
               <div
                 className="lp-hero-art"
                 role="img"
-                aria-label="A look from Aurelle: an ivory lace blouse, light-wash jeans, white sneakers, a leather shoulder bag, pearl necklace and sunglasses arranged on a rose paper background."
+                aria-label="Editorial flat lay of a taupe trench coat, chocolate leather shoulder bag, rose gold watch and delicate jewellery arranged on ivory linen."
               >
                 <div className="lp-hero-panel" aria-hidden="true">
+                  <ScenePhoto
+                    scene={SCENES.hero}
+                    className="lp-hero-photo"
+                    sizes="(max-width: 480px) 88vw, (max-width: 980px) 86vw, 520px"
+                    alt=""
+                    eager
+                    priority
+                  />
                   <span className="lp-hero-watermark">Aurelle</span>
                   <span className="lp-hero-ring" />
-                  <div className="lp-collage lp-hero-collage">
-                    {HERO_PIECES.map(({ item: piece, className, priority }) => (
-                      <Cutout
-                        key={piece.id}
-                        piece={piece}
-                        className={`lp-cut ${className}`}
-                        sizes="(max-width: 480px) 42vw, (max-width: 980px) 36vw, 230px"
-                        eager
-                        priority={priority}
-                      />
-                    ))}
-                  </div>
                   <div className="lp-hero-count">
                     <span className="lp-dot" />
                     Wardrobe · 134 pieces
@@ -528,7 +568,11 @@ export function LandingPage() {
               data-reveal-delay="2"
             >
               <div className="lp-intro-disc lp-intro-disc--rose">
-                <Cutout piece={ITEMS.t25} sizes="160px" />
+                <ScenePhoto
+                  scene={SCENES.introRose}
+                  sizes="184px"
+                  alt=""
+                />
               </div>
               <span className="lp-hand-note">already yours</span>
             </div>
@@ -563,7 +607,11 @@ export function LandingPage() {
               data-reveal-delay="3"
             >
               <div className="lp-intro-disc lp-intro-disc--sage">
-                <Cutout piece={ITEMS.d24} sizes="160px" />
+                <ScenePhoto
+                  scene={SCENES.introSage}
+                  sizes="184px"
+                  alt=""
+                />
               </div>
               <span className="lp-hand-note lp-hand-note--right">wear it again</span>
             </div>
@@ -610,7 +658,7 @@ export function LandingPage() {
               <figure
                 className="lp-chapter-visual lp-visual-wardrobe"
                 role="img"
-                aria-label="Preview of the Aurelle wardrobe: a searchable grid of clothing pieces including a lace blouse, floral dress, striped polo, jeans, leather bag and white sneakers."
+                aria-label="Preview of the Aurelle wardrobe: a searchable grid of editorial wardrobe photographs including an ivory lace blouse, floral dress, striped polo top, light-wash jeans, a chocolate leather bag and white canvas sneakers."
                 data-reveal="visual"
                 data-reveal-delay="2"
               >
@@ -643,6 +691,8 @@ export function LandingPage() {
                           <span className="lp-wardrobe-photo">
                             <img
                               src={piece.img}
+                              srcSet={`${piece.img320} 320w, ${piece.img} 560w`}
+                              sizes="(max-width: 720px) 42vw, 160px"
                               alt=""
                               width={piece.w}
                               height={piece.h}
@@ -696,7 +746,7 @@ export function LandingPage() {
               <figure
                 className="lp-chapter-visual lp-visual-lookbook"
                 role="img"
-                aria-label="Preview of a saved lookbook page with a blue satin dress, black blazer, pink heels, burgundy bag and rose gold jewellery, alongside a list of saved looks."
+                aria-label="Preview of a saved lookbook page with an editorial evening outfit photograph of a dark satin dress and burgundy handbag, alongside a list of saved looks."
                 data-reveal="visual"
                 data-reveal-delay="2"
               >
@@ -710,7 +760,12 @@ export function LandingPage() {
                         style={{ background: LOOKS[1].bg }}
                       >
                         <span className="lp-journal-watermark">02</span>
-                        <LookCollage look={LOOKS[1]} />
+                        <ScenePhoto
+                          scene={SCENES.journalLook}
+                          className="lp-journal-photo"
+                          sizes="(max-width: 720px) 88vw, 280px"
+                          alt=""
+                        />
                         <span className="lp-journal-tape" />
                       </div>
                       <div className="lp-journal-page lp-journal-page--list">
@@ -724,14 +779,7 @@ export function LandingPage() {
                         <ul className="lp-journal-looks">
                           <li className="is-active">
                             <span className="lp-journal-thumb">
-                              <img
-                                src={ITEMS.d5.img}
-                                alt=""
-                                width={ITEMS.d5.w}
-                                height={ITEMS.d5.h}
-                                loading="lazy"
-                                decoding="async"
-                              />
+                              <Cutout piece={ITEMS.d5} sizes="40px" />
                             </span>
                             <span>
                               <strong>Dinner, sorted</strong>
@@ -741,14 +789,7 @@ export function LandingPage() {
                           </li>
                           <li>
                             <span className="lp-journal-thumb">
-                              <img
-                                src={ITEMS.t6.img}
-                                alt=""
-                                width={ITEMS.t6.w}
-                                height={ITEMS.t6.h}
-                                loading="lazy"
-                                decoding="async"
-                              />
+                              <Cutout piece={ITEMS.t6} sizes="40px" />
                             </span>
                             <span>
                               <strong>Slow Sunday</strong>
@@ -758,14 +799,7 @@ export function LandingPage() {
                           </li>
                           <li>
                             <span className="lp-journal-thumb">
-                              <img
-                                src={ITEMS.t24.img}
-                                alt=""
-                                width={ITEMS.t24.w}
-                                height={ITEMS.t24.h}
-                                loading="lazy"
-                                decoding="async"
-                              />
+                              <Cutout piece={ITEMS.t24} sizes="40px" />
                             </span>
                             <span>
                               <strong>City stroll</strong>
@@ -931,14 +965,7 @@ export function LandingPage() {
                     <div className="lp-wishlist-cards">
                       <div className="lp-wish-card lp-wish-card--a">
                         <div className="lp-wish-photo lp-wish-photo--rose">
-                          <img
-                            src={ITEMS.t22.img}
-                            alt=""
-                            width={ITEMS.t22.w}
-                            height={ITEMS.t22.h}
-                            loading="lazy"
-                            decoding="async"
-                          />
+                          <Cutout piece={ITEMS.t22} sizes="(max-width: 480px) 80vw, 220px" />
                           <span className="lp-priority lp-priority--must">
                             <Star size={10} /> Must-have
                           </span>
@@ -958,14 +985,7 @@ export function LandingPage() {
 
                       <div className="lp-wish-card lp-wish-card--b">
                         <div className="lp-wish-photo lp-wish-photo--butter">
-                          <img
-                            src={ITEMS.t38.img}
-                            alt=""
-                            width={ITEMS.t38.w}
-                            height={ITEMS.t38.h}
-                            loading="lazy"
-                            decoding="async"
-                          />
+                          <Cutout piece={ITEMS.t38} sizes="(max-width: 480px) 80vw, 220px" />
                           <span className="lp-priority lp-priority--consider">
                             Considering
                           </span>
@@ -989,34 +1009,13 @@ export function LandingPage() {
                     <div className="lp-wishlist-extra">
                       <span className="lp-wishlist-extra-label">Also saved</span>
                       <span className="lp-wishlist-mini">
-                        <img
-                          src={ITEMS.t23.img}
-                          alt=""
-                          width={ITEMS.t23.w}
-                          height={ITEMS.t23.h}
-                          loading="lazy"
-                          decoding="async"
-                        />
+                        <Cutout piece={ITEMS.t23} sizes="32px" />
                       </span>
                       <span className="lp-wishlist-mini">
-                        <img
-                          src={ITEMS.sk7.img}
-                          alt=""
-                          width={ITEMS.sk7.w}
-                          height={ITEMS.sk7.h}
-                          loading="lazy"
-                          decoding="async"
-                        />
+                        <Cutout piece={ITEMS.sk7} sizes="32px" />
                       </span>
                       <span className="lp-wishlist-mini">
-                        <img
-                          src={ITEMS.a2.img}
-                          alt=""
-                          width={ITEMS.a2.w}
-                          height={ITEMS.a2.h}
-                          loading="lazy"
-                          decoding="async"
-                        />
+                        <Cutout piece={ITEMS.a2} sizes="32px" />
                       </span>
                       <span className="lp-wishlist-extra-count">+ 9 more</span>
                     </div>
@@ -1071,14 +1070,7 @@ export function LandingPage() {
                             className="lp-day-look"
                             style={{ background: day.tint }}
                           >
-                            <img
-                              src={day.item.img}
-                              alt=""
-                              width={day.item.w}
-                              height={day.item.h}
-                              loading="lazy"
-                              decoding="async"
-                            />
+                            <Cutout piece={day.item} sizes="(max-width: 720px) 14vw, 72px" />
                           </span>
                           <span className="lp-day-tag">{day.label}</span>
                         </div>
@@ -1181,15 +1173,23 @@ export function LandingPage() {
                     className="lp-look-visual"
                     style={{ background: activeLook.bg }}
                     role="img"
-                    aria-label={`${activeLook.name} look collage: ${activeLook.pieces
-                      .map(({ item: piece }) => piece.name)
-                      .join(', ')}.`}
+                    aria-label={`${activeLook.name} look: ${activeLook.imageAlt}.`}
                   >
+                    <ScenePhoto
+                      scene={{
+                        img: activeLook.img,
+                        img640: activeLook.img640,
+                        w: 1000,
+                        h: 1250,
+                      }}
+                      className="lp-look-photo"
+                      sizes="(max-width: 980px) 92vw, 420px"
+                      alt=""
+                    />
                     <span className="lp-look-watermark" aria-hidden="true">
                       {activeLook.num}
                     </span>
                     <span className="lp-look-dash" aria-hidden="true" />
-                    <LookCollage look={activeLook} />
                     <span className="lp-tape" aria-hidden="true" />
                     <div className="lp-look-caption" aria-hidden="true">
                       <span>{activeLook.occasion}</span>
@@ -1278,10 +1278,11 @@ export function LandingPage() {
                   <span className="lp-step-line" aria-hidden="true" />
                 </div>
                 <div className="lp-step-visual lp-step-visual--rose" aria-hidden="true">
-                  <Cutout
-                    piece={ITEMS.t6}
-                    className="lp-step-cut lp-step-cut--main"
-                    sizes="(max-width: 980px) 46vw, 240px"
+                  <ScenePhoto
+                    scene={SCENES.stepImport}
+                    className="lp-step-photo"
+                    sizes="(max-width: 980px) 92vw, 380px"
+                    alt=""
                   />
                   <span className="lp-step-plus">
                     <Plus size={16} />
@@ -1303,20 +1304,11 @@ export function LandingPage() {
                   <span className="lp-step-line" aria-hidden="true" />
                 </div>
                 <div className="lp-step-visual lp-step-visual--sage" aria-hidden="true">
-                  <Cutout
-                    piece={ITEMS.t24}
-                    className="lp-step-cut lp-step-cut--a"
-                    sizes="(max-width: 980px) 30vw, 170px"
-                  />
-                  <Cutout
-                    piece={ITEMS.p12}
-                    className="lp-step-cut lp-step-cut--b"
-                    sizes="(max-width: 980px) 30vw, 170px"
-                  />
-                  <Cutout
-                    piece={ITEMS.sh1}
-                    className="lp-step-cut lp-step-cut--c"
-                    sizes="(max-width: 980px) 30vw, 170px"
+                  <ScenePhoto
+                    scene={SCENES.stepLooks}
+                    className="lp-step-photo"
+                    sizes="(max-width: 980px) 92vw, 380px"
+                    alt=""
                   />
                   <span className="lp-step-caption lp-step-caption--saved">
                     <Check size={13} /> Saved as &ldquo;City stroll&rdquo;
@@ -1336,20 +1328,11 @@ export function LandingPage() {
                   <span className="lp-step-line" aria-hidden="true" />
                 </div>
                 <div className="lp-step-visual lp-step-visual--gold" aria-hidden="true">
-                  <Cutout
-                    piece={ITEMS.d30}
-                    className="lp-step-cut lp-step-cut--d"
-                    sizes="(max-width: 980px) 37vw, 210px"
-                  />
-                  <Cutout
-                    piece={ITEMS.a13}
-                    className="lp-step-cut lp-step-cut--e"
-                    sizes="(max-width: 980px) 25vw, 140px"
-                  />
-                  <Cutout
-                    piece={ITEMS.sh5}
-                    className="lp-step-cut lp-step-cut--f"
-                    sizes="(max-width: 980px) 28vw, 160px"
+                  <ScenePhoto
+                    scene={SCENES.stepPlan}
+                    className="lp-step-photo"
+                    sizes="(max-width: 980px) 92vw, 380px"
+                    alt=""
                   />
                   <span className="lp-step-caption lp-step-caption--planned">
                     <CalendarDays size={13} /> Friday · Dinner
@@ -1394,7 +1377,7 @@ export function LandingPage() {
             <div
               className="lp-philosophy-art"
               role="img"
-              aria-label="An editorial arrangement of well-loved pieces from one wardrobe: a forest green floral dress, ivory lace blouse, pink heels, burgundy bag and pearl necklace."
+              aria-label="An editorial fashion moodboard with ivory, taupe, sage and muted rose fabric swatches, sketches and printed clippings."
               data-reveal="visual"
               data-reveal-delay="2"
             >
@@ -1403,33 +1386,12 @@ export function LandingPage() {
               </span>
               <div className="lp-philosophy-arch" aria-hidden="true">
                 <span className="lp-philosophy-label">Re-wear · Re-style · Rediscover</span>
-                <div className="lp-collage lp-philosophy-collage">
-                  <Cutout
-                    piece={ITEMS.d24}
-                    className="lp-cut lp-pc-dress"
-                    sizes="(max-width: 980px) 38vw, 190px"
-                  />
-                  <Cutout
-                    piece={ITEMS.t6}
-                    className="lp-cut lp-pc-top"
-                    sizes="(max-width: 980px) 30vw, 150px"
-                  />
-                  <Cutout
-                    piece={ITEMS.a13}
-                    className="lp-cut lp-pc-bag"
-                    sizes="(max-width: 980px) 22vw, 110px"
-                  />
-                  <Cutout
-                    piece={ITEMS.sh5}
-                    className="lp-cut lp-pc-shoes"
-                    sizes="(max-width: 980px) 28vw, 140px"
-                  />
-                  <Cutout
-                    piece={ITEMS.a3}
-                    className="lp-cut lp-pc-necklace"
-                    sizes="(max-width: 980px) 22vw, 110px"
-                  />
-                </div>
+                <ScenePhoto
+                  scene={SCENES.moodboard}
+                  className="lp-philosophy-photo"
+                  sizes="(max-width: 980px) 86vw, 460px"
+                  alt=""
+                />
               </div>
               <span className="lp-philosophy-caption" aria-hidden="true">
                 Five pieces, already yours.
@@ -1443,10 +1405,10 @@ export function LandingPage() {
           <div className="lp-container">
             <div className="lp-cta-panel" data-reveal>
               <div className="lp-cta-deco lp-cta-deco--left" aria-hidden="true">
-                <Cutout piece={ITEMS.t9} sizes="220px" />
+                <ScenePhoto scene={SCENES.ctaTravel} sizes="230px" alt="" />
               </div>
               <div className="lp-cta-deco lp-cta-deco--right" aria-hidden="true">
-                <Cutout piece={ITEMS.sk3} sizes="220px" />
+                <ScenePhoto scene={SCENES.ctaAccessories} sizes="220px" alt="" />
               </div>
               <span className="lp-cta-arch" aria-hidden="true" />
               <div className="lp-cta-content">
