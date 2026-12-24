@@ -1,12 +1,10 @@
 import { getNeonStore, readJsonBody } from '../../server/neon.mjs'
 import { isAuthenticated } from '../../server/auth.mjs'
+import { isSameOriginRequest } from '../../server/security.mjs'
 import { parseLandingUploadBody } from '../../server/landing.mjs'
 
 export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store')
-  response.setHeader('Access-Control-Allow-Origin', '*')
-  response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
-  response.setHeader('Access-Control-Allow-Headers', 'Content-Type')
 
   if (request.method === 'OPTIONS') {
     response.status(204).end()
@@ -16,6 +14,11 @@ export default async function handler(request, response) {
   if (request.method !== 'POST') {
     response.setHeader('Allow', 'POST, OPTIONS')
     response.status(405).json({ error: 'Method not allowed' })
+    return
+  }
+
+  if (!isSameOriginRequest(request)) {
+    response.status(403).json({ error: 'Forbidden' })
     return
   }
 
@@ -36,8 +39,7 @@ export default async function handler(request, response) {
     const image = await store.saveLandingImage(parsed.image)
     response.status(200).json({ image })
   } catch (error) {
-    response.status(500).json({
-      error: error instanceof Error ? error.message : 'Neon storage error',
-    })
+    console.error('[api/landing/upload] request failed', error)
+    response.status(500).json({ error: 'Internal server error' })
   }
 }

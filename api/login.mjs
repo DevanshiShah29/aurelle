@@ -1,6 +1,7 @@
 import {
   checkLoginAllowed,
   createSessionToken,
+  ensureAuthConfig,
   ensureSessionSecret,
   loginKey,
   recordLoginFailure,
@@ -9,10 +10,10 @@ import {
   verifyCredentials,
 } from '../server/auth.mjs'
 import { readJsonBody } from '../server/neon.mjs'
+import { isSameOriginRequest } from '../server/security.mjs'
 
 export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store')
-  response.setHeader('Access-Control-Allow-Origin', '*')
 
   if (request.method === 'OPTIONS') {
     response.status(204).end()
@@ -25,7 +26,13 @@ export default async function handler(request, response) {
     return
   }
 
+  if (!isSameOriginRequest(request)) {
+    response.status(403).json({ error: 'Forbidden' })
+    return
+  }
+
   try {
+    ensureAuthConfig()
     ensureSessionSecret()
 
     const body = await readJsonBody(request)
@@ -53,9 +60,7 @@ export default async function handler(request, response) {
     response.setHeader('Set-Cookie', sessionCookieHeader(createSessionToken()))
     response.status(200).json({ ok: true })
   } catch (error) {
-    response.status(500).json({
-      ok: false,
-      error: error instanceof Error ? error.message : 'Could not sign in.',
-    })
+    console.error('[api/login] request failed', error)
+    response.status(500).json({ ok: false, error: 'Internal server error' })
   }
 }

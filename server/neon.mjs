@@ -2,7 +2,9 @@ import pg from 'pg'
 import {
   collectImageIds,
   extractWebpDimensions,
+  hasValidWardrobeImages,
   hashImageBytes,
+  isAllowedImageMime,
   parseDataUrl,
 } from './images.mjs'
 import { LANDING_ID, LANDING_URL_PREFIX } from './landing.mjs'
@@ -131,7 +133,13 @@ export function isAppState(value) {
  * (used by legacy callers and `navigator.sendBeacon`).
  */
 export function parseStateWriteBody(body) {
-  if (body && typeof body === 'object' && 'state' in body && isAppState(body.state)) {
+  if (
+    body &&
+    typeof body === 'object' &&
+    'state' in body &&
+    isAppState(body.state) &&
+    hasValidWardrobeImages(body.state)
+  ) {
     const rawExpected = body.expectedRevision
     const expectedRevision =
       typeof rawExpected === 'number' && Number.isFinite(rawExpected)
@@ -139,7 +147,7 @@ export function parseStateWriteBody(body) {
         : undefined
     return { state: body.state, expectedRevision }
   }
-  if (isAppState(body)) {
+  if (isAppState(body) && hasValidWardrobeImages(body)) {
     return { state: body, expectedRevision: undefined }
   }
   return null
@@ -244,7 +252,7 @@ export function createNeonStore(pool, options = {}) {
       let upload = uploads.get(image)
       if (!upload) {
         const parsed = parseDataUrl(image)
-        if (!parsed) continue
+        if (!parsed || !isAllowedImageMime(parsed.mime)) continue
         const id = hashImageBytes(parsed.bytes)
         const { width, height } = extractWebpDimensions(parsed.bytes)
         upload = {

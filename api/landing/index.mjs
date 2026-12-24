@@ -1,5 +1,6 @@
 import { getNeonStore, readJsonBody } from '../../server/neon.mjs'
 import { isAuthenticated } from '../../server/auth.mjs'
+import { isSameOriginRequest } from '../../server/security.mjs'
 import {
   MAX_LANDING_CONTENT_BYTES,
   landingContentBytes,
@@ -8,9 +9,6 @@ import {
 
 export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store')
-  response.setHeader('Access-Control-Allow-Origin', '*')
-  response.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, OPTIONS')
-  response.setHeader('Access-Control-Allow-Headers', 'Content-Type')
 
   if (request.method === 'OPTIONS') {
     response.status(204).end()
@@ -20,6 +18,11 @@ export default async function handler(request, response) {
   if (request.method !== 'GET' && request.method !== 'PUT' && request.method !== 'POST') {
     response.setHeader('Allow', 'GET, PUT, POST, OPTIONS')
     response.status(405).json({ error: 'Method not allowed' })
+    return
+  }
+
+  if (request.method !== 'GET' && !isSameOriginRequest(request)) {
+    response.status(403).json({ error: 'Forbidden' })
     return
   }
 
@@ -67,8 +70,7 @@ export default async function handler(request, response) {
     }
     response.status(200).json(result)
   } catch (error) {
-    response.status(500).json({
-      error: error instanceof Error ? error.message : 'Neon storage error',
-    })
+    console.error('[api/landing] request failed', error)
+    response.status(500).json({ error: 'Internal server error' })
   }
 }

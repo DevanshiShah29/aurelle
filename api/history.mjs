@@ -3,7 +3,6 @@ import { isAuthenticated } from '../server/auth.mjs'
 
 export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store')
-  response.setHeader('Access-Control-Allow-Origin', '*')
 
   if (request.method !== 'GET') {
     response.setHeader('Allow', 'GET')
@@ -23,8 +22,7 @@ export default async function handler(request, response) {
     const history = await store.listHistory(limit)
     response.status(200).json({ backend: 'neon', history })
   } catch (error) {
-    response.status(500).json({
-      error: error instanceof Error ? error.message : 'Neon storage error',
-    })
+    console.error('[api/history] request failed', error)
+    response.status(500).json({ error: 'Internal server error' })
   }
 }

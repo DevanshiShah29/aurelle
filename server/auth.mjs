@@ -11,19 +11,18 @@ import {
  * The app is a client-side SPA, so the real protection has to live here, in the
  * API: protected endpoints reject requests that don't carry a valid session.
  *
- * Credentials are stored as salted scrypt hashes, so the plaintext username and
- * password never appear anywhere in the source. To rotate them without touching
- * this file, set AURELLE_USERNAME and AURELLE_PASSWORD in the environment
- * (`.env.local` is gitignored and the safest place).
+ * Development can fall back to built-in salted scrypt hashes, so no plaintext
+ * username or password appears in the source. Production fails closed unless
+ * both AURELLE_USERNAME and AURELLE_PASSWORD are configured, and setting only
+ * one of them is rejected in every environment. In `.env.local` (gitignored)
+ * they are the safest place to keep/rotate them without editing this file.
  *
  * Sessions are stateless HMAC-signed tokens kept in an HttpOnly cookie. The
- * signing secret MUST be supplied as AURELLE_SESSION_SECRET in production; in
- * development a per-process random secret is generated so `npm run dev` works
- * without configuration (sessions don't survive a restart there, which is fine).
+ * signing secret MUST be supplied as AURELLE_SESSION_SECRET in production and
+ * be at least 32 characters; in development a per-process random secret is
+ * generated so `npm run dev` works without configuration (sessions don't
+ * survive a restart there, which is fine).
  */
-
-const USERNAME = process.env.AURELLE_USERNAME ?? null
-const PASSWORD = process.env.AURELLE_PASSWORD ?? null
 
 // Precomputed with scryptSync(credential, salt, 64) for the default login.
 const USERNAME_SALT = '7950146862faa89fe27081e85a7bf175'
@@ -40,24 +39,59 @@ const SESSION_IDLE_MS = 30 * 60 * 1000 // 30 minutes
 
 // ---- Session secret -------------------------------------------------------
 
-let sessionSecret = null
+const PRODUCTION_SESSION_SECRET_MIN_LENGTH = 32
+let devSessionSecret = null
 
 function getSessionSecret() {
-  if (sessionSecret) return sessionSecret
   const configured = process.env.AURELLE_SESSION_SECRET?.trim()
+  const isProduction = process.env.NODE_ENV === 'production'
+
   if (configured) {
-    sessionSecret = configured
-  } else if (process.env.NODE_ENV === 'production') {
-    throw new Error('AURELLE_SESSION_SECRET is required in production.')
-  } else {
-    sessionSecret = randomBytes(32).toString('hex')
+    if (isProduction && configured.length < PRODUCTION_SESSION_SECRET_MIN_LENGTH) {
+      throw new Error(
+        `AURELLE_SESSION_SECRET must be at least ${PRODUCTION_SESSION_SECRET_MIN_LENGTH} characters in production.`,
+      )
+    }
+    return configured
   }
-  return sessionSecret
+
+  if (isProduction) {
+    throw new Error('AURELLE_SESSION_SECRET is required in production.')
+  }
+
+  if (!devSessionSecret) devSessionSecret = randomBytes(32).toString('hex')
+  return devSessionSecret
 }
 
-/** Fails fast when a production process is missing its session secret. */
+/** Fails fast when a production process is missing a strong session secret. */
 export function ensureSessionSecret() {
   getSessionSecret()
+}
+
+// ---- Credentials ----------------------------------------------------------
+
+function getConfiguredCredentials() {
+  const rawUsername = process.env.AURELLE_USERNAME
+  const rawPassword = process.env.AURELLE_PASSWORD
+  const username = typeof rawUsername === 'string' && rawUsername.length > 0 ? rawUsername : null
+  const password = typeof rawPassword === 'string' && rawPassword.length > 0 ? rawPassword : null
+
+  if (Boolean(username) !== Boolean(password)) {
+    throw new Error('AURELLE_USERNAME and AURELLE_PASSWORD must be set together.')
+  }
+
+  if (username && password) return { username, password }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('AURELLE_USERNAME and AURELLE_PASSWORD are required in production.')
+  }
+
+  return null
+}
+
+/** Fails fast on partial or missing production credentials. */
+export function ensureAuthConfig() {
+  getConfiguredCredentials()
 }
 
 function scryptHash(value, saltHex) {
@@ -70,13 +104,21 @@ function safeEqual(a, b) {
   return left.length === right.length && timingSafeEqual(left, right)
 }
 
-/** Constant-time username + password check against the stored credentials. */
+/** Constant-time username + password check against the configured credentials. */
 export function verifyCredentials(username, password) {
   if (typeof username !== 'string' || typeof password !== 'string') return false
-  if (username.length === 0 || password.length === 0) return false
 
-  if (USERNAME && PASSWORD) {
-    return safeEqual(username, USERNAME) && safeEqual(password, PASSWORD)
+  // Resolve configuration before checking input so missing production
+  // credentials or partial configuration fail closed rather than falling back
+  // to the built-in development login.
+  const configured = getConfiguredCredentials()
+  if (username.length === 0 || password.length === 0) return false
+  if (configured) {
+    // Compare both values unconditionally so a wrong username does not skip
+    // the password comparison.
+    const usernameOk = safeEqual(username, configured.username)
+    const passwordOk = safeEqual(password, configured.password)
+    return usernameOk && passwordOk
   }
 
   const usernameOk = safeEqual(scryptHash(username, USERNAME_SALT), USERNAME_HASH)
@@ -145,7 +187,10 @@ export function isAuthenticated(request) {
 }
 
 function isSecureContext() {
-  return process.env.NODE_ENV === 'production' && process.env.AURELLE_INSECURE_COOKIE !== '1'
+  // Production cookies are always Secure. The insecure override is only
+  // honoured for local/non-production testing.
+  if (process.env.NODE_ENV === 'production') return true
+  return process.env.AURELLE_INSECURE_COOKIE !== '1'
 }
 
 export function sessionCookieHeader(token) {
@@ -176,25 +221,60 @@ export function clearSessionCookieHeader() {
 
 const LOGIN_MAX_FAILURES = 10
 const LOGIN_LOCK_MS = 15 * 60 * 1000 // 15 minutes
+const LOGIN_FAILURE_TTL_MS = 15 * 60 * 1000 // stale unlocked counts expire after 15 minutes
+const LOGIN_FAILURE_MAX_ENTRIES = 1000
 
-const loginFailures = new Map() // key -> { count, lockedUntil }
+const loginFailures = new Map() // key -> { count, lockedUntil, updatedAt }
+
+function firstHeaderValue(value) {
+  const raw = Array.isArray(value) ? value[0] : value
+  if (typeof raw !== 'string') return ''
+  return raw.split(',')[0].trim()
+}
+
+function isVercelRuntime() {
+  return process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV)
+}
 
 function clientAddress(request) {
-  const forwarded = request?.headers?.['x-forwarded-for']
-  if (typeof forwarded === 'string' && forwarded) {
-    return forwarded.split(',')[0].trim()
+  // Vercel overwrites x-forwarded-for and sets x-vercel-forwarded-for/x-real-ip
+  // from the edge connection, so those headers are trusted only on Vercel.
+  // The local API is loopback-only and must not trust arbitrary forwarded
+  // headers from direct clients.
+  if (isVercelRuntime()) {
+    const forwarded =
+      firstHeaderValue(request?.headers?.['x-vercel-forwarded-for']) ||
+      firstHeaderValue(request?.headers?.['x-forwarded-for']) ||
+      firstHeaderValue(request?.headers?.['x-real-ip'])
+    if (forwarded) return forwarded
   }
-  return request?.socket?.remoteAddress ?? 'unknown'
+  return request?.socket?.remoteAddress ?? request?.connection?.remoteAddress ?? 'unknown'
 }
 
 export function loginKey(request, username) {
   return `${clientAddress(request)}|${String(username ?? '').trim().toLowerCase()}`
 }
 
+function isExpiredEntry(entry, now) {
+  if (entry.lockedUntil > 0) return entry.lockedUntil <= now
+  return now - entry.updatedAt >= LOGIN_FAILURE_TTL_MS
+}
+
 function pruneLoginFailures(now) {
-  if (loginFailures.size < 1000) return
   for (const [key, entry] of loginFailures) {
-    if (entry.lockedUntil && entry.lockedUntil <= now) loginFailures.delete(key)
+    if (isExpiredEntry(entry, now)) loginFailures.delete(key)
+  }
+  if (loginFailures.size <= LOGIN_FAILURE_MAX_ENTRIES) return
+
+  // Prefer evicting unlocked entries first, then the oldest entries if the
+  // map is still over the cap.
+  for (const [key, entry] of loginFailures) {
+    if (loginFailures.size <= LOGIN_FAILURE_MAX_ENTRIES) break
+    if (entry.lockedUntil <= now) loginFailures.delete(key)
+  }
+  for (const key of loginFailures.keys()) {
+    if (loginFailures.size <= LOGIN_FAILURE_MAX_ENTRIES) break
+    loginFailures.delete(key)
   }
 }
 
@@ -206,22 +286,33 @@ export function checkLoginAllowed(key) {
   if (entry.lockedUntil > now) {
     return { allowed: false, retryAfterSec: Math.ceil((entry.lockedUntil - now) / 1000) }
   }
-  // Not locked: keep the running failure count until a success clears it.
+  if (isExpiredEntry(entry, now)) {
+    loginFailures.delete(key)
+    return { allowed: true, retryAfterSec: 0 }
+  }
+  // Not locked: keep the running failure count until a success clears it or
+  // the failure count becomes stale.
   return { allowed: true, retryAfterSec: 0 }
 }
 
 export function recordLoginFailure(key) {
   const now = Date.now()
-  const entry = loginFailures.get(key) ?? { count: 0, lockedUntil: 0 }
-  if (entry.lockedUntil > now) return
+  let entry = loginFailures.get(key)
+  if (entry?.lockedUntil > now) return
+
+  if (!entry || isExpiredEntry(entry, now)) {
+    entry = { count: 0, lockedUntil: 0, updatedAt: now }
+  }
 
   entry.count += 1
+  entry.updatedAt = now
   if (entry.count >= LOGIN_MAX_FAILURES) {
     entry.lockedUntil = now + LOGIN_LOCK_MS
     entry.count = 0
   }
+  loginFailures.delete(key)
   loginFailures.set(key, entry)
-  pruneLoginFailures(now)
+  if (loginFailures.size >= LOGIN_FAILURE_MAX_ENTRIES) pruneLoginFailures(now)
 }
 
 export function recordLoginSuccess(key) {

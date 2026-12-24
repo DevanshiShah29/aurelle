@@ -22,9 +22,8 @@ export default async function handler(request, response) {
   try {
     store = await getNeonStore()
   } catch (error) {
-    response.status(500).json({
-      error: error instanceof Error ? error.message : 'Neon is unavailable',
-    })
+    console.error('[api/events] request failed', error)
+    response.status(500).json({ error: 'Internal server error' })
     return
   }
 
@@ -32,7 +31,6 @@ export default async function handler(request, response) {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
-    'Access-Control-Allow-Origin': '*',
     'X-Accel-Buffering': 'no',
   })
   response.write('retry: 3000\n\n')

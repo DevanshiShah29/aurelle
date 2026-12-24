@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { SECURITY_HEADERS } from './server/security.mjs'
 
 /**
  * Resolve the public origin at build time so canonical and social-preview URLs
@@ -41,15 +42,23 @@ export default defineConfig({
   server: {
     port: 4173,
     strictPort: true,
+    headers: { ...SECURITY_HEADERS },
     proxy: {
-      '/api': 'http://127.0.0.1:8787',
+      '/api': {
+        target: 'http://127.0.0.1:8787',
+        changeOrigin: false,
+      },
     },
   },
   preview: {
     port: 4173,
     strictPort: true,
+    headers: { ...SECURITY_HEADERS },
     proxy: {
-      '/api': 'http://127.0.0.1:8787',
+      '/api': {
+        target: 'http://127.0.0.1:8787',
+        changeOrigin: false,
+      },
     },
   },
 })

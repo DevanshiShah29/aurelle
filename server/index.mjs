@@ -12,7 +12,13 @@ import {
   createPool,
   parseStateWriteBody,
 } from './neon.mjs'
-import { extractWebpDimensions, hashImageBytes, parseDataUrl } from './images.mjs'
+import {
+  extractWebpDimensions,
+  hashImageBytes,
+  isAllowedImageMime,
+  parseDataUrl,
+} from './images.mjs'
+import { isSameOriginRequest, securityHeaders } from './security.mjs'
 import {
   LANDING_ID,
   LANDING_IMAGE_CACHE_CONTROL,
@@ -26,6 +32,7 @@ import {
   checkLoginAllowed,
   clearSessionCookieHeader,
   createSessionToken,
+  ensureAuthConfig,
   ensureSessionSecret,
   isAuthenticated,
   loginKey,
@@ -59,6 +66,9 @@ const DATABASE_URL = process.env.DATABASE_URL?.trim() || ''
 const DATABASE_URL_DIRECT = process.env.DATABASE_URL_UNPOOLED?.trim() || DATABASE_URL
 const USE_NEON = Boolean(DATABASE_URL)
 const SKIP_LEGACY_MIGRATION = process.env.AURELLE_SKIP_LEGACY_MIGRATION === '1'
+const RESPONSE_SECURITY_HEADERS = securityHeaders({
+  production: process.env.NODE_ENV === 'production',
+})
 
 if (!USE_NEON) mkdirSync(path.dirname(DB_PATH), { recursive: true })
 
@@ -68,9 +78,6 @@ function send(response, status, payload, extraHeaders = {}) {
     response.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Length': Buffer.byteLength(body),
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
       ...extraHeaders,
     })
     response.end(body)
@@ -261,7 +268,7 @@ function createSqliteStore() {
       }
 
       const parsed = parseDataUrl(image)
-      if (!parsed) continue
+      if (!parsed || !isAllowedImageMime(parsed.mime)) continue
 
       const id = hashImageBytes(parsed.bytes)
       const { width, height } = extractWebpDimensions(parsed.bytes)
@@ -596,20 +603,27 @@ heartbeat.unref?.()
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', 'http://localhost')
+  for (const [name, value] of Object.entries(RESPONSE_SECURITY_HEADERS)) {
+    response.setHeader(name, value)
+  }
 
   if (request.method === 'OPTIONS') {
     send(response, 204, {})
     return
   }
 
+  if (
+    request.method !== 'GET' &&
+    request.method !== 'HEAD' &&
+    !isSameOriginRequest(request)
+  ) {
+    send(response, 403, { error: 'Forbidden' })
+    return
+  }
+
   try {
     if (url.pathname === '/api/health') {
-      send(response, 200, {
-        ok: true,
-        backend: USE_NEON ? 'neon' : 'sqlite',
-        db: USE_NEON ? 'neon-postgres' : DB_PATH,
-        stateId: STATE_ID,
-      })
+      send(response, 200, { ok: true }, { 'Cache-Control': 'no-store' })
       return
     }
 
@@ -649,7 +663,6 @@ const server = createServer(async (request, response) => {
       response.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
         'Set-Cookie': sessionCookieHeader(createSessionToken()),
-        'Access-Control-Allow-Origin': '*',
       })
       response.end(JSON.stringify({ ok: true }))
       return
@@ -659,7 +672,6 @@ const server = createServer(async (request, response) => {
       response.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
         'Set-Cookie': clearSessionCookieHeader(),
-        'Access-Control-Allow-Origin': '*',
       })
       response.end(JSON.stringify({ ok: true }))
       return
@@ -672,7 +684,6 @@ const server = createServer(async (request, response) => {
         response.writeHead(200, {
           'Content-Type': 'application/json; charset=utf-8',
           'Set-Cookie': sessionCookieHeader(createSessionToken()),
-          'Access-Control-Allow-Origin': '*',
         })
         response.end(JSON.stringify({ authenticated: true }))
         return
@@ -687,7 +698,6 @@ const server = createServer(async (request, response) => {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
         Connection: 'keep-alive',
-        'Access-Control-Allow-Origin': '*',
         'X-Accel-Buffering': 'no',
       })
       response.write('retry: 3000\n\n')
@@ -788,6 +798,7 @@ const server = createServer(async (request, response) => {
           ETag: etag,
           'Cache-Control': LANDING_IMAGE_CACHE_CONTROL,
           'Access-Control-Allow-Origin': '*',
+          'X-Content-Type-Options': 'nosniff',
         })
         response.end()
         return
@@ -805,6 +816,7 @@ const server = createServer(async (request, response) => {
         'Cache-Control': LANDING_IMAGE_CACHE_CONTROL,
         ETag: etag,
         'Access-Control-Allow-Origin': '*',
+        'X-Content-Type-Options': 'nosniff',
       })
       response.end(image.bytes)
       return
@@ -829,7 +841,7 @@ const server = createServer(async (request, response) => {
         response.writeHead(304, {
           ETag: etag,
           'Cache-Control': IMAGE_CACHE_CONTROL,
-          'Access-Control-Allow-Origin': '*',
+          'X-Content-Type-Options': 'nosniff',
         })
         response.end()
         return
@@ -846,7 +858,7 @@ const server = createServer(async (request, response) => {
         'Content-Length': image.bytes.length,
         'Cache-Control': IMAGE_CACHE_CONTROL,
         ETag: etag,
-        'Access-Control-Allow-Origin': '*',
+        'X-Content-Type-Options': 'nosniff',
       })
       response.end(image.bytes)
       return
@@ -921,12 +933,13 @@ const server = createServer(async (request, response) => {
     }
     console.error('[api]', error)
     if (!response.headersSent) {
-      send(response, 500, { error: error instanceof Error ? error.message : 'Storage error' })
+      send(response, 500, { error: 'Internal server error' })
     }
   }
 })
 
 async function start() {
+  ensureAuthConfig()
   ensureSessionSecret()
 
   if (USE_NEON) {

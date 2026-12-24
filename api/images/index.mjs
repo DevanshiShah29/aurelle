@@ -3,7 +3,6 @@ import { isAuthenticated } from '../../server/auth.mjs'
 
 export default async function handler(request, response) {
   response.setHeader('Cache-Control', 'no-store')
-  response.setHeader('Access-Control-Allow-Origin', '*')
 
   if (request.method !== 'GET') {
     response.setHeader('Allow', 'GET')
@@ -24,8 +23,7 @@ export default async function handler(request, response) {
     const images = await store.listImages(kind)
     response.status(200).json({ count: images.length, images })
   } catch (error) {
-    response.status(500).json({
-      error: error instanceof Error ? error.message : 'Storage error',
-    })
+    console.error('[api/images] request failed', error)
+    response.status(500).json({ error: 'Internal server error' })
   }
 }

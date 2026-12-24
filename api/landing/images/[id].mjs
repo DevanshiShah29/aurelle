@@ -3,6 +3,7 @@ import { LANDING_IMAGE_CACHE_CONTROL } from '../../../server/landing.mjs'
 
 export default async function handler(request, response) {
   response.setHeader('Access-Control-Allow-Origin', '*')
+  response.setHeader('X-Content-Type-Options', 'nosniff')
 
   if (request.method !== 'GET') {
     response.setHeader('Allow', 'GET')
@@ -39,8 +40,7 @@ export default async function handler(request, response) {
     response.setHeader('Content-Type', image.mime)
     response.status(200).send(Buffer.from(image.bytes))
   } catch (error) {
-    response.status(500).json({
-      error: error instanceof Error ? error.message : 'Neon storage error',
-    })
+    console.error('[api/landing/images/:id] request failed', error)
+    response.status(500).json({ error: 'Internal server error' })
   }
 }

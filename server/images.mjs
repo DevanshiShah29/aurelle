@@ -1,6 +1,12 @@
 import { createHash } from 'node:crypto'
 
 export const IMAGE_URL_PATTERN = /^\/api\/images\/([a-f0-9]{16,64})$/
+export const ALLOWED_IMAGE_MIME = /^image\/(png|jpeg|webp|gif|avif)$/i
+
+/** True for raster image types the API is allowed to store and serve. */
+export function isAllowedImageMime(mime) {
+  return typeof mime === 'string' && ALLOWED_IMAGE_MIME.test(mime)
+}
 
 /** A 1x1 transparent PNG fallback kept only for parsing legacy purged snapshots. */
 export const PURGED_IMAGE =
@@ -15,12 +21,29 @@ export function parseDataUrl(value) {
   if (!match) return null
   try {
     return {
-      mime: match[1] || 'application/octet-stream',
+      mime: (match[1] || 'application/octet-stream').toLowerCase(),
       bytes: Buffer.from(match[2], 'base64'),
     }
   } catch {
     return null
   }
+}
+
+/**
+ * Validates every inline wardrobe image data URL before it can be persisted.
+ * Non-data image references (stable API URLs, bundled assets) are left alone.
+ */
+export function hasValidWardrobeImages(state) {
+  if (!Array.isArray(state?.wardrobe)) return true
+  for (const item of state.wardrobe) {
+    const image = item?.image
+    if (typeof image !== 'string' || !image.startsWith('data:')) continue
+    const parsed = parseDataUrl(image)
+    if (!parsed || !isAllowedImageMime(parsed.mime) || parsed.bytes.length === 0) {
+      return false
+    }
+  }
+  return true
 }
 
 /**
